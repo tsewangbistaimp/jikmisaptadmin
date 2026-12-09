@@ -51,16 +51,26 @@ export default function Bookings() {
   const [refunding, setRefunding] = React.useState<BookingWithRelations | null>(null);
   const [reminding, setReminding] = React.useState<BookingWithRelations | null>(null);
 
+  // Start with the latest bookings only (faster to open); "Load more" adds older ones.
+  const PAGE_FETCH = 150;
+  const [fetchLimit, setFetchLimit] = React.useState(PAGE_FETCH);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const hasLoadedOnce = React.useRef(false);
+
   const load = React.useCallback(async () => {
-    setLoading(true);
+    // Full-page loader only the first time; later reloads (after an edit,
+    // payment, etc.) refresh quietly without blanking the list.
+    if (!hasLoadedOnce.current) setLoading(true);
     const { data } = await supabase
       .from("bookings")
       .select("*, guest:guests(*), room:rooms(*)")
       .order("created_at", { ascending: false })
-      .limit(500);
+      .limit(fetchLimit);
     setBookings((data as BookingWithRelations[]) ?? []);
+    hasLoadedOnce.current = true;
     setLoading(false);
-  }, []);
+    setLoadingMore(false);
+  }, [fetchLimit]);
 
   React.useEffect(() => {
     load();
@@ -385,6 +395,25 @@ export default function Bookings() {
                 </div>
               ))}
             </div>
+
+            {bookings.length >= fetchLimit && (
+              <div className="flex flex-col items-center gap-1 border-t border-slate-100 px-4 py-3 text-center dark:border-slate-800">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Showing the latest {bookings.length} bookings. Older bookings (including in search) appear after loading more.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={loadingMore}
+                  onClick={() => {
+                    setLoadingMore(true);
+                    setFetchLimit((n) => n + PAGE_FETCH);
+                  }}
+                >
+                  Load more bookings
+                </Button>
+              </div>
+            )}
 
             <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
               <span>

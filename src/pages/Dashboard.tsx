@@ -85,8 +85,14 @@ export default function Dashboard() {
   const reservationsChart = useChartExport("reservations-analytics");
   const incomeVsExpenseChart = useChartExport("monthly-income-vs-expenses");
 
+  // Only the very first load shows the full-page loader. Later refreshes (live
+  // updates after a booking changes) happen quietly in the background so the
+  // dashboard never blanks out and reloads from scratch.
+  const hasLoadedOnce = React.useRef(false);
+  const refreshTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const load = React.useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedOnce.current) setLoading(true);
     const since = daysAgoISO(200);
 
     const [
@@ -144,6 +150,7 @@ export default function Dashboard() {
     });
     setTotalBookingsAllTime(totalRes.count ?? 0);
     setPendingBalance((pendingRes.data ?? []).reduce((s: number, b: { remaining_balance: number }) => s + Number(b.remaining_balance), 0));
+    hasLoadedOnce.current = true;
     setLoading(false);
   }, []);
 
@@ -159,10 +166,13 @@ export default function Dashboard() {
     const channel = supabase
       .channel("dashboard-bookings-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => {
-        load();
+        // Wait for a burst of changes to settle, then refresh once.
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+        refreshTimer.current = setTimeout(() => load(), 600);
       })
       .subscribe();
     return () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
       supabase.removeChannel(channel);
     };
   }, [load]);
