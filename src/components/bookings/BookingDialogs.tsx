@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban } from "lucide-react";
+import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, formatDateTime, cn } from "@/lib/utils";
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
+import { PaymentReminderDialog, canSendReminder } from "@/components/bookings/PaymentReminderDialog";
 import type { BookingService, BookingWithRelations, PaymentMethod, Service, Transaction } from "@/lib/database.types";
 
 type TransactionWithStaff = Transaction & { staff: { full_name: string } | null };
@@ -33,6 +34,7 @@ export function BookingDetailDialog({
   const [idPhotoUrl, setIdPhotoUrl] = React.useState<string | null>(null);
   const [idPhotoUploading, setIdPhotoUploading] = React.useState(false);
   const idFileInputRef = React.useRef<HTMLInputElement>(null);
+  const [reminding, setReminding] = React.useState(false);
 
   const loadIdPhoto = React.useCallback((path: string | null | undefined) => {
     if (!path) {
@@ -110,6 +112,7 @@ export function BookingDetailDialog({
   if (!booking) return null;
 
   return (
+    <>
     <Dialog open={!!booking} onClose={onClose} title={booking.booking_number} description="Booking details" className="max-w-lg">
       <div className="space-y-4">
         <div className="flex items-center gap-2">
@@ -119,6 +122,11 @@ export function BookingDetailDialog({
           <Badge tone={paymentStatusTone(booking.payment_status)} className="capitalize">
             {booking.payment_status}
           </Badge>
+          {canSendReminder(booking) && (
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setReminding(true)}>
+              <Share2 className="h-3.5 w-3.5" /> Share reminder
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-sm">
@@ -246,6 +254,8 @@ export function BookingDetailDialog({
         </div>
       </div>
     </Dialog>
+    {reminding && <PaymentReminderDialog booking={booking} onClose={() => setReminding(false)} />}
+    </>
   );
 }
 
