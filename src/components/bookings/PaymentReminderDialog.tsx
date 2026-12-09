@@ -16,26 +16,17 @@ export function canSendReminder(b: BookingWithRelations) {
   return Number(b.remaining_balance) > 0 && !["cancelled", "rejected", "expired"].includes(status);
 }
 
-/** Formal, polite payment-reminder message addressed to the guest by name. */
+/** Short, simple payment-reminder message addressed to the guest by name. */
 export function buildReminderMessage(b: BookingWithRelations) {
   const name = b.guest?.full_name?.trim() || "Guest";
-  const room = b.room?.room_number ? `Room ${b.room.room_number}` : "your room";
   return [
     `Dear ${name},`,
     "",
-    `Greetings from ${HOTEL_NAME}.`,
+    `This is a gentle reminder from ${HOTEL_NAME} about your booking ${b.booking_number}. Your due balance is ${formatCurrency(Number(b.remaining_balance))}.`,
     "",
-    `We hope you are enjoying your stay. This is a kind reminder regarding your booking ${b.booking_number} (${room}, ${formatDate(b.check_in)} to ${formatDate(b.check_out)}).`,
+    "Please complete the payment at your earliest convenience. If you have already paid, kindly ignore this message.",
     "",
-    `As per our records, an outstanding balance of ${formatCurrency(Number(b.remaining_balance))} remains on your booking.`,
-    "",
-    "We kindly request you to complete your due payment at your earliest convenience. If you have already made this payment, please disregard this message and accept our thanks.",
-    "",
-    "Should you need any assistance with the payment, please feel free to contact us.",
-    "",
-    "Thank you for choosing " + HOTEL_NAME + ".",
-    "",
-    "Warm regards,",
+    "Thank you,",
     HOTEL_NAME,
     HOTEL_PHONE,
   ].join("\n");
@@ -92,7 +83,7 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
       <div className="space-y-4">
         <div>
           <Label>Message (you can edit it before sending)</Label>
-          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={12} className="text-sm" />
+          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={9} className="text-sm" />
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button onClick={sendWhatsApp} className="flex-1">
