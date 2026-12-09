@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Search, PlusCircle, Eye, Pencil, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Search, PlusCircle, Eye, Pencil, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   RecordPaymentDialog,
   RefundDialog,
 } from "@/components/bookings/BookingDialogs";
+import { PaymentReminderDialog, canSendReminder } from "@/components/bookings/PaymentReminderDialog";
 
 const PAGE_SIZE = 10;
 
@@ -47,6 +49,7 @@ export default function Bookings() {
   const [invoicing, setInvoicing] = React.useState<BookingWithRelations | null>(null);
   const [paying, setPaying] = React.useState<BookingWithRelations | null>(null);
   const [refunding, setRefunding] = React.useState<BookingWithRelations | null>(null);
+  const [reminding, setReminding] = React.useState<BookingWithRelations | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -158,6 +161,21 @@ export default function Bookings() {
 
   const clearSelection = () => setSelectedIds(new Set());
 
+  // Every action that used to be a row icon, now grouped in one "More" menu
+  // with clear labels. Same conditions as before — nothing was removed.
+  const menuItems = (b: BookingWithRelations): MenuItem[] => {
+    const live = b.booking_status === "confirmed" || b.booking_status === "checked_in";
+    return [
+      { label: "Edit booking", icon: Pencil, onClick: () => setEditing(b) },
+      ...(live ? [{ label: "Check out", icon: LogOut, onClick: () => setCheckingOut(b) }] : []),
+      ...(b.remaining_balance > 0 && live ? [{ label: "Record payment", icon: Wallet, onClick: () => setPaying(b) }] : []),
+      { label: "Invoice", icon: Receipt, onClick: () => setInvoicing(b) },
+      ...(b.advance_paid > 0 ? [{ label: "Refund", icon: Undo2, onClick: () => setRefunding(b) }] : []),
+      ...(live ? [{ label: "Cancel booking", icon: Ban, onClick: () => setCancelling(b), destructive: true }] : []),
+      { label: "Delete", icon: Trash2, onClick: () => setDeleting(b), destructive: true },
+    ];
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -196,6 +214,24 @@ export default function Bookings() {
               </option>
             ))}
           </Select>
+          <div className="flex gap-2">
+            <Select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} className="sm:w-44" aria-label="Sort by">
+              <option value="created_at">Sort: Newest</option>
+              <option value="check_in">Sort: Check-in date</option>
+              <option value="check_out">Sort: Check-out date</option>
+              <option value="total_amount">Sort: Amount</option>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-12 md:h-10"
+              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+              title={sortDir === "asc" ? "Ascending" : "Descending"}
+              aria-label="Toggle sort direction"
+            >
+              <ArrowUpDown className="h-4 w-4" /> {sortDir === "asc" ? "Low → High" : "High → Low"}
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -230,7 +266,7 @@ export default function Bookings() {
           />
         ) : (
           <>
-            {/* Desktop / tablet: full table, no horizontal scroll issues since columns fit md+ */}
+            {/* Desktop / tablet: a short, easy-to-scan table. Less-used actions live in the "More" menu. */}
             <div className="hidden md:block">
               <Table>
                 <THead>
@@ -244,15 +280,10 @@ export default function Bookings() {
                         className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
                       />
                     </TH>
-                    <TH>Booking ID</TH>
                     <TH>Guest</TH>
-                    <TH>Phone</TH>
                     <TH>Room</TH>
-                    <SortableTH label="Check-in" onClick={() => toggleSort("check_in")} />
-                    <SortableTH label="Check-out" onClick={() => toggleSort("check_out")} />
-                    <SortableTH label="Total" onClick={() => toggleSort("total_amount")} />
-                    <TH>Paid</TH>
-                    <TH>Balance</TH>
+                    <TH>Stay</TH>
+                    <TH>Payment</TH>
                     <TH>Status</TH>
                     <TH className="text-right">Actions</TH>
                   </TR>
@@ -269,59 +300,37 @@ export default function Bookings() {
                           className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
                         />
                       </TD>
-                      <TD className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</TD>
-                      <TD>{b.guest?.full_name}</TD>
-                      <TD>{b.guest?.phone}</TD>
-                      <TD>{b.room?.room_number}</TD>
-                      <TD>{formatDate(b.check_in)}</TD>
-                      <TD>{formatDate(b.check_out)}</TD>
-                      <TD>{formatCurrency(b.total_amount)}</TD>
-                      <TD>{formatCurrency(b.advance_paid)}</TD>
-                      <TD>{formatCurrency(b.remaining_balance)}</TD>
                       <TD>
-                        <div className="flex flex-col gap-1">
-                          <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit capitalize">
-                            {b.booking_status.replace("_", " ")}
-                          </Badge>
-                          <Badge tone={paymentStatusTone(b.payment_status)} className="w-fit capitalize">
-                            {b.payment_status}
-                          </Badge>
-                        </div>
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">
+                          {b.booking_number}
+                          {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
+                        </p>
+                      </TD>
+                      <TD>{b.room?.room_number}</TD>
+                      <TD>
+                        <p className="text-slate-800 dark:text-slate-200">{formatDate(b.check_in)}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">to {formatDate(b.check_out)}</p>
                       </TD>
                       <TD>
-                        <div className="flex justify-end gap-1">
-                          <IconButton title="View" onClick={() => setViewing(b)}>
+                        <PaymentSummary b={b} />
+                      </TD>
+                      <TD>
+                        <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit capitalize">
+                          {b.booking_status.replace("_", " ")}
+                        </Badge>
+                      </TD>
+                      <TD>
+                        <div className="flex items-center justify-end gap-1">
+                          <IconButton title="View details" onClick={() => setViewing(b)}>
                             <Eye className="h-4 w-4" />
                           </IconButton>
-                          <IconButton title="Edit" onClick={() => setEditing(b)}>
-                            <Pencil className="h-4 w-4" />
-                          </IconButton>
-                          {(b.booking_status === "confirmed" || b.booking_status === "checked_in") && (
-                            <IconButton title="Checkout" onClick={() => setCheckingOut(b)}>
-                              <LogOut className="h-4 w-4" />
+                          {canSendReminder(b) && (
+                            <IconButton title="Share payment reminder" onClick={() => setReminding(b)}>
+                              <Share2 className="h-4 w-4" />
                             </IconButton>
                           )}
-                          {(b.booking_status === "confirmed" || b.booking_status === "checked_in") && (
-                            <IconButton title="Cancel Booking" onClick={() => setCancelling(b)} destructive>
-                              <Ban className="h-4 w-4" />
-                            </IconButton>
-                          )}
-                          <IconButton title="Invoice" onClick={() => setInvoicing(b)}>
-                            <Receipt className="h-4 w-4" />
-                          </IconButton>
-                          {b.remaining_balance > 0 && (b.booking_status === "confirmed" || b.booking_status === "checked_in") && (
-                            <IconButton title="Record Payment" onClick={() => setPaying(b)}>
-                              <Wallet className="h-4 w-4" />
-                            </IconButton>
-                          )}
-                          {b.advance_paid > 0 && (
-                            <IconButton title="Refund" onClick={() => setRefunding(b)}>
-                              <Undo2 className="h-4 w-4" />
-                            </IconButton>
-                          )}
-                          <IconButton title="Delete" onClick={() => setDeleting(b)} destructive>
-                            <Trash2 className="h-4 w-4" />
-                          </IconButton>
+                          <RowMenu items={menuItems(b)} />
                         </div>
                       </TD>
                     </TR>
@@ -330,10 +339,10 @@ export default function Bookings() {
               </Table>
             </div>
 
-            {/* Mobile: stacked cards, no horizontal scroll */}
+            {/* Mobile: one simple card per booking */}
             <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
               {paginated.map((b) => (
-                <div key={b.id} className={cn("p-4", selectedIds.has(b.id) && "bg-navy-50/60 dark:bg-navy-500/10")}>
+                <div key={b.id} className={cn("space-y-3 p-4", selectedIds.has(b.id) && "bg-navy-50/60 dark:bg-navy-500/10")}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <input
@@ -344,77 +353,34 @@ export default function Bookings() {
                         className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
                       />
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</p>
-                        <p className="truncate text-sm text-slate-600 dark:text-slate-400">{b.guest?.full_name}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">{b.guest?.phone}</p>
+                        <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">
+                          {b.booking_number}
+                          {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
+                        </p>
                       </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit capitalize">
-                        {b.booking_status.replace("_", " ")}
-                      </Badge>
-                      <Badge tone={paymentStatusTone(b.payment_status)} className="w-fit capitalize">
-                        {b.payment_status}
-                      </Badge>
-                    </div>
+                    <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit shrink-0 capitalize">
+                      {b.booking_status.replace("_", " ")}
+                    </Badge>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Room</p>
-                      <p className="text-slate-700 dark:text-slate-300">{b.room?.room_number ?? "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Check-in / out</p>
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {formatDate(b.check_in)} – {formatDate(b.check_out)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Total / Paid</p>
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {formatCurrency(b.total_amount)} / {formatCurrency(b.advance_paid)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Balance</p>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(b.remaining_balance)}</p>
-                    </div>
-                  </div>
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} → {formatDate(b.check_out)}
+                  </p>
 
-                  <div className="mt-3 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <IconButton title="View" onClick={() => setViewing(b)}>
-                      <Eye className="h-4 w-4" />
-                    </IconButton>
-                    <IconButton title="Edit" onClick={() => setEditing(b)}>
-                      <Pencil className="h-4 w-4" />
-                    </IconButton>
-                    {b.booking_status !== "checked_out" && b.booking_status !== "cancelled" && (
-                      <IconButton title="Checkout" onClick={() => setCheckingOut(b)}>
-                        <LogOut className="h-4 w-4" />
-                      </IconButton>
+                  <PaymentSummary b={b} />
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => setViewing(b)}>
+                      <Eye className="h-4 w-4" /> View
+                    </Button>
+                    {canSendReminder(b) && (
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => setReminding(b)}>
+                        <Share2 className="h-4 w-4" /> Remind
+                      </Button>
                     )}
-                    {(b.booking_status === "confirmed" || b.booking_status === "checked_in") && (
-                      <IconButton title="Cancel Booking" onClick={() => setCancelling(b)} destructive>
-                        <Ban className="h-4 w-4" />
-                      </IconButton>
-                    )}
-                    <IconButton title="Invoice" onClick={() => setInvoicing(b)}>
-                      <Receipt className="h-4 w-4" />
-                    </IconButton>
-                    {b.remaining_balance > 0 && b.booking_status !== "cancelled" && (
-                      <IconButton title="Record Payment" onClick={() => setPaying(b)}>
-                        <Wallet className="h-4 w-4" />
-                      </IconButton>
-                    )}
-                    {b.advance_paid > 0 && (
-                      <IconButton title="Refund" onClick={() => setRefunding(b)}>
-                        <Undo2 className="h-4 w-4" />
-                      </IconButton>
-                    )}
-                    <IconButton title="Delete" onClick={() => setDeleting(b)} destructive>
-                      <Trash2 className="h-4 w-4" />
-                    </IconButton>
+                    <RowMenu items={menuItems(b)} />
                   </div>
                 </div>
               ))}
@@ -456,18 +422,111 @@ export default function Bookings() {
       <InvoiceDialog booking={invoicing} onClose={() => setInvoicing(null)} />
       <RecordPaymentDialog booking={paying} onClose={() => setPaying(null)} onDone={load} />
       <RefundDialog booking={refunding} onClose={() => setRefunding(null)} onDone={load} />
+      <PaymentReminderDialog booking={reminding} onClose={() => setReminding(null)} />
     </div>
   );
 }
 
-function SortableTH({ label, onClick }: { label: string; onClick: () => void }) {
+function PaymentSummary({ b }: { b: BookingWithRelations }) {
+  const due = Number(b.remaining_balance);
   return (
-    <TH>
-      <button onClick={onClick} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-300">
-        {label}
-        <ArrowUpDown className="h-3 w-3" />
-      </button>
-    </TH>
+    <div>
+      {due > 0 ? (
+        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">Due {formatCurrency(due)}</p>
+      ) : (
+        <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Paid in full</p>
+      )}
+      <p className="text-xs text-slate-400 dark:text-slate-500">
+        Total {formatCurrency(b.total_amount)} · Paid {formatCurrency(b.advance_paid)}
+      </p>
+    </div>
   );
 }
 
+interface MenuItem {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  onClick: () => void;
+  destructive?: boolean;
+}
+
+/** A "More" button whose menu is drawn on top of everything (portal), so it
+ *  is never clipped by the table or card it sits in. */
+function RowMenu({ items }: { items: MenuItem[] }) {
+  const [pos, setPos] = React.useState<{ top: number; right: number; up: boolean } | null>(null);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+
+  const close = React.useCallback(() => setPos(null), []);
+
+  React.useEffect(() => {
+    if (!pos) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos, close]);
+
+  const toggle = () => {
+    if (pos) return close();
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const menuHeight = items.length * 40 + 12;
+    const up = r.bottom + menuHeight > window.innerHeight - 8;
+    setPos({ top: up ? r.top - 4 : r.bottom + 4, right: Math.max(8, window.innerWidth - r.right), up });
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={toggle}
+        title="More actions"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        className="flex h-10 items-center justify-center gap-1 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:h-8 md:w-8 md:px-0"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+        <span className="md:hidden">More</span>
+      </button>
+      {pos &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-[90]" onClick={close} />
+            <div
+              role="menu"
+              className="fixed z-[91] w-52 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              style={{ top: pos.up ? undefined : pos.top, bottom: pos.up ? window.innerHeight - pos.top : undefined, right: pos.right }}
+            >
+              {items.map(({ label, icon: Icon, onClick, destructive }) => (
+                <button
+                  key={label}
+                  role="menuitem"
+                  type="button"
+                  onClick={() => {
+                    close();
+                    onClick();
+                  }}
+                  className={cn(
+                    "flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium transition-colors",
+                    destructive
+                      ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                      : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                  )}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              ))}
+            </div>
+          </>,
+          document.body
+        )}
+    </>
+  );
+}
