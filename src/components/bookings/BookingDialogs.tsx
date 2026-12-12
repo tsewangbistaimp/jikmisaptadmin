@@ -616,7 +616,6 @@ export function CheckoutDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { profile } = useAuth();
   const [amount, setAmount] = React.useState(0);
   const [method, setMethod] = React.useState<PaymentMethod>("cash");
   const [saving, setSaving] = React.useState(false);
@@ -628,29 +627,33 @@ export function CheckoutDialog({
   if (!booking) return null;
 
   const confirmCheckout = async () => {
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.error("Enter a valid amount (0 or more)");
+      return;
+    }
     setSaving(true);
+    let paymentRecorded = false;
     try {
+      // The final payment goes through the record_payment() database
+      // function, the same one the Record Payment dialog uses. It locks the
+      // booking, rejects amounts larger than the remaining balance, inserts
+      // the transaction and updates advance_paid/payment_status in one
+      // atomic step, so the browser never calculates or writes money totals.
       if (amount > 0) {
-        const { error: txError } = await supabase.from("transactions").insert({
-          booking_id: booking.id,
-          guest_id: booking.guest_id,
-          amount,
-          payment_method: method,
-          transaction_type: "final",
-          notes: "Final payment at checkout",
-          created_by: profile?.id ?? null,
+        const { error: paymentError } = await supabase.rpc("record_payment", {
+          p_booking_id: booking.id,
+          p_amount: amount,
+          p_payment_method: method,
+          p_notes: "Final payment at checkout",
         });
-        if (txError) throw txError;
+        if (paymentError) throw paymentError;
+        paymentRecorded = true;
       }
 
-      const newAdvance = booking.advance_paid + amount;
+      // Only the stay status changes here; no money columns are written.
       const { error: bookingError } = await supabase
         .from("bookings")
-        .update({
-          advance_paid: newAdvance,
-          payment_status: newAdvance >= booking.total_amount ? "paid" : "partial",
-          booking_status: "checked_out",
-        })
+        .update({ booking_status: "checked_out" })
         .eq("id", booking.id);
       if (bookingError) throw bookingError;
 
@@ -662,7 +665,15 @@ export function CheckoutDialog({
       onDone();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Checkout failed");
+      const message = err instanceof Error ? err.message : (err as { message?: string })?.message ?? "Checkout failed";
+      if (paymentRecorded) {
+        // The payment is safely saved; only the status change failed.
+        // Refresh so the list shows the new balance, and let staff retry.
+        toast.error(`Payment was recorded, but checkout did not finish: ${message}. Please try Checkout again.`);
+        onDone();
+      } else {
+        toast.error(message);
+      }
     } finally {
       setSaving(false);
     }

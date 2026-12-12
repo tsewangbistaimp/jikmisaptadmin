@@ -146,7 +146,10 @@ export interface PricingConfigRow {
 
 export interface Transaction {
   id: string;
-  booking_id: string;
+  /** Empty (null) when the booking was later deleted; the payment is kept. */
+  booking_id: string | null;
+  /** Copy of the booking number, kept even after the booking is deleted. */
+  booking_number: string | null;
   guest_id: string | null;
   amount: number;
   payment_method: PaymentMethod;

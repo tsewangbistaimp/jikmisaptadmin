@@ -402,10 +402,13 @@ export default function NewBooking() {
           check_in: values.check_in,
           check_out: values.check_out,
           total_amount: grandTotal,
-          advance_paid: values.advance_paid,
+          // The booking always starts unpaid. If there is an advance, it is
+          // recorded in step 4 by record_payment(), which updates
+          // advance_paid and payment_status on the server.
+          advance_paid: 0,
           booking_source: values.booking_source,
           payment_method: values.payment_method || null,
-          payment_status: paymentStatus,
+          payment_status: "unpaid",
           notes: values.notes || null,
           created_by: profile?.id ?? null,
         })
@@ -443,18 +446,26 @@ export default function NewBooking() {
         if (addOnError) throw addOnError;
       }
 
-      // 4. Record initial payment as a transaction
+      // 4. Record the advance payment through record_payment(), the same
+      //    database function used by Record Payment and Checkout. It locks
+      //    the booking, checks the amount against the balance, saves the
+      //    transaction and updates advance_paid/payment_status in one step.
       if (values.advance_paid > 0 && values.payment_method) {
-        const { error: txError } = await supabase.from("transactions").insert({
-          booking_id: booking.id,
-          guest_id: guestId,
-          amount: values.advance_paid,
-          payment_method: values.payment_method,
-          transaction_type: "advance",
-          notes: "Advance payment at booking",
-          created_by: profile?.id ?? null,
+        const { error: paymentError } = await supabase.rpc("record_payment", {
+          p_booking_id: booking.id,
+          p_amount: values.advance_paid,
+          p_payment_method: values.payment_method,
+          p_notes: "Advance payment at booking",
         });
-        if (txError) throw txError;
+        if (paymentError) {
+          // The booking itself is saved; only the payment failed. Say so
+          // clearly and send staff to the bookings list to record it.
+          toast.error(
+            `Booking ${booking.booking_number} was saved, but the advance payment was not recorded: ${paymentError.message}. Use Record Payment on the booking to add it.`
+          );
+          navigate("/bookings");
+          return;
+        }
       }
 
       // Room occupancy is calculated from booking dates, not a manual
