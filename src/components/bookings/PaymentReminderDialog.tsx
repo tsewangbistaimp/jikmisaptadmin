@@ -1,10 +1,10 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { MessageCircle, Share2, Copy } from "lucide-react";
+import { MessageCircle, Share2, Copy, Wallet, LogIn, LogOut } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea, Label } from "@/components/ui/input";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, cn } from "@/lib/utils";
 import type { BookingWithRelations } from "@/lib/database.types";
 
 const HOTEL_NAME = "Jikmis Apartment";
@@ -14,6 +14,37 @@ const HOTEL_PHONE = "+977 9708538395";
 export function canSendReminder(b: BookingWithRelations) {
   const status = b.booking_status as string;
   return Number(b.remaining_balance) > 0 && !["cancelled", "rejected", "expired"].includes(status);
+}
+
+/** Check-in / check-out reminders are useful for any booking that is still live. */
+export function canShareMessage(b: BookingWithRelations) {
+  const status = b.booking_status as string;
+  return !["cancelled", "rejected", "expired"].includes(status);
+}
+
+export type MessageKind = "payment" | "checkin" | "checkout";
+
+/** Friendly check-in reminder. */
+export function buildCheckInMessage(b: BookingWithRelations) {
+  return [
+    "Hello Sir,",
+    `This is a friendly reminder that your check-in time is 2:00 PM on ${formatDate(b.check_in)}.`,
+    `We look forward to welcoming you to ${HOTEL_NAME}!`,
+    "Thank you,",
+    `${HOTEL_NAME} Team`,
+  ].join("\n");
+}
+
+/** Friendly check-out reminder. */
+export function buildCheckOutMessage(b: BookingWithRelations) {
+  return [
+    "Hello Sir,",
+    `This is a friendly reminder that your check-out time is 12:00 PM on ${formatDate(b.check_out)}.`,
+    `We hope you enjoyed your stay at ${HOTEL_NAME}. Thank you for choosing us!`,
+    "We look forward to welcoming you again.",
+    "Best regards,",
+    `${HOTEL_NAME} Team`,
+  ].join("\n");
 }
 
 /** Short, simple payment-reminder message addressed to the guest by name. */
@@ -45,11 +76,26 @@ function whatsappNumber(raw: string | null | undefined) {
 }
 
 export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWithRelations | null; onClose: () => void }) {
+  const [kind, setKind] = React.useState<MessageKind>("payment");
   const [message, setMessage] = React.useState("");
 
+  const messageFor = (b: BookingWithRelations, k: MessageKind) =>
+    k === "payment" ? buildReminderMessage(b) : k === "checkin" ? buildCheckInMessage(b) : buildCheckOutMessage(b);
+
+  // When a booking is opened, pick the most useful card first: payment if
+  // money is due, otherwise check-out for a guest who is in, else check-in.
   React.useEffect(() => {
-    if (booking) setMessage(buildReminderMessage(booking));
+    if (!booking) return;
+    const first: MessageKind = canSendReminder(booking) ? "payment" : booking.booking_status === "checked_in" ? "checkout" : "checkin";
+    setKind(first);
+    setMessage(messageFor(booking, first));
   }, [booking]);
+
+  const pick = (k: MessageKind) => {
+    if (!booking) return;
+    setKind(k);
+    setMessage(messageFor(booking, k));
+  };
 
   if (!booking) return null;
 
@@ -63,7 +109,7 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
 
   const nativeShare = async () => {
     try {
-      await navigator.share({ title: `Payment reminder — ${booking.booking_number}`, text: message });
+      await navigator.share({ title: `Message — ${booking.booking_number}`, text: message });
     } catch {
       /* user closed the share sheet */
     }
@@ -79,8 +125,32 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Share payment reminder" description={`${booking.guest?.full_name ?? "Guest"} · due ${formatCurrency(Number(booking.remaining_balance))}`} className="max-w-md">
+    <Dialog open={!!booking} onClose={onClose} title="Share message with guest" description={`${booking.guest?.full_name ?? "Guest"} · ${booking.booking_number}`} className="max-w-md">
       <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            { k: "payment" as const, label: "Payment due", sub: canSendReminder(booking) ? formatCurrency(Number(booking.remaining_balance)) : "Nothing due", icon: Wallet, off: !canSendReminder(booking) },
+            { k: "checkin" as const, label: "Check-in", sub: formatDate(booking.check_in), icon: LogIn, off: false },
+            { k: "checkout" as const, label: "Check-out", sub: formatDate(booking.check_out), icon: LogOut, off: false },
+          ]).map(({ k, label, sub, icon: Icon, off }) => (
+            <button
+              key={k}
+              type="button"
+              disabled={off}
+              onClick={() => pick(k)}
+              className={cn(
+                "flex flex-col items-center gap-1 rounded-2xl border px-2 py-3 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                kind === k
+                  ? "border-brand-400 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/10 dark:text-brand-300"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              )}
+            >
+              <Icon className="h-5 w-5" />
+              <span className="text-xs font-semibold">{label}</span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">{sub}</span>
+            </button>
+          ))}
+        </div>
         <div>
           <Label>Message (you can edit it before sending)</Label>
           <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={9} className="text-sm" />

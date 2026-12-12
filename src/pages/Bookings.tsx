@@ -24,7 +24,7 @@ import {
   RecordPaymentDialog,
   RefundDialog,
 } from "@/components/bookings/BookingDialogs";
-import { PaymentReminderDialog, canSendReminder } from "@/components/bookings/PaymentReminderDialog";
+import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 
 const PAGE_SIZE = 10;
 
@@ -335,8 +335,8 @@ export default function Bookings() {
                           <IconButton title="View details" onClick={() => setViewing(b)}>
                             <Eye className="h-4 w-4" />
                           </IconButton>
-                          {canSendReminder(b) && (
-                            <IconButton title="Share payment reminder" onClick={() => setReminding(b)}>
+                          {canShareMessage(b) && (
+                            <IconButton title="Share message with guest" onClick={() => setReminding(b)}>
                               <Share2 className="h-4 w-4" />
                             </IconButton>
                           )}
@@ -385,9 +385,9 @@ export default function Bookings() {
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => setViewing(b)}>
                       <Eye className="h-4 w-4" /> View
                     </Button>
-                    {canSendReminder(b) && (
+                    {canShareMessage(b) && (
                       <Button size="sm" variant="outline" className="flex-1" onClick={() => setReminding(b)}>
-                        <Share2 className="h-4 w-4" /> Remind
+                        <Share2 className="h-4 w-4" /> Message
                       </Button>
                     )}
                     <RowMenu items={menuItems(b)} />

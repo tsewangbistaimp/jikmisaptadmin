@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, formatDateTime, cn } from "@/lib/utils";
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
-import { PaymentReminderDialog, canSendReminder } from "@/components/bookings/PaymentReminderDialog";
+import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 import type { BookingService, BookingWithRelations, PaymentMethod, Service, Transaction } from "@/lib/database.types";
 
 type TransactionWithStaff = Transaction & { staff: { full_name: string } | null };
@@ -122,9 +122,9 @@ export function BookingDetailDialog({
           <Badge tone={paymentStatusTone(booking.payment_status)} className="capitalize">
             {booking.payment_status}
           </Badge>
-          {canSendReminder(booking) && (
+          {canShareMessage(booking) && (
             <Button size="sm" variant="outline" className="ml-auto" onClick={() => setReminding(true)}>
-              <Share2 className="h-3.5 w-3.5" /> Share reminder
+              <Share2 className="h-3.5 w-3.5" /> Share message
             </Button>
           )}
         </div>
