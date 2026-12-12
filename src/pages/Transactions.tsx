@@ -59,7 +59,7 @@ export default function Transactions() {
       rows = rows.filter(
         (t) =>
           t.guest?.full_name?.toLowerCase().includes(q) ||
-          t.booking?.booking_number?.toLowerCase().includes(q) ||
+          (t.booking?.booking_number ?? t.booking_number)?.toLowerCase().includes(q) ||
           t.notes?.toLowerCase().includes(q)
       );
     }
@@ -73,7 +73,7 @@ export default function Transactions() {
     const header = ["Transaction ID", "Booking", "Guest", "Amount", "Payment Method", "Date", "Notes"];
     const rows = filtered.map((t) => [
       t.id,
-      t.booking?.booking_number ?? "",
+      t.booking?.booking_number ?? t.booking_number ?? "",
       t.guest?.full_name ?? "",
       t.amount,
       PAYMENT_METHOD_LABELS[t.payment_method],
@@ -108,7 +108,7 @@ export default function Transactions() {
           { header: "Notes", key: "notes" },
         ],
         rows: filtered.map((t) => ({
-          booking: t.booking?.booking_number ?? "",
+          booking: t.booking?.booking_number ?? t.booking_number ?? "",
           guest: t.guest?.full_name ?? "",
           amount: Number(t.amount),
           method: PAYMENT_METHOD_LABELS[t.payment_method],
@@ -130,7 +130,7 @@ export default function Transactions() {
         {
           columns: ["Booking", "Guest", "Amount", "Method", "Type", "Date"],
           rows: filtered.map((t) => [
-            t.booking?.booking_number ?? "—",
+            t.booking?.booking_number ?? t.booking_number ?? "—",
             t.guest?.full_name ?? "—",
             formatCurrency(t.amount),
             PAYMENT_METHOD_LABELS[t.payment_method],
@@ -201,7 +201,7 @@ export default function Transactions() {
                 <TBody>
                   {filtered.map((t) => (
                     <TR key={t.id}>
-                      <TD className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? "—"}</TD>
+                      <TD className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</TD>
                       <TD>{t.guest?.full_name ?? "—"}</TD>
                       <TD className="font-semibold">{formatCurrency(t.amount)}</TD>
                       <TD>{PAYMENT_METHOD_LABELS[t.payment_method]}</TD>
@@ -219,7 +219,7 @@ export default function Transactions() {
                 <div key={t.id} className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? "—"}</p>
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</p>
                       <p className="truncate text-sm text-slate-600 dark:text-slate-400">{t.guest?.full_name ?? "—"}</p>
                     </div>
                     <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(t.amount)}</p>
