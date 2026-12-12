@@ -625,6 +625,7 @@ export function PaymentReviewDialog({
   const [screenshotUrl, setScreenshotUrl] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>("bank_transfer");
+  const [amountReceived, setAmountReceived] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [rejectReason, setRejectReason] = React.useState("");
   const [showRejectReason, setShowRejectReason] = React.useState(false);
@@ -636,6 +637,15 @@ export function PaymentReviewDialog({
     setScreenshotPath(booking?.payment_screenshot_path ?? null);
     setNotes(booking?.admin_notes ?? "");
     setPaymentMethod("bank_transfer");
+    // Pre-fill with the 50% advance the guest was asked to pay (never more
+    // than what is still owed). Staff change it if the screenshot shows a
+    // different amount.
+    if (booking) {
+      const remaining = Math.max(booking.total_amount - booking.advance_paid, 0);
+      setAmountReceived(String(Math.min(Math.round(booking.total_amount * 0.5 * 100) / 100, remaining)));
+    } else {
+      setAmountReceived("");
+    }
     setRejectReason("");
     setShowRejectReason(false);
     setError(null);
@@ -693,10 +703,18 @@ export function PaymentReviewDialog({
   };
 
   const approve = async () => {
+    const amount = Number(amountReceived);
+    if (!amountReceived.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setError("Enter the amount received (greater than zero)");
+      return;
+    }
     setSaving("approve");
     setError(null);
+    // The server checks the amount again and records it through
+    // record_payment(), so this value is never trusted on its own.
     const { error: rpcError } = await supabase.rpc("approve_payment", {
       p_booking_id: booking.id,
+      p_amount: amount,
       p_payment_screenshot_path: screenshotPath,
       p_payment_method: paymentMethod,
       p_notes: notes || null,
@@ -799,6 +817,20 @@ export function PaymentReviewDialog({
           <Button variant="outline" size="sm" className="mt-2" onClick={() => fileInputRef.current?.click()} loading={uploading}>
             <ImagePlus className="h-3.5 w-3.5" /> {screenshotUrl ? "Replace Screenshot" : "Upload Screenshot"}
           </Button>
+        </div>
+
+        <div>
+          <Label>Amount Received</Label>
+          <Input
+            type="number"
+            min={0}
+            step="0.01"
+            value={amountReceived}
+            onChange={(e) => setAmountReceived(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            Enter the amount shown on the guest&apos;s payment screenshot.
+          </p>
         </div>
 
         <div>
