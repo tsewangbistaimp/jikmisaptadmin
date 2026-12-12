@@ -13,16 +13,22 @@
 // Nothing is marked as paid here. A later step (esewa-verify) asks eSewa's
 // status API whether the payment really completed before recording anything.
 //
-// Deploy:  npx supabase functions deploy esewa-initiate
+// Deploy:  npx supabase functions deploy esewa-initiate --no-verify-jwt
+//          (this function checks the guest's login itself with getUser, so
+//          the gateway check is not needed; it can reject valid logins on
+//          projects that use Supabase's newer API/JWT keys)
 // Secrets (Supabase Dashboard -> Edge Functions -> Secrets):
 //   ESEWA_PRODUCT_CODE  EPAYTEST while testing
 //   ESEWA_SECRET_KEY    eSewa's test key while testing (never put it in code)
 //   ESEWA_FORM_URL      https://rc-epay.esewa.com.np/api/epay/main/v2/form while testing
 //   SITE_URL            the guest website address, e.g. https://your-site.vercel.app
+//   ESEWA_TEST_EMAILS   test mode only: comma-separated Google emails allowed to
+//                       make test payments (e.g. your own). Everyone else is
+//                       refused while ESEWA_PRODUCT_CODE is EPAYTEST.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildEsewaForm } from "../_shared/esewa.ts";
+import { buildEsewaForm, mayStartPayment } from "../_shared/esewa.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,6 +76,13 @@ Deno.serve(async (req: Request) => {
     const user = userData?.user;
     if (userError || !user) {
       return json({ error: "Please sign in with Google to pay" }, 401);
+    }
+
+    // ---- Test mode: only the owner's test accounts may pay ----
+    // With eSewa's public test login anyone could "pay" without real money,
+    // so while the product code is EPAYTEST, only ESEWA_TEST_EMAILS may start.
+    if (!mayStartPayment(productCode, user.email, Deno.env.get("ESEWA_TEST_EMAILS"))) {
+      return json({ error: "Online payment isn't available yet. Please use the eSewa QR code and WhatsApp below." }, 403);
     }
 
     // ---- Read and check the request ----

@@ -7,6 +7,7 @@ import {
   esewaSignature,
   formatAmount,
   mapEsewaStatus,
+  mayStartPayment,
   verifyEsewaDataSignature,
 } from "./esewa.ts";
 
@@ -84,4 +85,17 @@ Deno.test("redirect data is decoded and its signature checked", async () => {
   // Changing any signed value (here the amount) breaks the signature.
   assertEquals(await verifyEsewaDataSignature({ ...decoded!, total_amount: "1.0" }, TEST_KEY), false);
   assertEquals(decodeEsewaData("not base64 json"), null);
+});
+
+Deno.test("test mode: only listed emails may start a payment", () => {
+  const list = " Owner@Example.com , tester@example.com ";
+  assertEquals(mayStartPayment("EPAYTEST", "owner@example.com", list), true);
+  assertEquals(mayStartPayment("EPAYTEST", "TESTER@example.com", list), true);
+  assertEquals(mayStartPayment("EPAYTEST", "guest@example.com", list), false);
+  assertEquals(mayStartPayment("EPAYTEST", null, list), false);
+  // No list set: nobody may pay in test mode.
+  assertEquals(mayStartPayment("EPAYTEST", "owner@example.com", undefined), false);
+  assertEquals(mayStartPayment("EPAYTEST", "owner@example.com", ""), false);
+  // Real merchant code: everyone may.
+  assertEquals(mayStartPayment("JIKMIS_LIVE", "guest@example.com", undefined), true);
 });
