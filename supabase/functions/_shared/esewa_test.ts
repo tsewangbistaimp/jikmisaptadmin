@@ -1,7 +1,14 @@
 // Tests for the eSewa signing helpers.
 // Run with:  npx deno test supabase/functions/_shared/esewa_test.ts
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { buildEsewaForm, esewaSignature, formatAmount } from "./esewa.ts";
+import {
+  buildEsewaForm,
+  decodeEsewaData,
+  esewaSignature,
+  formatAmount,
+  mapEsewaStatus,
+  verifyEsewaDataSignature,
+} from "./esewa.ts";
 
 // eSewa's public test (UAT) key from the official docs
 // (https://developer.esewa.com.np/pages/Epay-V2). Not a real secret.
@@ -46,4 +53,35 @@ Deno.test("form signs total_amount, transaction_uuid and product_code", async ()
   assertEquals(form.tax_amount, "0");
   assertEquals(form.signed_field_names, "total_amount,transaction_uuid,product_code");
   assertEquals(form.signature, EXPECTED);
+});
+
+Deno.test("eSewa status words map to our statuses", () => {
+  assertEquals(mapEsewaStatus("COMPLETE"), "complete");
+  assertEquals(mapEsewaStatus("CANCELED"), "canceled");
+  assertEquals(mapEsewaStatus("NOT_FOUND"), "not_found");
+  assertEquals(mapEsewaStatus("FULL_REFUND"), "full_refund");
+  assertEquals(mapEsewaStatus("something new"), "ambiguous");
+  assertEquals(mapEsewaStatus(undefined), "ambiguous");
+});
+
+Deno.test("redirect data is decoded and its signature checked", async () => {
+  const fields: Record<string, string> = {
+    transaction_code: "000AWEO",
+    status: "COMPLETE",
+    total_amount: "1000.0",
+    transaction_uuid: "250610-162413",
+    product_code: "EPAYTEST",
+    signed_field_names: "transaction_code,status,total_amount,transaction_uuid,product_code,signed_field_names",
+  };
+  const message = fields.signed_field_names.split(",").map((n) => `${n}=${fields[n]}`).join(",");
+  const signed = { ...fields, signature: await esewaSignature(message, TEST_KEY) };
+  const data = btoa(JSON.stringify(signed));
+
+  const decoded = decodeEsewaData(data);
+  assertEquals(decoded?.transaction_uuid, "250610-162413");
+  assertEquals(await verifyEsewaDataSignature(decoded!, TEST_KEY), true);
+
+  // Changing any signed value (here the amount) breaks the signature.
+  assertEquals(await verifyEsewaDataSignature({ ...decoded!, total_amount: "1.0" }, TEST_KEY), false);
+  assertEquals(decodeEsewaData("not base64 json"), null);
 });
