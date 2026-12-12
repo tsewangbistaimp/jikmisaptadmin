@@ -18,6 +18,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('77777777-7777-7777-7777-777777777777', 'test-newbooking-rec@example.com',
    '{"full_name":"New Booking Receptionist","username":"test_newbooking_rec","role":"receptionist"}');
 
+-- Staff profiles are created by the admin-create-user Edge Function (no
+-- trigger any more), so the tests add them directly.
+insert into public.profiles (id, full_name, username, role, status) values
+  ('77777777-7777-7777-7777-777777777777', 'New Booking Receptionist', 'test_newbooking_rec', 'receptionist', 'active');
+
 insert into public.guests (id, full_name, phone)
 values ('88888888-8888-8888-8888-888888888888', 'New Booking Guest', '9811111111');
 
