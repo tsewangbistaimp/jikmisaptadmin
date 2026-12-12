@@ -17,12 +17,14 @@ export async function getFunctionErrorMessage(error: unknown, fallback = "Someth
   if (error instanceof FunctionsHttpError) {
     try {
       const body = await error.context.json();
-      if (body?.error) return body.error as string;
+      const message = typeof body?.error === "string" ? body.error.trim() : "";
+      // An empty message or "{}" tells the user nothing, so use the fallback.
+      if (message && message !== "{}") return message;
     } catch {
       // response wasn't JSON — fall through to generic message
     }
   }
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error && error.message && error.message !== "{}") return error.message;
   return fallback;
 }
 

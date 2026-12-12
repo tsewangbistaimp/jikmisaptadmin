@@ -36,11 +36,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+    // This callback must NOT await another Supabase call. Supabase runs it
+    // while holding its internal auth lock, so awaiting loadProfile() here
+    // (which needs that same lock) froze every later Supabase request after
+    // a token refresh, e.g. Settings -> Staff -> Disable stuck on
+    // "Please wait...". Supabase's docs recommend deferring the call with
+    // setTimeout so it runs after the callback has finished.
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       if (!mounted) return;
       setSession(newSession);
       if (newSession?.user) {
-        await loadProfile(newSession.user.id);
+        const userId = newSession.user.id;
+        setTimeout(() => {
+          if (mounted) void loadProfile(userId);
+        }, 0);
       } else {
         setProfile(null);
       }
