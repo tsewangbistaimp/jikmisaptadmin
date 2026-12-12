@@ -71,17 +71,27 @@ Deno.serve(async (req: Request) => {
       const { error: authErr } = await admin.auth.admin.updateUserById(user_id, {
         ban_duration: status === "disabled" ? "876000h" : "none",
       });
-      if (authErr) return json({ error: authErr.message }, 400);
+      if (authErr) {
+        console.error("ban/unban failed", user_id, authErr);
+        return json({ error: readableError(authErr, "Could not change this account's login access.") }, 400);
+      }
 
       const { error: profileErr } = await admin.from("profiles").update({ status }).eq("id", user_id);
-      if (profileErr) return json({ error: profileErr.message }, 400);
+      if (profileErr) {
+        console.error("profile status update failed", user_id, profileErr);
+        return json({ error: readableError(profileErr, "Could not update the staff status.") }, 400);
+      }
 
       return json({ ok: true }, 200);
     }
 
     if (action === "delete") {
       const { error } = await admin.auth.admin.deleteUser(user_id);
-      if (error) return json({ error: error.message }, 400);
+      if (error) {
+        // Log the full error so it shows in Supabase -> Edge Functions -> Logs.
+        console.error("deleteUser failed", user_id, error);
+        return json({ error: readableError(error, "Could not delete this account. The database refused the delete (see the Edge Function logs).") }, 400);
+      }
       return json({ ok: true }, 200);
     }
 
@@ -90,6 +100,14 @@ Deno.serve(async (req: Request) => {
     return json({ error: (err as Error).message ?? "Unexpected error" }, 500);
   }
 });
+
+// Some Supabase errors arrive with an empty message or the text "{}", which
+// the admin panel would show as a useless "{}" toast. Use a clear fallback
+// sentence instead in that case.
+function readableError(err: { message?: unknown } | null | undefined, fallback: string) {
+  const message = typeof err?.message === "string" ? err.message.trim() : "";
+  return message && message !== "{}" ? message : fallback;
+}
 
 function json(body: unknown, status: number) {
   return new Response(JSON.stringify(body), {
