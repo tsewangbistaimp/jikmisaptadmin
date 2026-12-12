@@ -35,6 +35,16 @@ import nodemailer from "npm:nodemailer@6.9.14";
 
 const STAFF_ALERT_RECIPIENT = "jikmisdonkhang@gmail.com";
 const WHATSAPP_PAYMENT_NUMBER = "+977 9708538395";
+// Contact details shown at the bottom of the guest email. Same values as
+// the public website (jikmisapartment/src/data/content.ts → SITE).
+const CONTACT_LINES = [
+  "Jikmis Apartment",
+  "Boudha, Kathmandu, Nepal (3-5 minute walk from Boudhanath Stupa)",
+  "Phone / WhatsApp: +977 9708538395",
+  "Phone: +977 9869035191",
+  "Email: jikmisdonkhang@gmail.com",
+  "Website: https://jikmisapartment.tsewangbista.com",
+];
 const RECENT_WINDOW_MS = 15 * 60 * 1000; // only alert for bookings made in the last 15 minutes
 
 const corsHeaders = {
@@ -59,7 +69,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: booking, error: bookingError } = await db
       .from("bookings")
-      .select("id, booking_number, booking_status, check_in, check_out, created_at, guest_id, room_id, total_amount")
+      .select("id, booking_number, booking_status, check_in, check_out, nights, guest_count, created_at, guest_id, room_id, total_amount")
       .eq("id", bookingId)
       .maybeSingle();
 
@@ -184,9 +194,18 @@ async function sendGuestPendingConfirmation(
   smtpConfigured: boolean,
   fromName: string,
   fromEmail: string | undefined,
-  booking: { id: string; booking_number: string; guest_id: string; total_amount: number },
+  booking: {
+    id: string;
+    booking_number: string;
+    guest_id: string;
+    total_amount: number;
+    check_in: string;
+    check_out: string;
+    nights?: number | null;
+    guest_count?: number | null;
+  },
   guest: { full_name?: string; email?: string } | null,
-  _room: unknown
+  room: { room_number?: string; room_type?: string } | null
 ) {
   if (!guest?.email || guest.email.trim().length === 0) {
     return { skipped: "no email on file" };
@@ -209,7 +228,16 @@ async function sendGuestPendingConfirmation(
     ``,
     `Your booking request has been received successfully.`,
     ``,
-    `Booking Status: Pending Confirmation`,
+    `Booking Details`,
+    `- Booking Number: ${booking.booking_number}`,
+    `- Guest Name: ${guest.full_name ?? "Guest"}`,
+    `- Room: ${room?.room_number ? `Room ${room.room_number}` : "To be assigned"}${room?.room_type ? ` (${room.room_type})` : ""}`,
+    `- Check-in: ${formatDate(booking.check_in)}`,
+    `- Check-out: ${formatDate(booking.check_out)}`,
+    ...(booking.nights ? [`- Nights: ${booking.nights}`] : []),
+    ...(booking.guest_count ? [`- Guests: ${booking.guest_count}`] : []),
+    `- Total Amount: ${formatNpr(booking.total_amount)}`,
+    `- Booking Status: Pending Confirmation`,
     ``,
     `To confirm your reservation, please complete the 50% advance payment and send a screenshot of the payment receipt via WhatsApp to:`,
     WHATSAPP_PAYMENT_NUMBER,
@@ -223,9 +251,10 @@ async function sendGuestPendingConfirmation(
     `- If payment is not received within the required time, the booking request may be cancelled automatically.`,
     `- If you have any questions, please contact us via WhatsApp.`,
     ``,
-    `Booking Number: ${booking.booking_number}`,
-    ``,
     `Thank you for choosing Jikmis Apartment. We look forward to welcoming you.`,
+    ``,
+    `Contact Us`,
+    ...CONTACT_LINES,
   ].join("\n");
 
   const { data: logRow, error: logInsertError } = await db
@@ -289,6 +318,17 @@ async function sendAndRecord(
       .eq("id", logId);
     return { error: "Failed to send the email" };
   }
+}
+
+/** "2026-12-18" -> "Fri, 18 Dec 2026" (dates are calendar days, no time zone). */
+function formatDate(isoDate: string) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function formatNpr(amount: number) {
+  return `NPR ${Number(amount ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
 function json(body: unknown, status: number) {
