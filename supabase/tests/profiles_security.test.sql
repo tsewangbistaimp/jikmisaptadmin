@@ -15,13 +15,17 @@ create extension if not exists pgtap with schema extensions;
 select plan(6);
 
 -- ---- Test users ------------------------------------------------------------
--- Inserting into auth.users fires handle_new_user(), which creates the
--- matching public.profiles row, the same way a real signup does.
 insert into auth.users (id, email, raw_user_meta_data) values
   ('11111111-1111-1111-1111-111111111111', 'test-admin@example.com',
    '{"full_name":"Test Admin","username":"test_admin","role":"admin"}'),
   ('22222222-2222-2222-2222-222222222222', 'test-reception@example.com',
    '{"full_name":"Test Receptionist","username":"test_reception","role":"receptionist"}');
+
+-- Staff profiles are created by the admin-create-user Edge Function (no
+-- trigger any more), so the tests add them directly.
+insert into public.profiles (id, full_name, username, role, status) values
+  ('11111111-1111-1111-1111-111111111111', 'Test Admin', 'test_admin', 'admin', 'active'),
+  ('22222222-2222-2222-2222-222222222222', 'Test Receptionist', 'test_reception', 'receptionist', 'active');
 
 -- ---- 1. The dangerous policy is gone ---------------------------------------
 select ok(

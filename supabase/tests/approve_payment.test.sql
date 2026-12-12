@@ -18,6 +18,11 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('bbbbbbbb-0000-0000-0000-000000000001', 'test-approve-rec@example.com',
    '{"full_name":"Approve Receptionist","username":"test_approve_rec","role":"receptionist"}');
 
+-- Staff profiles are created by the admin-create-user Edge Function (no
+-- trigger any more), so the tests add them directly.
+insert into public.profiles (id, full_name, username, role, status) values
+  ('bbbbbbbb-0000-0000-0000-000000000001', 'Approve Receptionist', 'test_approve_rec', 'receptionist', 'active');
+
 insert into public.guests (id, full_name, phone, email)
 values ('bbbbbbbb-0000-0000-0000-000000000002', 'Online Guest', '9822222222', 'guest@example.com');
 

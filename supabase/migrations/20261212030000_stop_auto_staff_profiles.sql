@@ -1,0 +1,36 @@
+-- ============================================================================
+-- Security fix: a new login account must NOT automatically become staff
+--
+-- Problem: the trigger trg_on_auth_user_created (20260707000000_init.sql) ran
+-- handle_new_user() for EVERY new row in auth.users and created an ACTIVE
+-- public.profiles row for it (role 'receptionist' by default, or whatever
+-- 'role' the sign-up sent in its user_metadata - which the person signing up
+-- controls). Having an active profile is exactly what is_active_staff() and
+-- is_admin() check, so anyone who could create an account (public sign-up
+-- today, "Continue with Google" for guests later) would get staff access to
+-- every guest, booking and payment - or even admin access.
+--
+-- Fix:
+--   1. Remove the trigger and its function. New auth users (guests) get NO
+--      profile, so they are never staff.
+--   2. The admin-create-user Edge Function (only callable by an active admin)
+--      now inserts the staff profile itself with the service-role key, right
+--      after it creates the login. So "Add Staff" in the admin panel works
+--      exactly as before.
+--
+-- Not changed: existing profiles, roles, RLS policies, is_admin(),
+-- is_active_staff(), or any table/column. Existing staff can still log in.
+--
+-- Note: a user added by hand in the Supabase dashboard (Authentication ->
+-- Users -> Add user) no longer gets a profile automatically. To make such a
+-- user staff, add the row yourself in the SQL Editor, for example:
+--   insert into public.profiles (id, full_name, username, role, status)
+--   values ('<user id>', 'Full Name', 'username', 'receptionist', 'active');
+--
+-- Rollback (only if ever needed - it re-opens the hole): re-run the
+-- handle_new_user() function and trg_on_auth_user_created trigger from
+-- 20260707000000_init.sql.
+-- ============================================================================
+
+drop trigger if exists trg_on_auth_user_created on auth.users;
+drop function if exists public.handle_new_user();

@@ -60,6 +60,8 @@ Deno.serve(async (req: Request) => {
     // Admin client with full privileges, used only inside this trusted function.
     const admin = createClient(supabaseUrl, serviceRoleKey);
 
+    const staffRole = role === "admin" ? "admin" : "receptionist";
+
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
@@ -68,13 +70,34 @@ Deno.serve(async (req: Request) => {
         full_name,
         username,
         phone: phone ?? null,
-        role: role === "admin" ? "admin" : "receptionist",
+        role: staffRole,
         created_by: caller.id,
       },
     });
 
     if (createError) {
       return json({ error: createError.message }, 400);
+    }
+
+    // Create the staff profile here, not in a database trigger. New logins
+    // (for example guests using "Continue with Google") get no profile, so
+    // only accounts made by an admin through this function become staff.
+    // See supabase/migrations/20261212030000_stop_auto_staff_profiles.sql.
+    const { error: profileError } = await admin.from("profiles").insert({
+      id: created.user.id,
+      full_name,
+      username,
+      phone: phone ?? null,
+      role: staffRole,
+      status: "active",
+      created_by: caller.id,
+    });
+
+    if (profileError) {
+      // Don't leave a half-made account behind (a login with no profile).
+      await admin.auth.admin.deleteUser(created.user.id);
+      const message = profileError.code === "23505" ? "That username is already taken." : profileError.message;
+      return json({ error: message }, 400);
     }
 
     return json({ user: created.user }, 200);
