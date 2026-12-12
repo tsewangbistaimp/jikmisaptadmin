@@ -122,3 +122,25 @@ export async function verifyEsewaDataSignature(
   const message = names.map((n) => `${n}=${data[n] ?? ""}`).join(",");
   return (await esewaSignature(message, secretKey)) === data.signature;
 }
+
+// ---------------------------------------------------------------------------
+// Step 4b: test-mode guard
+// ---------------------------------------------------------------------------
+
+/** eSewa's public test product code. While we use it, payments are fake. */
+export const SANDBOX_PRODUCT_CODE = "EPAYTEST";
+
+/** In test mode (product code EPAYTEST) only the emails listed in the
+ *  ESEWA_TEST_EMAILS secret may start a payment, so real guests can never
+ *  "pay" with eSewa's public test login and get a booking confirmed for free.
+ *  If the list is empty or missing, nobody may (safe default).
+ *  With a real merchant product code, everyone may. */
+export function mayStartPayment(productCode: string, email: string | null | undefined, testEmails: string | undefined): boolean {
+  if (productCode.trim().toUpperCase() !== SANDBOX_PRODUCT_CODE) return true;
+  const allowed = (testEmails ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const mine = (email ?? "").trim().toLowerCase();
+  return mine !== "" && allowed.includes(mine);
+}
