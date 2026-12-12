@@ -76,3 +76,49 @@ export async function buildEsewaForm(opts: {
     signature: await esewaSignature(message, opts.secretKey),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Step 3: reading eSewa's answers
+// ---------------------------------------------------------------------------
+
+/** Our esewa_payments.status values, from eSewa's status API words. */
+const STATUS_MAP: Record<string, string> = {
+  COMPLETE: "complete",
+  PENDING: "pending",
+  CANCELED: "canceled",
+  CANCELLED: "canceled",
+  NOT_FOUND: "not_found",
+  AMBIGUOUS: "ambiguous",
+  FULL_REFUND: "full_refund",
+  PARTIAL_REFUND: "partial_refund",
+};
+
+/** Maps eSewa's status word to ours. Anything unknown is "ambiguous", which
+ *  never records money. */
+export function mapEsewaStatus(status: unknown): string {
+  return STATUS_MAP[String(status ?? "").trim().toUpperCase()] ?? "ambiguous";
+}
+
+/** Decodes the base64 "data" eSewa adds to success_url. Returns null if it
+ *  is not valid base64 JSON. This is only used to find the transaction_uuid:
+ *  the payment itself is always confirmed with eSewa's status API. */
+export function decodeEsewaData(data: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(atob(data.trim()));
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Checks the signature eSewa put in its redirect data, using the fields
+ *  listed in its own signed_field_names. */
+export async function verifyEsewaDataSignature(
+  data: Record<string, unknown>,
+  secretKey: string,
+): Promise<boolean> {
+  const names = String(data.signed_field_names ?? "").split(",").map((n) => n.trim()).filter(Boolean);
+  if (names.length === 0 || typeof data.signature !== "string") return false;
+  const message = names.map((n) => `${n}=${data[n] ?? ""}`).join(",");
+  return (await esewaSignature(message, secretKey)) === data.signature;
+}
