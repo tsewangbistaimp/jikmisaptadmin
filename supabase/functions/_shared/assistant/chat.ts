@@ -24,6 +24,16 @@ import type { AiClient, ChatTurn, ContentBlock } from "./anthropic.ts";
 import { costUsd, isKnownModel } from "./cost.ts";
 import { buildSystemPrompt, type KnowledgeItem, RECEPTION_WHATSAPP } from "./prompt.ts";
 import { nepalToday, type RoomRepo, runTool, TOOL_DEFINITIONS } from "./tools.ts";
+import {
+  BOOKING_TOOL_DEFINITIONS,
+  BOOKING_TOOL_NAMES,
+  type BookingContext,
+  type BookingRepo,
+  runBookingTool,
+  unlocksGuestInfo,
+} from "./booking.ts";
+
+const ALL_TOOLS = [...TOOL_DEFINITIONS, ...BOOKING_TOOL_DEFINITIONS];
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -66,6 +76,8 @@ export interface AiSettings {
 export interface Conversation {
   id: string;
   mode: "ai" | "human" | "closed";
+  /** Set once the guest passed the booking check (Step 6). */
+  verified_booking_id?: string | null;
 }
 
 export interface StoredMessage {
@@ -73,7 +85,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo extends RoomRepo {
+export interface ChatRepo extends RoomRepo, BookingRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -243,9 +255,19 @@ export async function handleWebsiteMessage(
 
   // The apartment information. If it can't be loaded, answer with the
   // basic rules only (the AI then sends questions to reception).
+  // A guest who passed the booking check (Step 6) with an active booking also
+  // gets the "Guests only" items.
+  const bookingCtx: BookingContext = {
+    conversationId: conversation.id,
+    verifiedBookingId: conversation.verified_booking_id ?? null,
+  };
   let knowledge: KnowledgeItem[] = [];
   try {
     knowledge = await repo.publicKnowledge();
+    if (bookingCtx.verifiedBookingId) {
+      const booking = await repo.bookingSummary(bookingCtx.verifiedBookingId);
+      if (unlocksGuestInfo(booking?.booking_status)) knowledge = [...knowledge, ...(await repo.guestsOnlyKnowledge())];
+    }
   } catch (err) {
     console.error("assistant: could not load AI Knowledge:", err instanceof Error ? err.message : err);
   }
@@ -267,7 +289,7 @@ export async function handleWebsiteMessage(
   const used = { input: 0, cached: 0, output: 0, cost: 0, calls: 0 };
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const result = await ai.reply({ model: settings.model, system: prompt, messages, tools: TOOL_DEFINITIONS });
+      const result = await ai.reply({ model: settings.model, system: prompt, messages, tools: ALL_TOOLS });
       used.calls++;
       used.input += result.usage.input_tokens;
       used.cached += result.usage.cache_read_input_tokens ?? 0;
@@ -279,7 +301,10 @@ export async function handleWebsiteMessage(
         const toolResults: ContentBlock[] = [];
         for (const block of result.content) {
           if (block?.type !== "tool_use") continue;
-          const r = await runTool(String(block.name), block.input, repo, now());
+          const name = String(block.name);
+          const r = BOOKING_TOOL_NAMES.has(name)
+            ? await runBookingTool(name, block.input, repo, bookingCtx, now())
+            : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
         if (toolResults.length === 0) break;

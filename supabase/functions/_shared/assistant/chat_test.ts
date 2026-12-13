@@ -33,6 +33,7 @@ function fakeRepo(opts: {
   guestMessages?: number;
   mode?: Conversation["mode"];
   existingHash?: string;
+  verifiedBookingId?: string;
   knowledge?: KnowledgeItem[] | Error;
 } = {}) {
   const messages: (StoredMessage & { conversation_id: string })[] = [];
@@ -44,7 +45,11 @@ function fakeRepo(opts: {
         opts.settings === undefined ? { enabled: true, model: "claude-haiku-5-5", monthly_budget_usd: 10 } : opts.settings,
       ),
     findWebsiteConversation: (hash) =>
-      Promise.resolve(hash === opts.existingHash ? { id: "c-existing", mode: opts.mode ?? "ai" } : null),
+      Promise.resolve(
+        hash === opts.existingHash
+          ? { id: "c-existing", mode: opts.mode ?? "ai", verified_booking_id: opts.verifiedBookingId ?? null }
+          : null,
+      ),
     createWebsiteConversation: (hash) => {
       created.push(hash);
       return Promise.resolve({ id: `c-new-${created.length}`, mode: "ai" });
@@ -69,9 +74,31 @@ function fakeRepo(opts: {
       Promise.resolve([{ id: "r1", room_number: "101", room_type: "Double Studio", price: 3500, status: "available" }]),
     isRoomFree: () => Promise.resolve(true),
     stayPrice: () => Promise.resolve({ nights: 3, pricing_method: "daily", total_amount: 10500 }),
+    findBookingForCheck: () => Promise.resolve({ id: "b-12", phone: "9801234567" }),
+    bookingSummary: (id) => Promise.resolve(id === "b-12" ? BOOKING : null),
+    countFailedChecksSince: () => Promise.resolve(0),
+    recordFailedCheck: () => Promise.resolve(),
+    setVerifiedBooking: () => Promise.resolve(),
+    guestsOnlyKnowledge: () => Promise.resolve([{ title: "Wi-Fi password", category: "wifi", content: "jikmis2026" }]),
   };
   return { repo, messages, usage, created };
 }
+
+const BOOKING = {
+  booking_number: "JK-00012",
+  guest_name: "Pema",
+  room_number: "101",
+  room_type: "Single Studio",
+  check_in: "2026-12-20",
+  check_out: "2026-12-23",
+  nights: 3,
+  guest_count: 1,
+  booking_status: "confirmed",
+  payment_status: "partial",
+  total_amount: 4500,
+  advance_paid: 2000,
+  remaining_balance: 2500,
+};
 
 function fakeAi(reply: Partial<AiReply> | Error = {}) {
   const calls: { model: string; system: string; messages: ChatTurn[]; tools?: ToolDefinition[] }[] = [];
@@ -108,7 +135,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
     { role: "user", content: "Hello" },
     { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
@@ -369,4 +396,25 @@ Deno.test("todayNote: gives the Nepal date, weekday, and says it is correct", ()
     todayNote("2026-12-13"),
     "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct.",
   );
+});
+
+Deno.test("guests-only info is in the instructions only for a verified chat", async () => {
+  const plain = fakeRepo({ existingHash: await hashToken(TOKEN) });
+  const a = fakeAi();
+  await handleWebsiteMessage({ message: "wifi?", token: TOKEN }, deps(plain.repo, a.ai));
+  assert(!a.calls[0].system.includes("jikmis2026"));
+
+  const verified = fakeRepo({ existingHash: await hashToken(TOKEN), verifiedBookingId: "b-12" });
+  const b = fakeAi();
+  await handleWebsiteMessage({ message: "wifi?", token: TOKEN }, deps(verified.repo, b.ai));
+  assert(b.calls[0].system.includes("jikmis2026"));
+});
+
+Deno.test("the AI is offered the booking tools", async () => {
+  const db = fakeRepo();
+  const { ai, calls } = fakeAi();
+  await handleWebsiteMessage({ message: "hi" }, deps(db.repo, ai));
+  const names = (calls[0].tools ?? []).map((t) => t.name);
+  assert(names.includes("verify_booking"));
+  assert(names.includes("my_booking"));
 });
