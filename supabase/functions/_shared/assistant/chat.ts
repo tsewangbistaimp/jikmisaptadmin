@@ -24,6 +24,7 @@ import type { AiClient, ChatTurn, ContentBlock } from "./anthropic.ts";
 import { costUsd, isKnownModel } from "./cost.ts";
 import { buildSystemPrompt, type KnowledgeItem, RECEPTION_WHATSAPP } from "./prompt.ts";
 import { nepalToday, type RoomRepo, runTool, TOOL_DEFINITIONS } from "./tools.ts";
+import { hoursNote, nightToolNote, receptionHours } from "./hours.ts";
 import {
   BOOKING_TOOL_DEFINITIONS,
   BOOKING_TOOL_NAMES,
@@ -103,6 +104,9 @@ export interface AiSettings {
   enabled: boolean;
   model: string;
   monthly_budget_usd: number;
+  /** Reception hours, Nepal time, like "08:00:00" (Step 15). Missing = 08:00 to 22:00. */
+  reception_opens?: string;
+  reception_closes?: string;
 }
 
 export interface Conversation {
@@ -204,6 +208,20 @@ export function todayNote(isoDate: string): string {
 
 /** Marks reception's replies in the history the AI sees after a hand back. */
 export const STAFF_PREFIX = "[Reply from reception staff] ";
+
+/** At night, adds the "reception is closed" note to a successful tool result (Step 15). */
+export function withNightNote(r: { content: string; isError: boolean }, note: string | null) {
+  if (!note || r.isError) return r;
+  try {
+    const body = JSON.parse(r.content);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      return { ...r, content: JSON.stringify({ ...body, night_mode: note }) };
+    }
+  } catch {
+    // Not JSON: leave it as it is.
+  }
+  return r;
+}
 
 /** Turns stored messages into the AI's user/assistant turns. */
 export function toChatTurns(messages: StoredMessage[]): ChatTurn[] {
@@ -328,9 +346,11 @@ export async function handleWebsiteMessage(
   // Today's date goes in a short system note after the guest's message (not
   // in the cached instructions), so "tomorrow" and "next Friday" work.
   const today = nepalToday(now());
+  // Night mode (Step 15): the AI is told whether reception is open right now.
+  const hours = receptionHours(now(), settings.reception_opens, settings.reception_closes);
   const messages: ChatTurn[] = [
     ...history,
-    { role: "system", content: todayNote(today) },
+    { role: "system", content: `${todayNote(today)}\n${hoursNote(hours)}` },
   ];
 
   // Ask the AI. If it asks for a room tool, run it and ask again, at most
@@ -360,9 +380,9 @@ export async function handleWebsiteMessage(
             : DOCUMENT_TOOL_NAMES.has(name)
             ? await runDocumentTool(name, block.input, repo, bookingCtx, docCtx)
             : REQUEST_TOOL_NAMES.has(name)
-            ? await runRequestTool(name, block.input, repo, bookingCtx, now())
+            ? withNightNote(await runRequestTool(name, block.input, repo, bookingCtx, now()), nightToolNote(hours))
             : HANDOVER_TOOL_NAMES.has(name)
-            ? await runHandoverTool(name, block.input, repo, conversation.id)
+            ? withNightNote(await runHandoverTool(name, block.input, repo, conversation.id), nightToolNote(hours))
             : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
