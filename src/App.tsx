@@ -25,6 +25,7 @@ const InvestmentTools = lazyWithRetry(() => import("@/features/investment-tools/
 const MediaManagement = lazyWithRetry(() => import("@/pages/MediaManagement"));
 const AiKnowledge = lazyWithRetry(() => import("@/pages/AiKnowledge"));
 const Documents = lazyWithRetry(() => import("@/pages/Documents"));
+const ServiceRequests = lazyWithRetry(() => import("@/pages/ServiceRequests"));
 const UsersSettings = lazyWithRetry(() => import("@/pages/settings/Users"));
 const NotFound = lazyWithRetry(() => import("@/pages/NotFound"));
 
@@ -51,6 +52,7 @@ function App() {
             <Route path="/ai-knowledge" element={<AiKnowledge />} />
             <Route path="/media" element={<MediaManagement />} />
             <Route path="/documents" element={<Documents />} />
+            <Route path="/service-requests" element={<ServiceRequests />} />
 
             <Route element={<AdminRoute />}>
               <Route path="/settings/users" element={<UsersSettings />} />
