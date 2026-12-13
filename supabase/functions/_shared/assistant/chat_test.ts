@@ -82,6 +82,15 @@ function fakeRepo(opts: {
     guestsOnlyKnowledge: () => Promise.resolve([{ title: "Wi-Fi password", category: "wifi", content: "jikmis2026" }]),
     roomVideos: () =>
       Promise.resolve([{ title: "Room 101 tour", file_url: "https://x.supabase.co/v/101.mp4", room_number: "101", room_type: "Double Studio" }]),
+    activeDocuments: () =>
+      Promise.resolve([{
+        title: "House rules",
+        description: null,
+        visibility: "public" as const,
+        storage_bucket: "documents-public" as const,
+        storage_path: "a.pdf",
+      }]),
+    documentLink: (d: { storage_path: string }) => Promise.resolve(`https://x.supabase.co/d/${d.storage_path}`),
   };
   return { repo, messages, usage, created };
 }
@@ -137,7 +146,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
     { role: "user", content: "Hello" },
     { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
@@ -454,4 +463,32 @@ Deno.test("no media field when no video was chosen", async () => {
   const { ai } = fakeAi();
   const r = await handleWebsiteMessage({ message: "hi" }, deps(db.repo, ai));
   assertEquals(r.media, undefined);
+});
+
+Deno.test("find_document: the chosen PDF link is attached by the server", async () => {
+  const db = fakeRepo();
+  let n = 0;
+  const ai: AiClient = {
+    reply: () => {
+      n++;
+      return Promise.resolve(
+        n === 1
+          ? {
+            text: "",
+            stopReason: "tool_use",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "tool_use", id: "t1", name: "find_document", input: { about: "house rules" } }],
+          }
+          : {
+            text: "Here are our house rules.",
+            stopReason: "end_turn",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "text", text: "Here are our house rules." }],
+          },
+      );
+    },
+  };
+  const r = await handleWebsiteMessage({ message: "house rules please" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(r.media, [{ type: "document", url: "https://x.supabase.co/d/a.pdf", title: "House rules" }]);
 });

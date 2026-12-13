@@ -23,9 +23,9 @@ export interface RoomVideo {
   room_type: string;
 }
 
-/** What the website shows under the AI's reply. */
+/** What the website shows under the AI's reply: a room video (Step 8) or a PDF link (Step 10). */
 export interface MediaAttachment {
-  type: "video";
+  type: "video" | "document";
   url: string;
   title: string;
 }
