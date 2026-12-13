@@ -11,6 +11,7 @@ import { formatCurrency, formatDate, formatDateTime, cn } from "@/lib/utils";
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
+import { WhatsAppInvoiceStatus } from "@/components/bookings/WhatsAppInvoiceStatus";
 import type { BookingService, BookingWithRelations, PaymentMethod, Service, Transaction } from "@/lib/database.types";
 
 type TransactionWithStaff = Transaction & { staff: { full_name: string } | null };
@@ -202,6 +203,8 @@ export function BookingDetailDialog({
             </ul>
           </div>
         )}
+
+        <WhatsAppInvoiceStatus booking={booking} />
 
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

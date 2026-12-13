@@ -12,6 +12,7 @@ export const bookingFormSchema = z
     nationality: z.string().trim().optional(),
     passport_number: z.string().trim().optional(),
     guest_count: z.number().int().min(1, "At least 1 guest"),
+    whatsapp_consent: z.boolean().optional(),
 
     // Booking information
     room_id: z.string().min(1, "Select a room"),
