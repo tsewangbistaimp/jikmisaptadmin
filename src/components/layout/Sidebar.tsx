@@ -24,6 +24,7 @@ import {
   FileText,
   ConciergeBell,
   MessagesSquare,
+  Bot,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -257,6 +258,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               </p>
             )}
             <SidebarNavLink to="/settings/users" onClick={onNavigate} icon={Settings} label="Settings & Staff" collapsed={collapsed} />
+            <SidebarNavLink to="/settings/ai" onClick={onNavigate} icon={Bot} label="AI Settings" collapsed={collapsed} />
           </div>
         )}
       </nav>
