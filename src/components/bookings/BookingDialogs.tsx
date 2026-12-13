@@ -12,6 +12,7 @@ import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 import { WhatsAppInvoiceStatus } from "@/components/bookings/WhatsAppInvoiceStatus";
+import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
 import type { BookingService, BookingWithRelations, PaymentMethod, Service, Transaction } from "@/lib/database.types";
 
 type TransactionWithStaff = Transaction & { staff: { full_name: string } | null };
@@ -665,6 +666,7 @@ export function CheckoutDialog({
       // no room status needs to change here.
 
       toast.success(`${booking.guest?.full_name} checked out`);
+      if (paymentRecorded) notifyPaymentOnWhatsApp(booking);
       onDone();
       onClose();
     } catch (err) {
@@ -873,6 +875,7 @@ export function RecordPaymentDialog({
       return;
     }
     toast.success(`Payment of ${formatCurrency(amount)} recorded`);
+    notifyPaymentOnWhatsApp(booking);
     onDone();
     onClose();
   };
