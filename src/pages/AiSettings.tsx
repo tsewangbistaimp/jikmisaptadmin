@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Bot, Power } from "lucide-react";
+import { Bot, MessageCircle, Power } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 //   - set the monthly budget (the AI pauses itself when it is used up)
 //   - see this month's cost, chats and AI replies, and the last 30 days
 //   - set reception hours for night mode (Step 15)
+//   - switch the WhatsApp AI on or off (Step 16)
 
 interface Settings {
   enabled: boolean;
@@ -23,6 +24,7 @@ interface Settings {
   alert_at_usd: number;
   reception_opens: string;
   reception_closes: string;
+  whatsapp_enabled: boolean;
   updated_at: string;
 }
 
@@ -80,7 +82,7 @@ export default function AiSettings() {
       const since = new Date(Math.min(new Date(monthStart).getTime(), thirtyAgo.getTime() - NEPAL_OFFSET_MS)).toISOString();
 
       const [s, usage, chats, replies] = await Promise.all([
-        supabase.from("ai_settings").select("enabled, model, monthly_budget_usd, alert_at_usd, reception_opens, reception_closes, updated_at").maybeSingle(),
+        supabase.from("ai_settings").select("enabled, model, monthly_budget_usd, alert_at_usd, reception_opens, reception_closes, whatsapp_enabled, updated_at").maybeSingle(),
         usageSince(since),
         supabase.from("ai_conversations").select("id", { count: "exact", head: true }).gte("created_at", monthStart),
         supabase
@@ -200,6 +202,35 @@ export default function AiSettings() {
             <Power className="h-4 w-4" /> {settings.enabled ? "Switch off" : "Switch on"}
           </Button>
           <p className="text-xs text-slate-400">Model: {settings.model}</p>
+        </Card>
+
+        <Card className="space-y-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="h-5 w-5 text-green-600" />
+              <p className="font-medium text-slate-800 dark:text-slate-200">WhatsApp AI</p>
+            </div>
+            <Badge tone={settings.whatsapp_enabled ? (settings.enabled ? "green" : "amber") : "slate"}>
+              {settings.whatsapp_enabled ? (settings.enabled ? "On" : "On, but the AI above is off") : "Off"}
+            </Badge>
+          </div>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {settings.whatsapp_enabled
+              ? "The AI answers every guest message to your WhatsApp business number. The chats are on the AI Chats page."
+              : "The AI does not read or answer WhatsApp messages."}
+          </p>
+          <Button
+            variant={settings.whatsapp_enabled ? "outline" : "default"}
+            loading={saving}
+            onClick={() =>
+              update(
+                { whatsapp_enabled: !settings.whatsapp_enabled },
+                settings.whatsapp_enabled ? "WhatsApp AI switched off" : "WhatsApp AI switched on",
+              )
+            }
+          >
+            <Power className="h-4 w-4" /> {settings.whatsapp_enabled ? "Switch off" : "Switch on"}
+          </Button>
         </Card>
 
         <Card className="space-y-4 p-5">

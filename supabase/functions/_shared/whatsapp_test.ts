@@ -212,3 +212,38 @@ Deno.test("wrong, missing or malformed signatures are refused", async () => {
   assertFalse(await verifyMetaSignature(BODY, "sha256=xyz", SECRET));
   assertFalse(await verifyMetaSignature(BODY, `sha256=${EXPECTED_HEX}`, ""));
 });
+
+// ---- Free-form replies (AI assistant, Step 16) -------------------------------------
+
+Deno.test("sendText, sendVideoLink and sendDocumentLink send free-form messages", async () => {
+  const fake = fakeFetch([
+    json({ messages: [{ id: "wamid.T" }] }),
+    json({ messages: [{ id: "wamid.V" }] }),
+    json({ messages: [{ id: "wamid.D" }] }),
+  ]);
+  const client = createWhatsAppClient(CONFIG, fake.impl);
+  assertEquals(await client.sendText("9779812345678", "Namaste"), { ok: true, messageId: "wamid.T" });
+  assertEquals(await client.sendVideoLink("977", "https://x.co/v.mp4", "Room 101"), { ok: true, messageId: "wamid.V" });
+  assertEquals(await client.sendDocumentLink("977", "https://x.co/a.pdf", "Rules.pdf", "Rules"), { ok: true, messageId: "wamid.D" });
+  assertEquals(fake.calls[0].url, "https://graph.facebook.com/v25.0/1575027919017103/messages");
+  assertEquals(JSON.parse(String(fake.calls[0].init?.body)), {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: "9779812345678",
+    type: "text",
+    text: { preview_url: true, body: "Namaste" },
+  });
+  assertEquals(JSON.parse(String(fake.calls[1].init?.body)).video, { link: "https://x.co/v.mp4", caption: "Room 101" });
+  assertEquals(JSON.parse(String(fake.calls[2].init?.body)).document, {
+    link: "https://x.co/a.pdf",
+    filename: "Rules.pdf",
+    caption: "Rules",
+  });
+});
+
+Deno.test("sendText passes on Meta's error in plain words", async () => {
+  const fake = fakeFetch([json({ error: { code: 131047, message: "Re-engagement message" } }, 400)]);
+  const client = createWhatsAppClient(CONFIG, fake.impl);
+  const r = await client.sendText("977", "hi");
+  assertEquals(r.ok, false);
+});

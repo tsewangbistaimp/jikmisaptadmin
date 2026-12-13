@@ -4,7 +4,8 @@
 // What it does:
 //   1. normalizeWhatsAppNumber()  "9812345678" -> "9779812345678"
 //   2. createWhatsAppClient()     upload a PDF to Meta, send an approved
-//                                 template with that PDF attached
+//                                 template with that PDF attached, and
+//                                 (Step 16) send the AI's free-form replies
 //   3. describeMetaError()        Meta error codes -> plain words for staff
 //   4. verifyMetaSignature()      checks a webhook really came from Meta
 //
@@ -352,7 +353,37 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
       }
       return { ok: true, messageId: id };
     },
+
+    /** Sends a plain text reply (AI assistant, Step 16). Only works inside the
+     *  24 hours after the guest's last message; no template needed. */
+    async sendText(to: string, body: string): Promise<SendResult> {
+      return await sendFreeForm(to, { type: "text", text: { preview_url: true, body } });
+    },
+
+    /** Sends a video from a public link (MP4). Meta downloads it. */
+    async sendVideoLink(to: string, link: string, caption: string): Promise<SendResult> {
+      return await sendFreeForm(to, { type: "video", video: { link, caption } });
+    },
+
+    /** Sends a PDF from a link. Meta downloads it, so a short-lived link works. */
+    async sendDocumentLink(to: string, link: string, filename: string, caption: string): Promise<SendResult> {
+      return await sendFreeForm(to, { type: "document", document: { link, filename, caption } });
+    },
   };
+
+  async function sendFreeForm(to: string, message: Record<string, unknown>): Promise<SendResult> {
+    const r = await call("/messages", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...message }),
+    });
+    if (!r.ok) return r;
+    const id = r.body.messages?.[0]?.id;
+    if (typeof id !== "string" || !id) {
+      return { ok: false, error: { code: 0, message: "WhatsApp accepted the request but returned no message id.", retryable: false } };
+    }
+    return { ok: true, messageId: id };
+  }
 }
 
 // ---------------------------------------------------------------------------

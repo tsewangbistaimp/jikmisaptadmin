@@ -107,6 +107,8 @@ export interface AiSettings {
   /** Reception hours, Nepal time, like "08:00:00" (Step 15). Missing = 08:00 to 22:00. */
   reception_opens?: string;
   reception_closes?: string;
+  /** The separate WhatsApp switch (Step 16). Missing = off. */
+  whatsapp_enabled?: boolean;
 }
 
 export interface Conversation {
@@ -251,7 +253,7 @@ export async function handleWebsiteMessage(
   deps: ChatDeps,
 ): Promise<ChatResult> {
   const now = deps.now ?? (() => new Date());
-  const { repo, ai } = deps;
+  const { repo } = deps;
 
   // 1. Check the message.
   const message = typeof input.message === "string" ? input.message.trim() : "";
@@ -317,6 +319,38 @@ export async function handleWebsiteMessage(
   // 7. Save the guest message, then ask the AI with only the recent history.
   await repo.saveMessage(conversation.id, "guest", message);
   await repo.touchConversation(conversation.id);
+  const out = await generateReply(conversation, message, settings, deps, "website");
+  if (!out.reply) return withToken({ status: "error", reply: REPLIES.error });
+  return withToken({
+    status: "ok",
+    reply: out.reply,
+    ...(out.media.length > 0 ? { media: out.media } : {}),
+  });
+}
+
+/** Where the guest is writing from. */
+export type Channel = "website" | "whatsapp";
+
+/** Extra words for the AI when the chat is on WhatsApp (Step 16). */
+export const WHATSAPP_NOTE =
+  "This chat is on WhatsApp. Keep replies short. Plain text only: for bold use *single asterisks*, never markdown. " +
+  "Room videos and PDFs you choose are sent as separate WhatsApp messages right after your reply.";
+
+/**
+ * Asks the AI for a reply to a chat whose newest guest message is already
+ * saved (website and WhatsApp share this). Saves the tokens and cost, and
+ * the reply. Returns reply null if the AI failed: the caller then sends a
+ * fixed message. Never makes anything up.
+ */
+export async function generateReply(
+  conversation: Conversation,
+  message: string,
+  settings: AiSettings,
+  deps: ChatDeps,
+  channel: Channel,
+): Promise<{ reply: string | null; media: MediaAttachment[] }> {
+  const now = deps.now ?? (() => new Date());
+  const { repo, ai } = deps;
   const history = toChatTurns(await repo.recentMessages(conversation.id, HISTORY_LIMIT));
   if (history.length === 0) history.push({ role: "user", content: message });
 
@@ -350,7 +384,10 @@ export async function handleWebsiteMessage(
   const hours = receptionHours(now(), settings.reception_opens, settings.reception_closes);
   const messages: ChatTurn[] = [
     ...history,
-    { role: "system", content: `${todayNote(today)}\n${hoursNote(hours)}` },
+    {
+      role: "system",
+      content: `${todayNote(today)}\n${hoursNote(hours)}${channel === "whatsapp" ? `\n${WHATSAPP_NOTE}` : ""}`,
+    },
   ];
 
   // Ask the AI. If it asks for a room tool, run it and ask again, at most
@@ -412,16 +449,11 @@ export async function handleWebsiteMessage(
     });
   }
 
-  if (!replyText) return withToken({ status: "error", reply: REPLIES.error });
+  if (!replyText) return { reply: null, media: [] };
 
   await repo.saveMessage(conversation.id, "assistant", replyText);
   await repo.touchConversation(conversation.id);
-  const media = [...mediaCtx.attachments, ...docCtx.attachments];
-  return withToken({
-    status: "ok",
-    reply: replyText,
-    ...(media.length > 0 ? { media } : {}),
-  });
+  return { reply: replyText, media: [...mediaCtx.attachments, ...docCtx.attachments] };
 }
 
 /** The website chat asks for new reception replies (Step 13). No AI call. */

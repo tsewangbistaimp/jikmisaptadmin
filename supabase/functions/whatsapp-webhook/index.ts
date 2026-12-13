@@ -5,27 +5,40 @@
 // see what happened to each message. The rules live in
 // ../_shared/whatsapp_webhook.ts.
 //
+// AI assistant, Step 16: guest messages are passed to Jikmis Assistant
+// (../_shared/assistant/whatsapp_chat.ts), which answers on WhatsApp only
+// while the "WhatsApp AI" switch on the AI Settings page is ON. When it is
+// off, guest messages are ignored exactly as before. Meta gets its "ok"
+// straight away; the AI reply is made and sent in the background.
+//
 // Security:
 //   - GET (connecting the webhook in Meta): answered only when Meta sends
 //     the same verify token we saved as WHATSAPP_WEBHOOK_VERIFY_TOKEN.
 //   - POST (every report): refused with 401 unless the X-Hub-Signature-256
 //     signature matches META_APP_SECRET. Meta can't send a Supabase login,
 //     so this signature IS the login check.
-//   - Guest replies are ignored; nothing about them is stored.
+//   - Guest messages: only handled when the WhatsApp AI switch is ON.
 //   - Only rows that already have a matching whatsapp_message_id are touched.
 //
 // Deploy:  npx supabase functions deploy whatsapp-webhook --no-verify-jwt
 //          (--no-verify-jwt: Meta calls it without a Supabase login)
 // Secrets: META_APP_SECRET, WHATSAPP_WEBHOOK_VERIFY_TOKEN (added in Stage 3)
+//          Step 16 also uses the existing WHATSAPP_ACCESS_TOKEN,
+//          WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_API_VERSION and ANTHROPIC_API_KEY.
 // Meta setup: App dashboard -> WhatsApp -> Configuration -> Webhook
 //   Callback URL: https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook
 //   Verify token: the same value as WHATSAPP_WEBHOOK_VERIFY_TOKEN
 //   Webhook fields: subscribe to "messages"
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { createAnthropicClient } from "../_shared/assistant/anthropic.ts";
+import { supabaseChatRepo } from "../_shared/assistant/repo.ts";
+import { deliverWhatsAppReply, handleWhatsAppMessage, type IncomingWhatsApp } from "../_shared/assistant/whatsapp_chat.ts";
+import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
 import {
   type DeliveryStatus,
   handleWebhookPost,
+  parseIncomingMessages,
   type StatusPatch,
   verifySubscription,
   type WebhookRepo,
@@ -56,13 +69,68 @@ Deno.serve(async (req: Request) => {
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const result = await handleWebhookPost(rawBody, req.headers.get("X-Hub-Signature-256"), appSecret, supabaseRepo(db));
+    const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")?.trim() ?? "";
+    let incoming: IncomingWhatsApp[] = [];
+    const result = await handleWebhookPost(
+      rawBody,
+      req.headers.get("X-Hub-Signature-256"),
+      appSecret,
+      supabaseRepo(db),
+      (payload) => {
+        incoming = parseIncomingMessages(payload, phoneNumberId);
+      },
+    );
+    if (incoming.length > 0) {
+      // Answer Meta now; the AI can take a few seconds.
+      const work = answerGuests(incoming, db);
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(work);
+      else await work;
+    }
     return new Response(result.status === 200 ? "ok" : "refused", { status: result.status });
   } catch (err) {
     console.error("whatsapp-webhook failure:", err instanceof Error ? err.name : typeof err);
     return new Response("Error", { status: 500 });
   }
 });
+
+/** Step 16: lets Jikmis Assistant answer each guest message, one by one. */
+async function answerGuests(messages: IncomingWhatsApp[], db: SupabaseClient): Promise<void> {
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY")?.trim();
+  let sender;
+  try {
+    const client = createWhatsAppClient(readWhatsAppConfig());
+    sender = {
+      sendText: async (to: string, body: string) => toSendOk(await client.sendText(to, body)),
+      sendVideoLink: async (to: string, link: string, caption: string) =>
+        toSendOk(await client.sendVideoLink(to, link, caption)),
+      sendDocumentLink: async (to: string, link: string, filename: string, caption: string) =>
+        toSendOk(await client.sendDocumentLink(to, link, filename, caption)),
+    };
+  } catch (err) {
+    console.error("whatsapp-ai:", err instanceof Error ? err.message : "WhatsApp is not configured");
+    return;
+  }
+  if (!apiKey) {
+    console.error("whatsapp-ai: missing ANTHROPIC_API_KEY");
+    return;
+  }
+  const repo = supabaseChatRepo(db);
+  const ai = createAnthropicClient(apiKey);
+  for (const message of messages) {
+    try {
+      const outcome = await handleWhatsAppMessage(message, { repo, ai });
+      if (outcome.reply || outcome.media.length > 0) await deliverWhatsAppReply(message.from, outcome, sender);
+    } catch (err) {
+      console.error("whatsapp-ai failure:", err instanceof Error ? err.message : typeof err);
+    }
+  }
+}
+
+function toSendOk(r: { ok: true } | { ok: false; error: { message: string } }) {
+  return r.ok ? { ok: true as const } : { ok: false as const, error: r.error.message };
+}
 
 function supabaseRepo(db: SupabaseClient): WebhookRepo {
   return {

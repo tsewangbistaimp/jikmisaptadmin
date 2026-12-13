@@ -4,7 +4,8 @@
 // write access (see migration 20261213040000_ai_assistant_tables.sql).
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.ts";
+import type { AiSettings, Conversation, StoredMessage } from "./chat.ts";
+import type { WhatsAppChatRepo } from "./whatsapp_chat.ts";
 import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
 import type { RoomVideo } from "./media.ts";
@@ -13,12 +14,12 @@ import type { GuestRequest, NewServiceRequest } from "./requests.ts";
 import type { StaffReply } from "./handover.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
-export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
+export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
   return {
     async getSettings(): Promise<AiSettings | null> {
       const { data, error } = await db
         .from("ai_settings")
-        .select("enabled, model, monthly_budget_usd, reception_opens, reception_closes")
+        .select("enabled, model, monthly_budget_usd, reception_opens, reception_closes, whatsapp_enabled")
         .maybeSingle();
       if (error) throw new Error("Could not load AI settings");
       if (!data) return null;
@@ -28,6 +29,7 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         monthly_budget_usd: Number(data.monthly_budget_usd),
         reception_opens: typeof data.reception_opens === "string" ? data.reception_opens : undefined,
         reception_closes: typeof data.reception_closes === "string" ? data.reception_closes : undefined,
+        whatsapp_enabled: data.whatsapp_enabled === true,
       };
     },
 
@@ -338,6 +340,55 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .limit(limit);
       if (error) throw new Error("Could not load requests");
       return (data ?? []).map((r) => ({ ...r, request_no: Number(r.request_no) })) as GuestRequest[];
+    },
+
+    // ---- WhatsApp (Step 16) ----
+
+    async findWhatsAppConversation(phone: string): Promise<Conversation | null> {
+      const { data, error } = await db
+        .from("ai_conversations")
+        .select("id, mode, verified_booking_id")
+        .eq("channel", "whatsapp")
+        .eq("whatsapp_phone", phone)
+        .neq("mode", "closed")
+        .maybeSingle();
+      if (error) throw new Error("Could not load the chat");
+      return data ? { id: data.id, mode: data.mode, verified_booking_id: data.verified_booking_id ?? null } : null;
+    },
+
+    async createWhatsAppConversation(phone: string): Promise<Conversation> {
+      const { data, error } = await db
+        .from("ai_conversations")
+        .insert({ channel: "whatsapp", whatsapp_phone: phone })
+        .select("id, mode")
+        .single();
+      if (!error && data) return { id: data.id, mode: data.mode };
+      // Another message from the same number started the chat a moment ago
+      // (one open WhatsApp chat per number): use that one.
+      if (error?.code === "23505") {
+        const existing = await this.findWhatsAppConversation(phone);
+        if (existing) return existing;
+      }
+      throw new Error("Could not start the chat");
+    },
+
+    async countNewWhatsAppConversationsSince(sinceIso: string): Promise<number> {
+      const { count, error } = await db
+        .from("ai_conversations")
+        .select("id", { count: "exact", head: true })
+        .eq("channel", "whatsapp")
+        .gte("created_at", sinceIso);
+      if (error) throw new Error("Could not count chats");
+      return count ?? 0;
+    },
+
+    async saveWhatsAppGuestMessage(conversationId: string, content: string, whatsappMessageId: string): Promise<boolean> {
+      const { error } = await db
+        .from("ai_messages")
+        .insert({ conversation_id: conversationId, sender: "guest", content, whatsapp_message_id: whatsappMessageId });
+      if (!error) return true;
+      if (error.code === "23505") return false; // Meta sent the same message again
+      throw new Error("Could not save the message");
     },
 
     // ---- Reception takes over (Step 13) ----
