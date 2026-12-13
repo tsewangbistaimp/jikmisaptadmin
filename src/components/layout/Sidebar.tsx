@@ -20,6 +20,7 @@ import {
   Calculator,
   Building2,
   Images,
+  BookOpen,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -48,6 +49,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/rooms", label: "Rooms", icon: DoorClosed },
       { to: "/guests", label: "Guests", icon: Users },
       { to: "/services", label: "Services", icon: Sparkles },
+      { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
     ],
   },
   {
