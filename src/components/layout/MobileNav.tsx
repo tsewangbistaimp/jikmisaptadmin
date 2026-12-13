@@ -21,6 +21,7 @@ import {
   Calculator,
   Building2,
   Images,
+  FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -149,6 +150,7 @@ export function MobileNav() {
               <MoreLink to="/investment-tools" label="Investment Tools" icon={Building2} onClick={() => setMoreOpen(false)} />
               {isAdmin && <MoreLink to="/settings/users" label="Settings & Staff" icon={Settings} onClick={() => setMoreOpen(false)} />}
               <MoreLink to="/media" label="Media Management" icon={Images} onClick={() => setMoreOpen(false)} />
+              <MoreLink to="/documents" label="Documents" icon={FileText} onClick={() => setMoreOpen(false)} />
 
               <button
                 onClick={toggleTheme}
