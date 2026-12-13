@@ -1,0 +1,254 @@
+// Tests for Jikmis Assistant's core flow, with a fake database and a fake AI.
+// No real AI is called and nothing costs money.
+// Run with:  npx deno test --node-modules-dir=none supabase/functions/_shared/assistant/
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import type { AiClient, AiReply, ChatTurn } from "./anthropic.ts";
+import {
+  type AiSettings,
+  type ChatRepo,
+  type Conversation,
+  generateToken,
+  handleWebsiteMessage,
+  hashToken,
+  isValidToken,
+  MAX_GUEST_MESSAGES_PER_HOUR,
+  MAX_MESSAGE_CHARS,
+  MAX_NEW_CHATS_PER_HOUR,
+  nepalMonthStartIso,
+  REPLIES,
+  type StoredMessage,
+  toChatTurns,
+} from "./chat.ts";
+
+const TOKEN = "A".repeat(43);
+const NOW = new Date("2026-12-13T09:30:00Z");
+
+function fakeRepo(opts: {
+  settings?: AiSettings | null;
+  spent?: number;
+  newChats?: number;
+  guestMessages?: number;
+  mode?: Conversation["mode"];
+  existingHash?: string;
+} = {}) {
+  const messages: (StoredMessage & { conversation_id: string })[] = [];
+  const usage: { cost_usd: number; input_tokens: number; output_tokens: number }[] = [];
+  const created: string[] = [];
+  const repo: ChatRepo = {
+    getSettings: () =>
+      Promise.resolve(
+        opts.settings === undefined ? { enabled: true, model: "claude-haiku-5-5", monthly_budget_usd: 10 } : opts.settings,
+      ),
+    findWebsiteConversation: (hash) =>
+      Promise.resolve(hash === opts.existingHash ? { id: "c-existing", mode: opts.mode ?? "ai" } : null),
+    createWebsiteConversation: (hash) => {
+      created.push(hash);
+      return Promise.resolve({ id: `c-new-${created.length}`, mode: "ai" });
+    },
+    countNewConversationsSince: () => Promise.resolve(opts.newChats ?? 0),
+    countGuestMessagesSince: () => Promise.resolve(opts.guestMessages ?? 0),
+    spentUsdSince: () => Promise.resolve(opts.spent ?? 0),
+    saveMessage: (conversation_id, sender, content) => {
+      messages.push({ conversation_id, sender, content });
+      return Promise.resolve();
+    },
+    recentMessages: (conversationId, limit) =>
+      Promise.resolve(messages.filter((m) => m.conversation_id === conversationId).slice(-limit)),
+    saveUsage: (row) => {
+      usage.push(row);
+      return Promise.resolve();
+    },
+    touchConversation: () => Promise.resolve(),
+  };
+  return { repo, messages, usage, created };
+}
+
+function fakeAi(reply: Partial<AiReply> | Error = {}) {
+  const calls: { model: string; system: string; messages: ChatTurn[] }[] = [];
+  const ai: AiClient = {
+    reply: (opts) => {
+      calls.push(opts);
+      if (reply instanceof Error) return Promise.reject(reply);
+      return Promise.resolve({
+        text: "Namaste! How can I help you?",
+        stopReason: "end_turn",
+        usage: { input_tokens: 1000, output_tokens: 100 },
+        ...reply,
+      });
+    },
+  };
+  return { ai, calls };
+}
+
+const deps = (repo: ChatRepo, ai: AiClient) => ({ repo, ai, now: () => NOW, newToken: () => TOKEN });
+
+Deno.test("a first message starts a chat, gets the AI reply and a token", async () => {
+  const db = fakeRepo();
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "  Hello  " }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(r.reply, "Namaste! How can I help you?");
+  assertEquals(r.token, TOKEN);
+  assertEquals(db.created, [await hashToken(TOKEN)]); // only the hash is stored
+  assertEquals(db.messages.map((m) => [m.sender, m.content]), [["guest", "Hello"], ["assistant", "Namaste! How can I help you?"]]);
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].model, "claude-haiku-5-5");
+  assertEquals(calls[0].messages, [{ role: "user", content: "Hello" }]);
+});
+
+Deno.test("usage and cost are saved for every AI reply", async () => {
+  const db = fakeRepo();
+  const { ai } = fakeAi({ usage: { input_tokens: 50_000, output_tokens: 1_000_000 } });
+  await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai));
+  assertEquals(db.usage.length, 1);
+  assertEquals(db.usage[0].cost_usd, 0.505); // 50k in at $0.10/M + 1M out at $0.50/M (Haiku 5.5)
+});
+
+Deno.test("an existing chat continues without a new token", async () => {
+  const db = fakeRepo({ existingHash: await hashToken(TOKEN) });
+  const { ai } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hi again", token: TOKEN }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(r.token, undefined);
+  assertEquals(db.created.length, 0);
+  assertEquals(db.messages[0].conversation_id, "c-existing");
+});
+
+Deno.test("AI switched OFF: polite reply, no AI call, nothing saved", async () => {
+  const db = fakeRepo({ settings: { enabled: false, model: "claude-haiku-5-5", monthly_budget_usd: 10 } });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hello" }, deps(db.repo, ai));
+  assertEquals(r.status, "off");
+  assertEquals(r.reply, REPLIES.off);
+  assertEquals(calls.length, 0);
+  assertEquals(db.messages.length, 0);
+});
+
+Deno.test("missing settings row counts as OFF", async () => {
+  const db = fakeRepo({ settings: null });
+  const { ai, calls } = fakeAi();
+  assertEquals((await handleWebsiteMessage({ message: "Hello" }, deps(db.repo, ai))).status, "off");
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("a model with no known price is refused (budget can't be measured)", async () => {
+  const db = fakeRepo({ settings: { enabled: true, model: "some-unknown-model", monthly_budget_usd: 10 } });
+  const { ai, calls } = fakeAi();
+  assertEquals((await handleWebsiteMessage({ message: "Hello" }, deps(db.repo, ai))).status, "off");
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("budget reached: pauses, saves the message for reception, no AI call", async () => {
+  const db = fakeRepo({ spent: 10 });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Room price?" }, deps(db.repo, ai));
+  assertEquals(r.status, "paused");
+  assertEquals(r.reply, REPLIES.paused);
+  assertEquals(calls.length, 0);
+  assertEquals(db.messages.map((m) => m.sender), ["guest"]);
+});
+
+Deno.test("just under the budget still answers", async () => {
+  const db = fakeRepo({ spent: 9.99 });
+  const { ai } = fakeAi();
+  assertEquals((await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai))).status, "ok");
+});
+
+Deno.test("too many messages in one chat per hour are limited", async () => {
+  const db = fakeRepo({ existingHash: await hashToken(TOKEN), guestMessages: MAX_GUEST_MESSAGES_PER_HOUR });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hi", token: TOKEN }, deps(db.repo, ai));
+  assertEquals(r.status, "limited");
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("too many new chats per hour: busy, no chat created", async () => {
+  const db = fakeRepo({ newChats: MAX_NEW_CHATS_PER_HOUR });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai));
+  assertEquals(r.status, "busy");
+  assertEquals(db.created.length, 0);
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("reception has taken over: message saved, AI stays quiet", async () => {
+  const db = fakeRepo({ existingHash: await hashToken(TOKEN), mode: "human" });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hello?", token: TOKEN }, deps(db.repo, ai));
+  assertEquals(r.status, "human");
+  assertEquals(calls.length, 0);
+  assertEquals(db.messages.map((m) => m.sender), ["guest"]);
+});
+
+Deno.test("AI failure: fixed reception message, nothing invented, no assistant message saved", async () => {
+  const db = fakeRepo();
+  const { ai } = fakeAi(new Error("Claude API error 529"));
+  const r = await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai));
+  assertEquals(r.status, "error");
+  assertEquals(r.reply, REPLIES.error);
+  assertEquals(db.messages.map((m) => m.sender), ["guest"]);
+  assertEquals(db.usage.length, 0);
+});
+
+Deno.test("refused, cut-off or empty AI replies are not shown, but their cost is recorded", async () => {
+  for (const bad of [
+    { stopReason: "refusal" },
+    { stopReason: "max_tokens" },
+    { text: null },
+  ]) {
+    const db = fakeRepo();
+    const { ai } = fakeAi(bad);
+    const r = await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai));
+    assertEquals(r.status, "error", JSON.stringify(bad));
+    assertEquals(r.reply, REPLIES.error);
+    assertEquals(db.usage.length, 1);
+    assertEquals(db.messages.map((m) => m.sender), ["guest"]);
+  }
+});
+
+Deno.test("empty, too long, or badly formed input is rejected before anything else", async () => {
+  const db = fakeRepo();
+  const { ai, calls } = fakeAi();
+  for (const input of [
+    { message: "   " },
+    { message: 42 },
+    { message: "x".repeat(MAX_MESSAGE_CHARS + 1) },
+    { message: "Hi", token: "not-a-token" },
+  ]) {
+    const r = await handleWebsiteMessage(input, deps(db.repo, ai));
+    assertEquals(r.status, "invalid");
+    assert(r.error);
+  }
+  assertEquals(calls.length, 0);
+  assertEquals(db.messages.length, 0);
+});
+
+Deno.test("only the last few messages are sent, starting with the guest", () => {
+  const stored: StoredMessage[] = [
+    { sender: "assistant", content: "earlier reply" },
+    { sender: "system", content: "note" },
+    { sender: "guest", content: "q1" },
+    { sender: "staff", content: "staff note" },
+    { sender: "assistant", content: "a1" },
+    { sender: "guest", content: "q2" },
+  ];
+  assertEquals(toChatTurns(stored), [
+    { role: "user", content: "q1" },
+    { role: "assistant", content: "a1" },
+    { role: "user", content: "q2" },
+  ]);
+});
+
+Deno.test("month start is midnight on the 1st in Nepal time", () => {
+  assertEquals(nepalMonthStartIso(new Date("2026-12-13T09:30:00Z")), "2026-11-30T18:15:00.000Z");
+  // 1 Jan 03:00 Nepal time is 31 Dec 21:15 UTC: still January in Nepal.
+  assertEquals(nepalMonthStartIso(new Date("2026-12-31T21:15:00Z")), "2026-12-31T18:15:00.000Z");
+});
+
+Deno.test("generated tokens are valid and random", () => {
+  const a = generateToken();
+  const b = generateToken();
+  assert(isValidToken(a) && isValidToken(b));
+  assert(a !== b);
+  assertMatch(a, /^[A-Za-z0-9_-]{43}$/);
+});
