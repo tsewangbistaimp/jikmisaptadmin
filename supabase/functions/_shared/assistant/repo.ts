@@ -7,6 +7,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.ts";
 import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
+import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
   return {
@@ -27,12 +28,12 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
     async findWebsiteConversation(tokenHash: string): Promise<Conversation | null> {
       const { data, error } = await db
         .from("ai_conversations")
-        .select("id, mode")
+        .select("id, mode, verified_booking_id")
         .eq("channel", "website")
         .eq("website_token_hash", tokenHash)
         .maybeSingle();
       if (error) throw new Error("Could not load the chat");
-      return data ? { id: data.id, mode: data.mode } : null;
+      return data ? { id: data.id, mode: data.mode, verified_booking_id: data.verified_booking_id ?? null } : null;
     },
 
     async createWebsiteConversation(tokenHash: string): Promise<Conversation> {
@@ -83,6 +84,8 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .from("ai_messages")
         .select("sender, content")
         .eq("conversation_id", conversationId)
+        // System notes (like failed booking checks) are not part of the chat history.
+        .neq("sender", "system")
         .order("created_at", { ascending: false })
         .limit(limit);
       if (error) throw new Error("Could not load messages");
@@ -103,7 +106,7 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
     },
 
     async publicKnowledge(): Promise<KnowledgeItem[]> {
-      // Only Public + On items. Guests-only items wait for the guest check (Step 6).
+      // Only Public + On items. Guests-only items: guestsOnlyKnowledge(), after the booking check.
       const { data, error } = await db
         .from("knowledge_items")
         .select("title, category, content")
@@ -150,6 +153,92 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         pricing_method: String(row.pricing_method),
         total_amount: Number(row.total_amount),
       };
+    },
+
+    // ---- Guest booking check (Step 6): read-only, one booking at a time ----
+
+    async findBookingForCheck(bookingNumber: string): Promise<BookingForCheck | null> {
+      const { data, error } = await db
+        .from("bookings")
+        .select("id, guests(phone)")
+        .eq("booking_number", bookingNumber)
+        .maybeSingle();
+      if (error) throw new Error("Could not check the booking");
+      if (!data) return null;
+      const guest = Array.isArray(data.guests) ? data.guests[0] : data.guests;
+      return { id: data.id, phone: (guest as { phone?: string | null } | null)?.phone ?? null };
+    },
+
+    async bookingSummary(bookingId: string): Promise<BookingSummary | null> {
+      const { data, error } = await db
+        .from("bookings")
+        .select(
+          "booking_number, check_in, check_out, nights, guest_count, booking_status, payment_status, " +
+            "total_amount, advance_paid, remaining_balance, guests(full_name), rooms(room_number, room_type)",
+        )
+        .eq("id", bookingId)
+        .maybeSingle();
+      if (error) throw new Error("Could not load the booking");
+      if (!data) return null;
+      // deno-lint-ignore no-explicit-any
+      const row = data as any;
+      const guest = Array.isArray(row.guests) ? row.guests[0] : row.guests;
+      const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms;
+      return {
+        booking_number: String(row.booking_number),
+        guest_name: String(guest?.full_name ?? ""),
+        room_number: String(room?.room_number ?? ""),
+        room_type: String(room?.room_type ?? ""),
+        check_in: String(row.check_in),
+        check_out: String(row.check_out),
+        nights: Number(row.nights),
+        guest_count: Number(row.guest_count),
+        booking_status: String(row.booking_status),
+        payment_status: String(row.payment_status),
+        total_amount: Number(row.total_amount),
+        advance_paid: Number(row.advance_paid),
+        remaining_balance: Number(row.remaining_balance),
+      };
+    },
+
+    async countFailedChecksSince(conversationId: string, sinceIso: string): Promise<number> {
+      const { count, error } = await db
+        .from("ai_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", conversationId)
+        .eq("sender", "system")
+        .eq("content", FAILED_CHECK_NOTE)
+        .gte("created_at", sinceIso);
+      if (error) throw new Error("Could not count booking checks");
+      return count ?? 0;
+    },
+
+    async recordFailedCheck(conversationId: string): Promise<void> {
+      const { error } = await db
+        .from("ai_messages")
+        .insert({ conversation_id: conversationId, sender: "system", content: FAILED_CHECK_NOTE });
+      if (error) throw new Error("Could not save the booking check");
+    },
+
+    async setVerifiedBooking(conversationId: string, bookingId: string): Promise<void> {
+      const { error } = await db
+        .from("ai_conversations")
+        .update({ verified_booking_id: bookingId, verified_at: new Date().toISOString() })
+        .eq("id", conversationId);
+      if (error) throw new Error("Could not save the booking check");
+    },
+
+    async guestsOnlyKnowledge(): Promise<KnowledgeItem[]> {
+      const { data, error } = await db
+        .from("knowledge_items")
+        .select("title, category, content")
+        .eq("is_active", true)
+        .eq("visibility", "guests_only")
+        .order("category")
+        .order("sort_order")
+        .order("title");
+      if (error) throw new Error("Could not load AI Knowledge");
+      return (data ?? []) as KnowledgeItem[];
     },
   };
 }
