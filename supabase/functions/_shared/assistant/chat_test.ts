@@ -19,6 +19,7 @@ import {
   type StoredMessage,
   toChatTurns,
 } from "./chat.ts";
+import { BASE_PROMPT, type KnowledgeItem } from "./prompt.ts";
 
 const TOKEN = "A".repeat(43);
 const NOW = new Date("2026-12-13T09:30:00Z");
@@ -30,6 +31,7 @@ function fakeRepo(opts: {
   guestMessages?: number;
   mode?: Conversation["mode"];
   existingHash?: string;
+  knowledge?: KnowledgeItem[] | Error;
 } = {}) {
   const messages: (StoredMessage & { conversation_id: string })[] = [];
   const usage: { cost_usd: number; input_tokens: number; output_tokens: number }[] = [];
@@ -59,6 +61,8 @@ function fakeRepo(opts: {
       return Promise.resolve();
     },
     touchConversation: () => Promise.resolve(),
+    publicKnowledge: () =>
+      opts.knowledge instanceof Error ? Promise.reject(opts.knowledge) : Promise.resolve(opts.knowledge ?? []),
   };
   return { repo, messages, usage, created };
 }
@@ -251,4 +255,23 @@ Deno.test("generated tokens are valid and random", () => {
   assert(isValidToken(a) && isValidToken(b));
   assert(a !== b);
   assertMatch(a, /^[A-Za-z0-9_-]{43}$/);
+});
+
+Deno.test("the AI Knowledge items are sent with the rules", async () => {
+  const db = fakeRepo({
+    knowledge: [{ title: "Check-in time", category: "check_in_out", content: "Check-in is from 2 PM." }],
+  });
+  const { ai, calls } = fakeAi();
+  await handleWebsiteMessage({ message: "What time is check-in?" }, deps(db.repo, ai));
+  assert(calls[0].system.startsWith(BASE_PROMPT));
+  assert(calls[0].system.includes("Check-in is from 2 PM."));
+});
+
+Deno.test("if AI Knowledge can't be loaded, the AI still answers with its basic rules", async () => {
+  const db = fakeRepo({ knowledge: new Error("database down") });
+  const { ai, calls } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "Hi" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assert(calls[0].system.startsWith(BASE_PROMPT));
+  assert(calls[0].system.includes("(No information has been added yet.)"));
 });
