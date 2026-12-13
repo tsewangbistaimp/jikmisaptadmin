@@ -22,6 +22,7 @@ import {
   Building2,
   Images,
   FileText,
+  ConciergeBell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -146,6 +147,7 @@ export function MobileNav() {
               <MoreLink to="/expenses" label="Expenses" icon={Receipt} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/reports" label="Reports" icon={BarChart3} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/services" label="Services" icon={Sparkles} onClick={() => setMoreOpen(false)} />
+              <MoreLink to="/service-requests" label="Service Requests" icon={ConciergeBell} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/loan-calculator" label="Loan Calculator" icon={Calculator} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/investment-tools" label="Investment Tools" icon={Building2} onClick={() => setMoreOpen(false)} />
               {isAdmin && <MoreLink to="/settings/users" label="Settings & Staff" icon={Settings} onClick={() => setMoreOpen(false)} />}
