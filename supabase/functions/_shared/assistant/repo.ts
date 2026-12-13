@@ -6,6 +6,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.ts";
 import type { KnowledgeItem } from "./prompt.ts";
+import type { Room, StayPrice } from "./tools.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
   return {
@@ -113,6 +114,42 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .order("title");
       if (error) throw new Error("Could not load AI Knowledge");
       return (data ?? []) as KnowledgeItem[];
+    },
+
+    // ---- Live room data (Step 4): the same table and functions the website uses ----
+
+    async listRooms(): Promise<Room[]> {
+      const { data, error } = await db
+        .from("rooms")
+        .select("id, room_number, room_type, price, status")
+        .order("room_number");
+      if (error) throw new Error("Could not load rooms");
+      return (data ?? []).map((r) => ({ ...r, price: Number(r.price) })) as Room[];
+    },
+
+    async isRoomFree(roomId: string, checkIn: string, checkOut: string): Promise<boolean> {
+      const { data, error } = await db.rpc("is_room_range_available", {
+        p_room_id: roomId,
+        p_check_in: checkIn,
+        p_check_out: checkOut,
+      });
+      if (error) throw new Error("Could not check availability");
+      return data === true;
+    },
+
+    async stayPrice(roomId: string, checkIn: string, checkOut: string): Promise<StayPrice> {
+      const { data, error } = await db.rpc("calculate_booking_price", {
+        p_room_id: roomId,
+        p_check_in: checkIn,
+        p_check_out: checkOut,
+      });
+      const row = Array.isArray(data) ? data[0] : data;
+      if (error || !row) throw new Error("Could not calculate the price");
+      return {
+        nights: Number(row.nights),
+        pricing_method: String(row.pricing_method),
+        total_amount: Number(row.total_amount),
+      };
     },
   };
 }

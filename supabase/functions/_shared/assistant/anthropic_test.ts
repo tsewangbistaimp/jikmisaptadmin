@@ -66,3 +66,28 @@ Deno.test("an API error throws (the caller shows the fixed reception message)", 
     "Claude API error 401",
   );
 });
+
+Deno.test("tools are sent when given, and the full content comes back for the tool loop", async () => {
+  const f = fakeFetch(200, {
+    content: [{ type: "tool_use", id: "tu1", name: "list_rooms", input: {} }],
+    stop_reason: "tool_use",
+    usage: { input_tokens: 10, output_tokens: 5 },
+  });
+  const r = await createAnthropicClient("k", f.fn).reply({
+    model: "m",
+    system: "s",
+    messages: [{ role: "user", content: "rooms?" }],
+    tools: [{ name: "list_rooms", description: "d", input_schema: { type: "object", properties: {} } }],
+  });
+  const body = JSON.parse(String(f.seen[0].init.body));
+  assertEquals(body.tools[0].name, "list_rooms");
+  assertEquals(r.stopReason, "tool_use");
+  assertEquals(r.text, null);
+  assertEquals(r.content, [{ type: "tool_use", id: "tu1", name: "list_rooms", input: {} }]);
+});
+
+Deno.test("no tools field is sent when there are no tools", async () => {
+  const f = fakeFetch(200, { content: [], stop_reason: "end_turn", usage: {} });
+  await createAnthropicClient("k", f.fn).reply({ model: "m", system: "s", messages: [] });
+  assertEquals("tools" in JSON.parse(String(f.seen[0].init.body)), false);
+});

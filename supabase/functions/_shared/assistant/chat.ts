@@ -12,16 +12,18 @@
 //   6. Pause if this month's AI cost has reached the budget.
 //   7. Save the guest message, load the Public + On AI Knowledge items
 //      (Step 3b), send them with only the last few messages to the AI,
-//      then save the reply plus its tokens and cost.
+//      run any live room tool it asks for (Step 4, see tools.ts), then
+//      save the reply plus its tokens and cost.
 // If the AI fails, the guest gets a fixed "please contact reception"
 // message. Nothing is ever made up.
 //
 // All database access goes through the ChatRepo interface (supabase in
 // repo.ts, a fake one in the tests), and the AI through AiClient.
 
-import type { AiClient, ChatTurn } from "./anthropic.ts";
+import type { AiClient, ChatTurn, ContentBlock } from "./anthropic.ts";
 import { costUsd, isKnownModel } from "./cost.ts";
 import { buildSystemPrompt, type KnowledgeItem, RECEPTION_WHATSAPP } from "./prompt.ts";
+import { nepalToday, type RoomRepo, runTool, TOOL_DEFINITIONS } from "./tools.ts";
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -32,6 +34,8 @@ export const MAX_GUEST_MESSAGES_PER_HOUR = 20;
 export const MAX_NEW_CHATS_PER_HOUR = 60;
 /** How many recent messages are sent to the AI (keeps cost low). */
 export const HISTORY_LIMIT = 10;
+/** Most times the AI may ask for a room tool in one reply (keeps cost low). */
+export const MAX_TOOL_ROUNDS = 3;
 const HOUR_MS = 60 * 60 * 1000;
 /** Nepal is UTC+5:45 all year (no daylight saving). */
 const NEPAL_OFFSET_MS = (5 * 60 + 45) * 60 * 1000;
@@ -69,7 +73,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo {
+export interface ChatRepo extends RoomRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -140,6 +144,11 @@ export function nepalMonthStartIso(now: Date): string {
   const nepal = new Date(now.getTime() + NEPAL_OFFSET_MS);
   const startNepalWallClock = Date.UTC(nepal.getUTCFullYear(), nepal.getUTCMonth(), 1);
   return new Date(startNepalWallClock - NEPAL_OFFSET_MS).toISOString();
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function weekdayOf(isoDate: string): string {
+  return WEEKDAYS[new Date(`${isoDate}T00:00:00Z`).getUTCDay()];
 }
 
 /** Turns stored messages into the AI's user/assistant turns. */
@@ -238,25 +247,60 @@ export async function handleWebsiteMessage(
   const { prompt, skipped } = buildSystemPrompt(knowledge);
   if (skipped > 0) console.warn(`assistant: ${skipped} AI Knowledge item(s) left out (size limit)`);
 
-  let replyText: string | null = null;
-  try {
-    const result = await ai.reply({ model: settings.model, system: prompt, messages: history });
+  // Today's date goes in a short system note after the guest's message (not
+  // in the cached instructions), so "tomorrow" and "next Friday" work.
+  const today = nepalToday(now());
+  const messages: ChatTurn[] = [
+    ...history,
+    { role: "system", content: `Today's date in Nepal is ${today} (${weekdayOf(today)}).` },
+  ];
 
-    // Record the cost even if the reply turns out unusable: it was still billed.
-    const cost = costUsd(settings.model, result.usage) ?? 0;
+  // Ask the AI. If it asks for a room tool, run it and ask again, at most
+  // MAX_TOOL_ROUNDS times. Tokens from every call are added up and saved
+  // once, even if the reply turns out unusable (it was still billed).
+  let replyText: string | null = null;
+  const used = { input: 0, cached: 0, output: 0, cost: 0, calls: 0 };
+  try {
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+      const result = await ai.reply({ model: settings.model, system: prompt, messages, tools: TOOL_DEFINITIONS });
+      used.calls++;
+      used.input += result.usage.input_tokens;
+      used.cached += result.usage.cache_read_input_tokens ?? 0;
+      used.output += result.usage.output_tokens;
+      used.cost += costUsd(settings.model, result.usage) ?? 0;
+
+      if (result.stopReason === "tool_use") {
+        if (round === MAX_TOOL_ROUNDS) break; // too many tool calls: give the fixed reply
+        const toolResults: ContentBlock[] = [];
+        for (const block of result.content) {
+          if (block?.type !== "tool_use") continue;
+          const r = await runTool(String(block.name), block.input, repo, now());
+          toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
+        }
+        if (toolResults.length === 0) break;
+        // Send the AI's full answer back unchanged, then the tool results.
+        messages.push({ role: "assistant", content: result.content });
+        messages.push({ role: "user", content: toolResults });
+        continue;
+      }
+
+      // A refusal, a cut-off reply or an empty reply is never shown as an answer.
+      if (result.text && result.stopReason === "end_turn") replyText = result.text.slice(0, 8000);
+      break;
+    }
+  } catch (err) {
+    console.error("assistant: AI call failed:", err instanceof Error ? err.message : err);
+  }
+
+  if (used.calls > 0) {
     await repo.saveUsage({
       conversation_id: conversation.id,
       model: settings.model,
-      input_tokens: result.usage.input_tokens,
-      cached_input_tokens: result.usage.cache_read_input_tokens ?? 0,
-      output_tokens: result.usage.output_tokens,
-      cost_usd: cost,
+      input_tokens: used.input,
+      cached_input_tokens: used.cached,
+      output_tokens: used.output,
+      cost_usd: Math.round(used.cost * 1_000_000) / 1_000_000,
     });
-
-    // A refusal, a cut-off reply or an empty reply is never shown as an answer.
-    if (result.text && result.stopReason === "end_turn") replyText = result.text.slice(0, 8000);
-  } catch (err) {
-    console.error("assistant: AI call failed:", err instanceof Error ? err.message : err);
   }
 
   if (!replyText) return withToken({ status: "error", reply: REPLIES.error });
