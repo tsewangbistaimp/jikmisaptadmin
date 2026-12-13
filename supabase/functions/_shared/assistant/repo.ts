@@ -7,6 +7,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.ts";
 import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
+import type { RoomVideo } from "./media.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
@@ -239,6 +240,33 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .order("title");
       if (error) throw new Error("Could not load AI Knowledge");
       return (data ?? []) as KnowledgeItem[];
+    },
+
+    // ---- Room videos (Step 8): On videos linked to a room, Media page order ----
+
+    async roomVideos(): Promise<RoomVideo[]> {
+      const { data, error } = await db
+        .from("media_items")
+        .select("title, file_url, sort_order, rooms(room_number, room_type)")
+        .eq("is_active", true)
+        .eq("media_type", "video")
+        .not("room_id", "is", null)
+        .order("sort_order");
+      if (error) throw new Error("Could not load room videos");
+      // deno-lint-ignore no-explicit-any
+      return ((data ?? []) as any[])
+        .map((row) => {
+          const room = Array.isArray(row.rooms) ? row.rooms[0] : row.rooms;
+          return room
+            ? {
+              title: String(row.title),
+              file_url: String(row.file_url),
+              room_number: String(room.room_number),
+              room_type: String(room.room_type),
+            }
+            : null;
+        })
+        .filter((v): v is RoomVideo => v !== null);
     },
   };
 }
