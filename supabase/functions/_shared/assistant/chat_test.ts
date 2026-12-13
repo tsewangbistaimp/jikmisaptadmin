@@ -19,6 +19,7 @@ import {
   REPLIES,
   type StoredMessage,
   toChatTurns,
+  todayNote,
 } from "./chat.ts";
 import { BASE_PROMPT, type KnowledgeItem } from "./prompt.ts";
 
@@ -105,7 +106,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
   assertEquals(calls[0].model, "claude-haiku-5-5");
   assertEquals(calls[0].messages, [
     { role: "user", content: "Hello" },
-    { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday)." },
+    { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
   assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability"]);
 });
@@ -361,4 +362,11 @@ Deno.test("a bad tool request goes back to the AI as an error, not to the databa
   const result = (sent[1][3].content as { is_error: boolean; content: string }[])[0];
   assertEquals(result.is_error, true);
   assert(result.content.includes("past"));
+});
+
+Deno.test("todayNote: gives the Nepal date, weekday, and says it is correct", () => {
+  assertEquals(
+    todayNote("2026-12-13"),
+    "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct.",
+  );
 });

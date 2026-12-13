@@ -151,6 +151,11 @@ function weekdayOf(isoDate: string): string {
   return WEEKDAYS[new Date(`${isoDate}T00:00:00Z`).getUTCDay()];
 }
 
+/** The system note with today's Nepal date, sent after the guest's message. */
+export function todayNote(isoDate: string): string {
+  return `Today's date in Nepal is ${isoDate} (${weekdayOf(isoDate)}). This comes from the apartment's server and is correct.`;
+}
+
 /** Turns stored messages into the AI's user/assistant turns. */
 export function toChatTurns(messages: StoredMessage[]): ChatTurn[] {
   const turns: ChatTurn[] = [];
@@ -252,7 +257,7 @@ export async function handleWebsiteMessage(
   const today = nepalToday(now());
   const messages: ChatTurn[] = [
     ...history,
-    { role: "system", content: `Today's date in Nepal is ${today} (${weekdayOf(today)}).` },
+    { role: "system", content: todayNote(today) },
   ];
 
   // Ask the AI. If it asks for a room tool, run it and ask again, at most

@@ -55,3 +55,15 @@ Deno.test("items over the size limit are left out and counted", () => {
 Deno.test("an unknown category is shown as Other", () => {
   assert(buildSystemPrompt([{ title: "T", category: "weird", content: "c" }]).prompt.includes('category="Other"'));
 });
+
+Deno.test("prompt: tells the AI to trust the date note and never say it doesn't know the date", () => {
+  assert(BASE_PROMPT.includes("always correct, so trust it"));
+  assert(BASE_PROMPT.includes("Never say you don't know today's date"));
+});
+
+Deno.test("prompt: Roman Nepali guidance uses Nepali words, not Hindi", () => {
+  assert(BASE_PROMPT.includes("never Hindi"));
+  assert(BASE_PROMPT.includes('"dekhi" (from, not "se")'));
+  assert(BASE_PROMPT.includes('"ko lagi" (for, not "ke lagi")'));
+  assert(BASE_PROMPT.includes("Dec 20 dekhi Dec 23 samma"));
+});
