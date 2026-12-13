@@ -2,7 +2,7 @@
 // No real AI is called and nothing costs money.
 // Run with:  npx deno test --node-modules-dir=none supabase/functions/_shared/assistant/
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
-import type { AiClient, AiReply, ChatTurn } from "./anthropic.ts";
+import type { AiClient, AiReply, ChatTurn, ToolDefinition } from "./anthropic.ts";
 import {
   type AiSettings,
   type ChatRepo,
@@ -14,6 +14,7 @@ import {
   MAX_GUEST_MESSAGES_PER_HOUR,
   MAX_MESSAGE_CHARS,
   MAX_NEW_CHATS_PER_HOUR,
+  MAX_TOOL_ROUNDS,
   nepalMonthStartIso,
   REPLIES,
   type StoredMessage,
@@ -63,12 +64,16 @@ function fakeRepo(opts: {
     touchConversation: () => Promise.resolve(),
     publicKnowledge: () =>
       opts.knowledge instanceof Error ? Promise.reject(opts.knowledge) : Promise.resolve(opts.knowledge ?? []),
+    listRooms: () =>
+      Promise.resolve([{ id: "r1", room_number: "101", room_type: "Double Studio", price: 3500, status: "available" }]),
+    isRoomFree: () => Promise.resolve(true),
+    stayPrice: () => Promise.resolve({ nights: 3, pricing_method: "daily", total_amount: 10500 }),
   };
   return { repo, messages, usage, created };
 }
 
 function fakeAi(reply: Partial<AiReply> | Error = {}) {
-  const calls: { model: string; system: string; messages: ChatTurn[] }[] = [];
+  const calls: { model: string; system: string; messages: ChatTurn[]; tools?: ToolDefinition[] }[] = [];
   const ai: AiClient = {
     reply: (opts) => {
       calls.push(opts);
@@ -77,6 +82,7 @@ function fakeAi(reply: Partial<AiReply> | Error = {}) {
         text: "Namaste! How can I help you?",
         stopReason: "end_turn",
         usage: { input_tokens: 1000, output_tokens: 100 },
+        content: [{ type: "text", text: "Namaste! How can I help you?" }],
         ...reply,
       });
     },
@@ -97,7 +103,11 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
   assertEquals(db.messages.map((m) => [m.sender, m.content]), [["guest", "Hello"], ["assistant", "Namaste! How can I help you?"]]);
   assertEquals(calls.length, 1);
   assertEquals(calls[0].model, "claude-haiku-5-5");
-  assertEquals(calls[0].messages, [{ role: "user", content: "Hello" }]);
+  assertEquals(calls[0].messages, [
+    { role: "user", content: "Hello" },
+    { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday)." },
+  ]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
@@ -274,4 +284,81 @@ Deno.test("if AI Knowledge can't be loaded, the AI still answers with its basic 
   assertEquals(r.status, "ok");
   assert(calls[0].system.startsWith(BASE_PROMPT));
   assert(calls[0].system.includes("(No information has been added yet.)"));
+});
+
+/** A fake AI that plays back a list of replies, one per call, and keeps a copy of what it was sent. */
+function scriptedAi(replies: Partial<AiReply>[]) {
+  const sent: ChatTurn[][] = [];
+  const ai: AiClient = {
+    reply: (opts) => {
+      sent.push(structuredClone(opts.messages));
+      const r = replies[Math.min(sent.length - 1, replies.length - 1)];
+      return Promise.resolve({
+        text: null,
+        stopReason: "end_turn",
+        usage: { input_tokens: 1000, output_tokens: 100 },
+        content: [],
+        ...r,
+      });
+    },
+  };
+  return { ai, sent };
+}
+
+const toolCall = (id: string, name: string, input: unknown) => ({
+  stopReason: "tool_use",
+  content: [
+    { type: "thinking", thinking: "", signature: "sig" },
+    { type: "tool_use", id, name, input },
+  ],
+});
+
+Deno.test("a room tool is run, its result sent back with the AI's full answer, and the final reply shown", async () => {
+  const db = fakeRepo();
+  const { ai, sent } = scriptedAi([
+    toolCall("tu1", "check_availability", { check_in: "2026-12-20", check_out: "2026-12-23" }),
+    { text: "Room 101 is free, 3 nights Rs 10,500.", content: [{ type: "text", text: "Room 101 is free, 3 nights Rs 10,500." }] },
+  ]);
+  const r = await handleWebsiteMessage({ message: "Dec 20-23 room cha?" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(r.reply, "Room 101 is free, 3 nights Rs 10,500.");
+  assertEquals(sent.length, 2);
+  const second = sent[1];
+  // [guest, date note, assistant (thinking + tool_use, unchanged), user (tool_result)]
+  assertEquals(second[2].role, "assistant");
+  assertEquals((second[2].content as { type: string }[]).map((b) => b.type), ["thinking", "tool_use"]);
+  const result = (second[3].content as { type: string; tool_use_id: string; content: string; is_error: boolean }[])[0];
+  assertEquals(result.type, "tool_result");
+  assertEquals(result.tool_use_id, "tu1");
+  assertEquals(result.is_error, false);
+  assertEquals(JSON.parse(result.content).free_rooms[0].total_price_npr, 10500);
+  // Tokens from both calls are saved together, once.
+  assertEquals(db.usage.length, 1);
+  assertEquals(db.usage[0].input_tokens, 2000);
+  // Only the final text is saved as the assistant message.
+  assertEquals(db.messages.map((m) => m.sender), ["guest", "assistant"]);
+});
+
+Deno.test("too many tool calls in one reply: fixed reception message, cost still saved", async () => {
+  const db = fakeRepo();
+  const { ai, sent } = scriptedAi([toolCall("tu", "list_rooms", {})]);
+  const r = await handleWebsiteMessage({ message: "rooms?" }, deps(db.repo, ai));
+  assertEquals(r.status, "error");
+  assertEquals(r.reply, REPLIES.error);
+  assertEquals(sent.length, MAX_TOOL_ROUNDS + 1);
+  assertEquals(db.usage.length, 1);
+  assertEquals(db.usage[0].input_tokens, 1000 * (MAX_TOOL_ROUNDS + 1));
+});
+
+Deno.test("a bad tool request goes back to the AI as an error, not to the database", async () => {
+  const db = fakeRepo();
+  const { ai, sent } = scriptedAi([
+    toolCall("tu1", "check_availability", { check_in: "2020-01-01", check_out: "2020-01-02" }),
+    { text: "Those dates have passed. Which dates would you like?", content: [] },
+  ]);
+  const r = await handleWebsiteMessage({ message: "Jan 1 2020?" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  const result = (sent[1][3].content as { is_error: boolean; content: string }[])[0];
+  assertEquals(result.is_error, true);
+  assert(result.content.includes("past"));
 });
