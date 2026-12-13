@@ -9,6 +9,7 @@ import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
 import type { RoomVideo } from "./media.ts";
 import type { DocumentInfo } from "./documents.ts";
+import type { GuestRequest, NewServiceRequest } from "./requests.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
@@ -294,6 +295,46 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         return data.signedUrl;
       }
       return null;
+    },
+
+    // ---- Service requests (Step 12): added by the AI for a verified guest ----
+
+    async createServiceRequest(row: NewServiceRequest): Promise<number> {
+      const { data: booking, error: bErr } = await db
+        .from("bookings")
+        .select("room_id")
+        .eq("id", row.booking_id)
+        .maybeSingle();
+      if (bErr || !booking) throw new Error("Could not load the booking");
+      const { data, error } = await db
+        .from("service_requests")
+        .insert({ ...row, room_id: booking.room_id ?? null, source: "ai" })
+        .select("request_no")
+        .single();
+      if (error || !data) throw new Error("Could not save the request");
+      return Number(data.request_no);
+    },
+
+    async countAiRequestsSince(bookingId: string, sinceIso: string): Promise<number> {
+      const { count, error } = await db
+        .from("service_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("booking_id", bookingId)
+        .eq("source", "ai")
+        .gte("created_at", sinceIso);
+      if (error) throw new Error("Could not count requests");
+      return count ?? 0;
+    },
+
+    async requestsForBooking(bookingId: string, limit: number): Promise<GuestRequest[]> {
+      const { data, error } = await db
+        .from("service_requests")
+        .select("request_no, title, status, created_at")
+        .eq("booking_id", bookingId)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) throw new Error("Could not load requests");
+      return (data ?? []).map((r) => ({ ...r, request_no: Number(r.request_no) })) as GuestRequest[];
     },
   };
 }

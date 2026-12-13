@@ -91,6 +91,9 @@ function fakeRepo(opts: {
         storage_path: "a.pdf",
       }]),
     documentLink: (d: { storage_path: string }) => Promise.resolve(`https://x.supabase.co/d/${d.storage_path}`),
+    createServiceRequest: () => Promise.resolve(1),
+    countAiRequestsSince: () => Promise.resolve(0),
+    requestsForBooking: () => Promise.resolve([]),
   };
   return { repo, messages, usage, created };
 }
@@ -146,7 +149,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
     { role: "user", content: "Hello" },
     { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "create_service_request", "my_requests"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
