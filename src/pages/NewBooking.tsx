@@ -3,6 +3,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { sendWhatsAppInvoice } from "@/lib/notifications/whatsappInvoice";
 import {
   UserCheck,
   Sparkles,
@@ -119,6 +120,7 @@ export default function NewBooking() {
       booking_source: "walk_in",
       total_amount: 0,
       advance_paid: 0,
+      whatsapp_consent: false,
     },
   });
 
@@ -197,6 +199,7 @@ export default function NewBooking() {
     const t = setTimeout(async () => {
       const { data } = await supabase.from("guests").select("*").eq("phone", p).limit(1).maybeSingle();
       setMatchingGuest((data as Guest) ?? null);
+      if ((data as Guest | null)?.whatsapp_consent) setValue("whatsapp_consent", true);
     }, 350);
     return () => clearTimeout(t);
   }, [phone]);
@@ -353,6 +356,9 @@ export default function NewBooking() {
       if (guestId && idDocPath && idDocPath !== (matchingGuest?.id_document_path ?? null)) {
         await supabase.from("guests").update({ id_document_path: idDocPath }).eq("id", guestId);
       }
+      if (guestId && !!values.whatsapp_consent !== (matchingGuest?.whatsapp_consent ?? false)) {
+        await supabase.from("guests").update({ whatsapp_consent: !!values.whatsapp_consent }).eq("id", guestId);
+      }
 
       if (!guestId) {
         const { data: existing } = await supabase
@@ -372,6 +378,7 @@ export default function NewBooking() {
               passport_number: values.passport_number || null,
               guest_count: values.guest_count,
               ...(idDocPath ? { id_document_path: idDocPath } : {}),
+              whatsapp_consent: !!values.whatsapp_consent,
             })
             .eq("id", existing.id);
         } else {
@@ -384,6 +391,7 @@ export default function NewBooking() {
               passport_number: values.passport_number || null,
               guest_count: values.guest_count,
               id_document_path: idDocPath,
+              whatsapp_consent: !!values.whatsapp_consent,
             })
             .select("id")
             .single();
@@ -472,6 +480,18 @@ export default function NewBooking() {
       // status flag — no need to mutate rooms.status here at all.
 
       toast.success(`Booking ${booking.booking_number} saved`);
+
+      // 5. WhatsApp confirmation with the PDF invoice. Runs in the
+      //    background after everything above is saved, so a WhatsApp
+      //    problem can never undo or block the booking.
+      if (values.whatsapp_consent) {
+        const bookingNumber = booking.booking_number;
+        void sendWhatsAppInvoice(booking.id, "booking_confirmation").then((result) => {
+          if (result.ok) toast.success(`WhatsApp confirmation sent for ${bookingNumber}`);
+          else if (result.status !== "duplicate") toast.warning(`Booking ${bookingNumber} saved. WhatsApp not sent: ${result.message}`);
+        });
+      }
+
       reset();
       setAddOnQty({});
       setCustomItems([]);
@@ -512,6 +532,14 @@ export default function NewBooking() {
                   Found existing guest "{matchingGuest.full_name}" — click to reuse their details
                 </button>
               )}
+              <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  {...register("whatsapp_consent")}
+                  className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400"
+                />
+                Guest agrees to receive booking updates on WhatsApp
+              </label>
             </div>
 
             <div className="sm:col-span-2">

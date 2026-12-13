@@ -42,6 +42,10 @@ export interface Guest {
   guest_count: number;
   notes: string | null;
   id_document_path: string | null;
+  /** Guest agreed to receive booking updates on WhatsApp. */
+  whatsapp_consent: boolean;
+  /** When consent was last turned on (set by a database trigger). */
+  whatsapp_consent_at: string | null;
   created_at: string;
 }
 
@@ -205,7 +209,9 @@ export type NotificationTemplate =
   | "booking_rejected"
   | "new_booking_alert"
   | "pending_confirmation"
-  | "payment_screenshot_requested";
+  | "payment_screenshot_requested"
+  | "booking_confirmation"
+  | "payment_update";
 export type NotificationStatus = "pending" | "sent" | "failed" | "retrying";
 
 /** A row in the guest-notification outbox — written by approve_booking() /
@@ -229,7 +235,18 @@ export interface NotificationLog {
   retry_count: number;
   sent_at: string | null;
   created_at: string;
+  /** WhatsApp (Meta Cloud API) fields — null for every other channel. */
+  whatsapp_message_id: string | null;
+  delivery_status: WhatsAppDeliveryStatus | null;
+  delivered_at: string | null;
+  read_at: string | null;
+  invoice_path: string | null;
+  transaction_id: string | null;
+  dedupe_key: string | null;
+  updated_at: string;
 }
+
+export type WhatsAppDeliveryStatus = "sent" | "delivered" | "read" | "failed";
 
 export interface AuditLog {
   id: string;
