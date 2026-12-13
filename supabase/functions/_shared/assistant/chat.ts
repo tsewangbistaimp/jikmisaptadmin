@@ -41,8 +41,20 @@ import {
   MEDIA_TOOL_NAMES,
   runMediaTool,
 } from "./media.ts";
+import {
+  DOCUMENT_TOOL_DEFINITIONS,
+  DOCUMENT_TOOL_NAMES,
+  type DocumentContext,
+  type DocumentRepo,
+  runDocumentTool,
+} from "./documents.ts";
 
-const ALL_TOOLS = [...TOOL_DEFINITIONS, ...BOOKING_TOOL_DEFINITIONS, ...MEDIA_TOOL_DEFINITIONS];
+const ALL_TOOLS = [
+  ...TOOL_DEFINITIONS,
+  ...BOOKING_TOOL_DEFINITIONS,
+  ...MEDIA_TOOL_DEFINITIONS,
+  ...DOCUMENT_TOOL_DEFINITIONS,
+];
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -94,7 +106,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo {
+export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo, DocumentRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -136,7 +148,7 @@ export interface ChatResult {
   token?: string;
   /** Plain words for the website when the request itself was wrong. */
   error?: string;
-  /** A room video chosen by the server (Step 8), shown under the reply. */
+  /** A room video (Step 8) and/or PDF links (Step 10) chosen by the server, shown under the reply. */
   media?: MediaAttachment[];
 }
 
@@ -273,6 +285,7 @@ export async function handleWebsiteMessage(
     verifiedBookingId: conversation.verified_booking_id ?? null,
   };
   const mediaCtx: MediaContext = { attachments: [] };
+  const docCtx: DocumentContext = { attachments: [] };
   let knowledge: KnowledgeItem[] = [];
   try {
     knowledge = await repo.publicKnowledge();
@@ -318,6 +331,8 @@ export async function handleWebsiteMessage(
             ? await runBookingTool(name, block.input, repo, bookingCtx, now())
             : MEDIA_TOOL_NAMES.has(name)
             ? await runMediaTool(name, block.input, repo, mediaCtx)
+            : DOCUMENT_TOOL_NAMES.has(name)
+            ? await runDocumentTool(name, block.input, repo, bookingCtx, docCtx)
             : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
@@ -351,9 +366,10 @@ export async function handleWebsiteMessage(
 
   await repo.saveMessage(conversation.id, "assistant", replyText);
   await repo.touchConversation(conversation.id);
+  const media = [...mediaCtx.attachments, ...docCtx.attachments];
   return withToken({
     status: "ok",
     reply: replyText,
-    ...(mediaCtx.attachments.length > 0 ? { media: mediaCtx.attachments } : {}),
+    ...(media.length > 0 ? { media } : {}),
   });
 }

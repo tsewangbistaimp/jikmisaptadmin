@@ -8,6 +8,7 @@ import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.t
 import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
 import type { RoomVideo } from "./media.ts";
+import type { DocumentInfo } from "./documents.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
@@ -267,6 +268,32 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
             : null;
         })
         .filter((v): v is RoomVideo => v !== null);
+    },
+
+    // ---- PDFs (Step 10): On PDFs from the Documents page ----
+
+    async activeDocuments(): Promise<DocumentInfo[]> {
+      const { data, error } = await db
+        .from("documents")
+        .select("title, description, visibility, storage_bucket, storage_path")
+        .eq("is_active", true)
+        .order("sort_order")
+        .order("title");
+      if (error) throw new Error("Could not load documents");
+      return (data ?? []) as DocumentInfo[];
+    },
+
+    async documentLink(doc: DocumentInfo, expiresInSeconds: number): Promise<string | null> {
+      // The bucket must match Who can get it (the database checks this too).
+      if (doc.visibility === "public" && doc.storage_bucket === "documents-public") {
+        return db.storage.from("documents-public").getPublicUrl(doc.storage_path).data.publicUrl;
+      }
+      if (doc.visibility === "guests_only" && doc.storage_bucket === "documents-private") {
+        const { data, error } = await db.storage.from("documents-private").createSignedUrl(doc.storage_path, expiresInSeconds);
+        if (error || !data) return null;
+        return data.signedUrl;
+      }
+      return null;
     },
   };
 }
