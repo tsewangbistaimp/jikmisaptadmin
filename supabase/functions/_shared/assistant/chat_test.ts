@@ -80,6 +80,8 @@ function fakeRepo(opts: {
     recordFailedCheck: () => Promise.resolve(),
     setVerifiedBooking: () => Promise.resolve(),
     guestsOnlyKnowledge: () => Promise.resolve([{ title: "Wi-Fi password", category: "wifi", content: "jikmis2026" }]),
+    roomVideos: () =>
+      Promise.resolve([{ title: "Room 101 tour", file_url: "https://x.supabase.co/v/101.mp4", room_number: "101", room_type: "Double Studio" }]),
   };
   return { repo, messages, usage, created };
 }
@@ -135,7 +137,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
     { role: "user", content: "Hello" },
     { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
@@ -417,4 +419,39 @@ Deno.test("the AI is offered the booking tools", async () => {
   const names = (calls[0].tools ?? []).map((t) => t.name);
   assert(names.includes("verify_booking"));
   assert(names.includes("my_booking"));
+});
+
+Deno.test("a room video chosen by the tool is attached to the reply", async () => {
+  const db = fakeRepo();
+  let n = 0;
+  const ai: AiClient = {
+    reply: () => {
+      n++;
+      return Promise.resolve(
+        n === 1
+          ? {
+            text: "",
+            stopReason: "tool_use",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "tool_use", id: "t1", name: "find_room_video", input: { room_number: "101" } }],
+          }
+          : {
+            text: "Here is a video of room 101.",
+            stopReason: "end_turn",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "text", text: "Here is a video of room 101." }],
+          },
+      );
+    },
+  };
+  const r = await handleWebsiteMessage({ message: "show me room 101" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(r.media, [{ type: "video", url: "https://x.supabase.co/v/101.mp4", title: "Room 101 tour" }]);
+});
+
+Deno.test("no media field when no video was chosen", async () => {
+  const db = fakeRepo();
+  const { ai } = fakeAi();
+  const r = await handleWebsiteMessage({ message: "hi" }, deps(db.repo, ai));
+  assertEquals(r.media, undefined);
 });

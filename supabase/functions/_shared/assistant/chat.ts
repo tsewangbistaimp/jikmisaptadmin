@@ -33,7 +33,16 @@ import {
   unlocksGuestInfo,
 } from "./booking.ts";
 
-const ALL_TOOLS = [...TOOL_DEFINITIONS, ...BOOKING_TOOL_DEFINITIONS];
+import {
+  type MediaAttachment,
+  type MediaContext,
+  type MediaRepo,
+  MEDIA_TOOL_DEFINITIONS,
+  MEDIA_TOOL_NAMES,
+  runMediaTool,
+} from "./media.ts";
+
+const ALL_TOOLS = [...TOOL_DEFINITIONS, ...BOOKING_TOOL_DEFINITIONS, ...MEDIA_TOOL_DEFINITIONS];
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -85,7 +94,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo extends RoomRepo, BookingRepo {
+export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -127,6 +136,8 @@ export interface ChatResult {
   token?: string;
   /** Plain words for the website when the request itself was wrong. */
   error?: string;
+  /** A room video chosen by the server (Step 8), shown under the reply. */
+  media?: MediaAttachment[];
 }
 
 // ---------------------------------------------------------------------------
@@ -261,6 +272,7 @@ export async function handleWebsiteMessage(
     conversationId: conversation.id,
     verifiedBookingId: conversation.verified_booking_id ?? null,
   };
+  const mediaCtx: MediaContext = { attachments: [] };
   let knowledge: KnowledgeItem[] = [];
   try {
     knowledge = await repo.publicKnowledge();
@@ -304,6 +316,8 @@ export async function handleWebsiteMessage(
           const name = String(block.name);
           const r = BOOKING_TOOL_NAMES.has(name)
             ? await runBookingTool(name, block.input, repo, bookingCtx, now())
+            : MEDIA_TOOL_NAMES.has(name)
+            ? await runMediaTool(name, block.input, repo, mediaCtx)
             : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
@@ -337,5 +351,9 @@ export async function handleWebsiteMessage(
 
   await repo.saveMessage(conversation.id, "assistant", replyText);
   await repo.touchConversation(conversation.id);
-  return withToken({ status: "ok", reply: replyText });
+  return withToken({
+    status: "ok",
+    reply: replyText,
+    ...(mediaCtx.attachments.length > 0 ? { media: mediaCtx.attachments } : {}),
+  });
 }
