@@ -13,6 +13,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatDate } from "@/lib/utils";
 import type { MediaItem, MediaCategory } from "@/lib/database.types";
 
+interface RoomOption {
+  id: string;
+  room_number: string;
+  room_type: string;
+}
+
+const roomLabel = (r: RoomOption) => `${r.room_number} · ${r.room_type}`;
+
 const BUCKET = "site-media";
 const MAX_BYTES = 50 * 1024 * 1024;
 // Allow-list (not block-list): only these MIME types and extensions are accepted.
@@ -52,6 +60,7 @@ export default function MediaManagement() {
   const [deleting, setDeleting] = React.useState<MediaItem | null>(null);
   const [previewing, setPreviewing] = React.useState<MediaItem | null>(null);
   const [deletingBusy, setDeletingBusy] = React.useState(false);
+  const [rooms, setRooms] = React.useState<RoomOption[]>([]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -64,6 +73,15 @@ export default function MediaManagement() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // Rooms for the optional "Room" link (AI assistant, Step 7).
+  React.useEffect(() => {
+    supabase
+      .from("rooms")
+      .select("id, room_number, room_type")
+      .order("room_number")
+      .then(({ data }) => setRooms((data as RoomOption[]) ?? []));
+  }, []);
 
   const toggleActive = async (m: MediaItem) => {
     const { error } = await supabase.from("media_items").update({ is_active: !m.is_active, updated_at: new Date().toISOString() }).eq("id", m.id);
@@ -107,7 +125,10 @@ export default function MediaManagement() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Media Management</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Images and videos shown on the public website. Disabled items are hidden from guests.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Images and videos shown on the public website. Disabled items are hidden from guests. Link a video to a room so the AI assistant can share it.
+            {!isAdmin && " Only admin can delete media."}
+          </p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> Add Media
@@ -126,6 +147,7 @@ export default function MediaManagement() {
                 <TH>Preview</TH>
                 <TH>Title</TH>
                 <TH>Category</TH>
+                <TH>Room</TH>
                 <TH>Status</TH>
                 <TH>Added</TH>
                 <TH className="text-right">Actions</TH>
@@ -142,6 +164,12 @@ export default function MediaManagement() {
                   <TD className="font-medium text-slate-800 dark:text-slate-200">{m.title}</TD>
                   <TD>{CATEGORIES.find((c) => c.value === m.category)?.label ?? m.category}</TD>
                   <TD>
+                    {(() => {
+                      const r = rooms.find((x) => x.id === m.room_id);
+                      return r ? roomLabel(r) : <span className="text-slate-400">—</span>;
+                    })()}
+                  </TD>
+                  <TD>
                     <button onClick={() => toggleActive(m)} title="Click to enable/disable">
                       <Badge tone={m.is_active ? "green" : "slate"}>{m.is_active ? "Enabled" : "Disabled"}</Badge>
                     </button>
@@ -153,7 +181,9 @@ export default function MediaManagement() {
                       <Button size="sm" variant="outline" onClick={() => move(m, 1)} aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></Button>
                       <Button size="sm" variant="outline" onClick={() => setPreviewing(m)} aria-label="Preview"><Eye className="h-3.5 w-3.5" /></Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(m)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="outline" onClick={() => setDeleting(m)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                      {isAdmin && (
+                        <Button size="sm" variant="outline" onClick={() => setDeleting(m)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                      )}
                     </div>
                   </TD>
                 </TR>
@@ -167,6 +197,8 @@ export default function MediaManagement() {
         <MediaForm
           item={editing === "new" ? null : editing}
           userId={profile?.id ?? null}
+          rooms={rooms}
+          canDeleteFiles={isAdmin}
           nextOrder={items.length ? Math.max(...items.map((i) => i.sort_order)) + 1 : 0}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -190,7 +222,6 @@ export default function MediaManagement() {
         destructive
         loading={deletingBusy}
       />
-      {!isAdmin && null}
     </div>
   );
 }
@@ -198,12 +229,16 @@ export default function MediaManagement() {
 function MediaForm({
   item,
   userId,
+  rooms,
+  canDeleteFiles,
   nextOrder,
   onClose,
   onSaved,
 }: {
   item: MediaItem | null;
   userId: string | null;
+  rooms: RoomOption[];
+  canDeleteFiles: boolean;
   nextOrder: number;
   onClose: () => void;
   onSaved: () => void;
@@ -212,6 +247,7 @@ function MediaForm({
   const [caption, setCaption] = React.useState(item?.caption ?? "");
   const [category, setCategory] = React.useState<MediaCategory>(item?.category ?? "gallery");
   const [active, setActive] = React.useState(item?.is_active ?? true);
+  const [roomId, setRoomId] = React.useState(item?.room_id ?? "");
   const [file, setFile] = React.useState<File | null>(null);
   const [saving, setSaving] = React.useState(false);
 
@@ -244,11 +280,19 @@ function MediaForm({
         fields = { file_url: data.publicUrl, storage_path: path, media_type: ALLOWED[file.type] };
         oldPath = item?.storage_path ?? null;
       }
-      const base = { title: title.trim(), caption: caption.trim() || null, category, is_active: active, updated_at: new Date().toISOString() };
+      const base = {
+        title: title.trim(),
+        caption: caption.trim() || null,
+        category,
+        room_id: roomId || null,
+        is_active: active,
+        updated_at: new Date().toISOString(),
+      };
       if (item) {
         const { error } = await supabase.from("media_items").update({ ...base, ...fields }).eq("id", item.id);
         if (error) throw error;
-        if (oldPath) await supabase.storage.from(BUCKET).remove([oldPath]); // replaced file
+        // Replaced file: only admin may delete stored files, so for reception the old file just stays.
+        if (oldPath && canDeleteFiles) await supabase.storage.from(BUCKET).remove([oldPath]);
       } else {
         const { error } = await supabase.from("media_items").insert({ ...base, ...fields, sort_order: nextOrder, created_by: userId });
         if (error) throw error;
@@ -280,6 +324,18 @@ function MediaForm({
               <option key={c.value} value={c.value}>{c.label}</option>
             ))}
           </Select>
+        </div>
+        <div>
+          <Label>Room (optional)</Label>
+          <Select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+            <option value="">No room</option>
+            {rooms.map((r) => (
+              <option key={r.id} value={r.id}>{roomLabel(r)}</option>
+            ))}
+          </Select>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Link a room's video here so the AI assistant can share the right one. For WhatsApp, keep videos under 16 MB.
+          </p>
         </div>
         {category === "banner" && (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">

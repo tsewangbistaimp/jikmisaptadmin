@@ -323,6 +323,8 @@ export interface MediaItem {
   file_url: string;
   storage_path: string;
   caption: string | null;
+  /** Optional room this photo/video belongs to (AI assistant, Step 7). */
+  room_id: string | null;
   sort_order: number;
   is_active: boolean;
   created_by: string | null;

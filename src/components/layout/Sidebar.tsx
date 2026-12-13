@@ -50,6 +50,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/guests", label: "Guests", icon: Users },
       { to: "/services", label: "Services", icon: Sparkles },
       { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
+      { to: "/media", label: "Media Management", icon: Images },
     ],
   },
   {
@@ -238,7 +239,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               </p>
             )}
             <SidebarNavLink to="/settings/users" onClick={onNavigate} icon={Settings} label="Settings & Staff" collapsed={collapsed} />
-            <SidebarNavLink to="/media" onClick={onNavigate} icon={Images} label="Media Management" collapsed={collapsed} />
           </div>
         )}
       </nav>
