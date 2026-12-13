@@ -18,6 +18,7 @@ import {
   nepalMonthStartIso,
   REPLIES,
   type StoredMessage,
+  pollWebsiteChat,
   toChatTurns,
   todayNote,
 } from "./chat.ts";
@@ -39,6 +40,7 @@ function fakeRepo(opts: {
   const messages: (StoredMessage & { conversation_id: string })[] = [];
   const usage: { cost_usd: number; input_tokens: number; output_tokens: number }[] = [];
   const created: string[] = [];
+  const needsHuman: string[] = [];
   const repo: ChatRepo = {
     getSettings: () =>
       Promise.resolve(
@@ -94,8 +96,19 @@ function fakeRepo(opts: {
     createServiceRequest: () => Promise.resolve(1),
     countAiRequestsSince: () => Promise.resolve(0),
     requestsForBooking: () => Promise.resolve([]),
+    markNeedsHuman: (id: string) => {
+      needsHuman.push(id);
+      return Promise.resolve();
+    },
+    staffMessagesSince: (_id: string, after: string | null) =>
+      Promise.resolve(
+        [
+          { content: "Hello from reception", created_at: "2026-12-13T09:00:00.000Z" },
+          { content: "Your taxi is booked", created_at: "2026-12-13T09:05:00.000Z" },
+        ].filter((m) => !after || m.created_at > after),
+      ),
   };
-  return { repo, messages, usage, created };
+  return { repo, messages, usage, created, needsHuman };
 }
 
 const BOOKING = {
@@ -149,7 +162,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
     { role: "user", content: "Hello" },
     { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "create_service_request", "my_requests"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "create_service_request", "my_requests", "request_human"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {
@@ -234,6 +247,8 @@ Deno.test("reception has taken over: message saved, AI stays quiet", async () =>
   assertEquals(r.status, "human");
   assertEquals(calls.length, 0);
   assertEquals(db.messages.map((m) => m.sender), ["guest"]);
+  // The chat shows as waiting for reception.
+  assertEquals(db.needsHuman, ["c-existing"]);
 });
 
 Deno.test("AI failure: fixed reception message, nothing invented, no assistant message saved", async () => {
@@ -288,9 +303,10 @@ Deno.test("only the last few messages are sent, starting with the guest", () => 
     { sender: "assistant", content: "a1" },
     { sender: "guest", content: "q2" },
   ];
+  // Reception's reply is marked, and joined with the AI reply that follows it.
   assertEquals(toChatTurns(stored), [
     { role: "user", content: "q1" },
-    { role: "assistant", content: "a1" },
+    { role: "assistant", content: "[Reply from reception staff] staff note\n\na1" },
     { role: "user", content: "q2" },
   ]);
 });
@@ -494,4 +510,47 @@ Deno.test("find_document: the chosen PDF link is attached by the server", async 
   const r = await handleWebsiteMessage({ message: "house rules please" }, deps(db.repo, ai));
   assertEquals(r.status, "ok");
   assertEquals(r.media, [{ type: "document", url: "https://x.supabase.co/d/a.pdf", title: "House rules" }]);
+});
+
+Deno.test("request_human: the chat is marked as needing reception", async () => {
+  const db = fakeRepo();
+  let n = 0;
+  const ai: AiClient = {
+    reply: () => {
+      n++;
+      return Promise.resolve(
+        n === 1
+          ? {
+            text: "",
+            stopReason: "tool_use",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "tool_use", id: "t1", name: "request_human", input: { reason: "wants a person" } }],
+          }
+          : {
+            text: "A receptionist will reply here soon.",
+            stopReason: "end_turn",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "text", text: "A receptionist will reply here soon." }],
+          },
+      );
+    },
+  };
+  const r = await handleWebsiteMessage({ message: "I want to talk to a person" }, deps(db.repo, ai));
+  assertEquals(r.status, "ok");
+  assertEquals(db.needsHuman, ["c-new-1"]);
+});
+
+Deno.test("poll: returns reception replies after the given time, only with a valid chat token", async () => {
+  const db = fakeRepo({ existingHash: await hashToken(TOKEN), mode: "human" });
+  const all = await pollWebsiteChat({ token: TOKEN }, db.repo);
+  assertEquals(all.status, "ok");
+  assertEquals(all.mode, "human");
+  assertEquals(all.messages?.length, 2);
+  const newer = await pollWebsiteChat({ token: TOKEN, after: "2026-12-13T09:00:00.000Z" }, db.repo);
+  assertEquals(newer.messages, [{ text: "Your taxi is booked", at: "2026-12-13T09:05:00.000Z" }]);
+  // A bad "after" is ignored, not trusted.
+  assertEquals((await pollWebsiteChat({ token: TOKEN, after: "not a date" }, db.repo)).messages?.length, 2);
+  // Wrong or unknown token: nothing.
+  assertEquals((await pollWebsiteChat({ token: "bad" }, db.repo)).status, "invalid");
+  assertEquals((await pollWebsiteChat({ token: "B".repeat(43) }, db.repo)).status, "invalid");
 });

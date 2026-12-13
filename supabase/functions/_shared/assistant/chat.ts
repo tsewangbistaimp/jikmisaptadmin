@@ -49,6 +49,14 @@ import {
   runDocumentTool,
 } from "./documents.ts";
 import { REQUEST_TOOL_DEFINITIONS, REQUEST_TOOL_NAMES, type RequestRepo, runRequestTool } from "./requests.ts";
+import {
+  HANDOVER_TOOL_DEFINITIONS,
+  HANDOVER_TOOL_NAMES,
+  type HandoverRepo,
+  handleWebsitePoll,
+  type PollResult,
+  runHandoverTool,
+} from "./handover.ts";
 
 const ALL_TOOLS = [
   ...TOOL_DEFINITIONS,
@@ -56,6 +64,7 @@ const ALL_TOOLS = [
   ...MEDIA_TOOL_DEFINITIONS,
   ...DOCUMENT_TOOL_DEFINITIONS,
   ...REQUEST_TOOL_DEFINITIONS,
+  ...HANDOVER_TOOL_DEFINITIONS,
 ];
 
 // ---------------------------------------------------------------------------
@@ -108,7 +117,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo, DocumentRepo, RequestRepo {
+export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo, DocumentRepo, RequestRepo, HandoverRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -193,13 +202,22 @@ export function todayNote(isoDate: string): string {
   return `Today's date in Nepal is ${isoDate} (${weekdayOf(isoDate)}). This comes from the apartment's server and is correct.`;
 }
 
+/** Marks reception's replies in the history the AI sees after a hand back. */
+export const STAFF_PREFIX = "[Reply from reception staff] ";
+
 /** Turns stored messages into the AI's user/assistant turns. */
 export function toChatTurns(messages: StoredMessage[]): ChatTurn[] {
   const turns: ChatTurn[] = [];
   for (const m of messages) {
-    // Staff and system notes are not sent in Step 2 (handover comes in Step 13).
-    if (m.sender !== "guest" && m.sender !== "assistant") continue;
-    turns.push({ role: m.sender === "guest" ? "user" : "assistant", content: m.content });
+    // System notes are never sent. Reception's replies (Step 13) are sent as
+    // the apartment's side of the chat, marked, so the AI knows what was said.
+    if (m.sender !== "guest" && m.sender !== "assistant" && m.sender !== "staff") continue;
+    const role = m.sender === "guest" ? "user" : "assistant";
+    const content = m.sender === "staff" ? STAFF_PREFIX + m.content : m.content;
+    const last = turns[turns.length - 1];
+    // Two turns in a row from the same side are joined into one.
+    if (last && last.role === role && typeof last.content === "string") last.content += "\n\n" + content;
+    else turns.push({ role, content });
   }
   // The conversation sent to the AI must start with the guest.
   while (turns.length > 0 && turns[0].role !== "user") turns.shift();
@@ -253,9 +271,15 @@ export async function handleWebsiteMessage(
   const withToken = (r: ChatResult): ChatResult => (newToken ? { ...r, token: newToken } : r);
 
   // 4. Reception has taken over (or the chat is closed): save and stay quiet.
+  // The chat shows as "Needs reception" until a receptionist answers (Step 13).
   if (conversation.mode !== "ai") {
     await repo.saveMessage(conversation.id, "guest", message);
     await repo.touchConversation(conversation.id);
+    if (conversation.mode === "human") {
+      await repo.markNeedsHuman(conversation.id).catch((err) =>
+        console.error("assistant: could not mark the chat:", err instanceof Error ? err.message : err)
+      );
+    }
     return withToken({ status: "human", reply: REPLIES.human });
   }
 
@@ -337,6 +361,8 @@ export async function handleWebsiteMessage(
             ? await runDocumentTool(name, block.input, repo, bookingCtx, docCtx)
             : REQUEST_TOOL_NAMES.has(name)
             ? await runRequestTool(name, block.input, repo, bookingCtx, now())
+            : HANDOVER_TOOL_NAMES.has(name)
+            ? await runHandoverTool(name, block.input, repo, conversation.id)
             : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
@@ -375,5 +401,17 @@ export async function handleWebsiteMessage(
     status: "ok",
     reply: replyText,
     ...(media.length > 0 ? { media } : {}),
+  });
+}
+
+/** The website chat asks for new reception replies (Step 13). No AI call. */
+export async function pollWebsiteChat(
+  input: { token?: unknown; after?: unknown },
+  repo: ChatRepo,
+): Promise<PollResult> {
+  if (!isValidToken(input.token)) return { status: "invalid", error: "Invalid chat." };
+  return await handleWebsitePoll(input, {
+    findConversation: async (token) => repo.findWebsiteConversation(await hashToken(token)),
+    repo,
   });
 }

@@ -10,6 +10,7 @@ import type { Room, StayPrice } from "./tools.ts";
 import type { RoomVideo } from "./media.ts";
 import type { DocumentInfo } from "./documents.ts";
 import type { GuestRequest, NewServiceRequest } from "./requests.ts";
+import type { StaffReply } from "./handover.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
@@ -335,6 +336,32 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .limit(limit);
       if (error) throw new Error("Could not load requests");
       return (data ?? []).map((r) => ({ ...r, request_no: Number(r.request_no) })) as GuestRequest[];
+    },
+
+    // ---- Reception takes over (Step 13) ----
+
+    async markNeedsHuman(conversationId: string): Promise<void> {
+      // Only sets the time the first time, so the oldest waiting chat stays first.
+      const { error } = await db
+        .from("ai_conversations")
+        .update({ needs_human: true, needs_human_at: new Date().toISOString() })
+        .eq("id", conversationId)
+        .eq("needs_human", false);
+      if (error) throw new Error("Could not mark the chat");
+    },
+
+    async staffMessagesSince(conversationId: string, afterIso: string | null, limit: number): Promise<StaffReply[]> {
+      let q = db
+        .from("ai_messages")
+        .select("content, created_at")
+        .eq("conversation_id", conversationId)
+        .eq("sender", "staff")
+        .order("created_at", { ascending: true })
+        .limit(limit);
+      if (afterIso) q = q.gt("created_at", afterIso);
+      const { data, error } = await q;
+      if (error) throw new Error("Could not load replies");
+      return (data ?? []) as StaffReply[];
     },
   };
 }

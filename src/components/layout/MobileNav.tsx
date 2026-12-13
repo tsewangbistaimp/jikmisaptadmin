@@ -23,12 +23,14 @@ import {
   Images,
   FileText,
   ConciergeBell,
+  MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
+import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
 import { backdropFade, sheetVariants, SPRING_SNAPPY } from "@/lib/motion";
 
 const tabs = [
@@ -43,6 +45,8 @@ export function MobileNav() {
   const { theme, toggleTheme } = useTheme();
   const pendingOnlineBookings = usePendingOnlineBookingsCount();
   const newServiceRequests = useNewServiceRequestsCount();
+  const chatsNeedingReception = useChatsNeedingReceptionCount();
+  const moreBadge = pendingOnlineBookings + newServiceRequests + chatsNeedingReception;
   const navigate = useNavigate();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -102,9 +106,9 @@ export function MobileNav() {
         <button onClick={() => setMoreOpen(true)} aria-label="More" className="relative flex h-12 flex-1 items-center justify-center rounded-full">
           <motion.span whileTap={{ scale: 0.82 }} transition={{ duration: 0.12 }} className="relative flex h-full w-full items-center justify-center">
             <Menu className="h-5 w-5 text-slate-300" />
-            {!!(pendingOnlineBookings + newServiceRequests) && (
+            {!!moreBadge && (
               <span className="absolute right-2.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-semibold text-white ring-2 ring-slate-900">
-                {pendingOnlineBookings + newServiceRequests > 9 ? "9+" : pendingOnlineBookings + newServiceRequests}
+                {moreBadge > 9 ? "9+" : moreBadge}
               </span>
             )}
           </motion.span>
@@ -149,6 +153,7 @@ export function MobileNav() {
               <MoreLink to="/expenses" label="Expenses" icon={Receipt} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/reports" label="Reports" icon={BarChart3} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/services" label="Services" icon={Sparkles} onClick={() => setMoreOpen(false)} />
+              <MoreLink to="/ai-chats" label="AI Chats" icon={MessagesSquare} badgeCount={chatsNeedingReception} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/service-requests" label="Service Requests" icon={ConciergeBell} badgeCount={newServiceRequests} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/loan-calculator" label="Loan Calculator" icon={Calculator} onClick={() => setMoreOpen(false)} />
               <MoreLink to="/investment-tools" label="Investment Tools" icon={Building2} onClick={() => setMoreOpen(false)} />
