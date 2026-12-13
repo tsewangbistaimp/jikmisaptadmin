@@ -4,7 +4,9 @@
 -- Run with:  supabase test db
 --
 -- Checks the new optional room link, that reception can see, add and edit
--- media (and upload files) but not delete, that admin can delete, and that
+-- media (and upload files) but not delete, that admin can delete (file
+-- deletes are checked on the storage policy, since Supabase blocks direct
+-- deletes on storage tables), and that
 -- visitors still only see enabled items and can't change anything.
 -- Rolled back at the end.
 -- ============================================================================
@@ -71,8 +73,13 @@ select is_empty($$ delete from public.media_items where id = 'c3c3c3c3-0000-0000
   'reception cannot delete media');
 select lives_ok($$ insert into storage.objects (bucket_id, name) values ('site-media', 'rooms/rec.mp4') $$,
   'reception can upload a file');
-select is_empty($$ delete from storage.objects where bucket_id = 'site-media' and name = 'rooms/rec.mp4' returning id $$,
-  'reception cannot delete a file');
+-- (Supabase blocks direct deletes on storage tables for everyone, so the
+--  file-delete rule is checked on the policy itself further down.)
+select is(
+  (select count(*)::int from pg_policies
+   where schemaname = 'storage' and tablename = 'objects' and cmd = 'DELETE'
+     and qual like '%site-media%' and qual like '%is_active_staff%'),
+  0, 'no rule lets reception delete files');
 reset role;
 
 -- ---- Logged-in guest (not staff) -----------------------------------------------
@@ -89,8 +96,10 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"c3c3c3c3-0000-0000-0000-000000000001","role":"authenticated"}';
 select isnt_empty($$ delete from public.media_items where id = 'c3c3c3c3-0000-0000-0000-0000000000d1' returning id $$,
   'admin can delete media');
-select isnt_empty($$ delete from storage.objects where bucket_id = 'site-media' and name = 'rooms/rec.mp4' returning id $$,
-  'admin can delete a file');
+select ok(
+  (select qual like '%is_admin()%' from pg_policies
+   where schemaname = 'storage' and tablename = 'objects' and policyname = 'site_media_admin_delete'),
+  'deleting files is still admin only');
 reset role;
 
 -- If a room is removed, its media stays and just loses the link.
