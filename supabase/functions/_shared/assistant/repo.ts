@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AiSettings, ChatRepo, Conversation, StoredMessage } from "./chat.ts";
+import type { KnowledgeItem } from "./prompt.ts";
 
 export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
   return {
@@ -98,6 +99,20 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         .update({ last_message_at: new Date().toISOString() })
         .eq("id", conversationId);
       if (error) throw new Error("Could not update the chat");
+    },
+
+    async publicKnowledge(): Promise<KnowledgeItem[]> {
+      // Only Public + On items. Guests-only items wait for the guest check (Step 6).
+      const { data, error } = await db
+        .from("knowledge_items")
+        .select("title, category, content")
+        .eq("is_active", true)
+        .eq("visibility", "public")
+        .order("category")
+        .order("sort_order")
+        .order("title");
+      if (error) throw new Error("Could not load AI Knowledge");
+      return (data ?? []) as KnowledgeItem[];
     },
   };
 }

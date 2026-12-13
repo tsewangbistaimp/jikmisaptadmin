@@ -10,7 +10,8 @@
 //   4. If reception has taken over the chat, save the message and stay quiet.
 //   5. Limit messages per chat per hour.
 //   6. Pause if this month's AI cost has reached the budget.
-//   7. Save the guest message, send only the last few messages to the AI,
+//   7. Save the guest message, load the Public + On AI Knowledge items
+//      (Step 3b), send them with only the last few messages to the AI,
 //      then save the reply plus its tokens and cost.
 // If the AI fails, the guest gets a fixed "please contact reception"
 // message. Nothing is ever made up.
@@ -20,7 +21,7 @@
 
 import type { AiClient, ChatTurn } from "./anthropic.ts";
 import { costUsd, isKnownModel } from "./cost.ts";
-import { RECEPTION_WHATSAPP, SYSTEM_PROMPT } from "./prompt.ts";
+import { buildSystemPrompt, type KnowledgeItem, RECEPTION_WHATSAPP } from "./prompt.ts";
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -88,6 +89,8 @@ export interface ChatRepo {
     cost_usd: number;
   }): Promise<void>;
   touchConversation(conversationId: string): Promise<void>;
+  /** AI Knowledge items that are Public and switched On, in display order. */
+  publicKnowledge(): Promise<KnowledgeItem[]>;
 }
 
 export interface ChatDeps {
@@ -224,9 +227,20 @@ export async function handleWebsiteMessage(
   const history = toChatTurns(await repo.recentMessages(conversation.id, HISTORY_LIMIT));
   if (history.length === 0) history.push({ role: "user", content: message });
 
+  // The apartment information. If it can't be loaded, answer with the
+  // basic rules only (the AI then sends questions to reception).
+  let knowledge: KnowledgeItem[] = [];
+  try {
+    knowledge = await repo.publicKnowledge();
+  } catch (err) {
+    console.error("assistant: could not load AI Knowledge:", err instanceof Error ? err.message : err);
+  }
+  const { prompt, skipped } = buildSystemPrompt(knowledge);
+  if (skipped > 0) console.warn(`assistant: ${skipped} AI Knowledge item(s) left out (size limit)`);
+
   let replyText: string | null = null;
   try {
-    const result = await ai.reply({ model: settings.model, system: SYSTEM_PROMPT, messages: history });
+    const result = await ai.reply({ model: settings.model, system: prompt, messages: history });
 
     // Record the cost even if the reply turns out unusable: it was still billed.
     const cost = costUsd(settings.model, result.usage) ?? 0;
