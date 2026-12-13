@@ -21,6 +21,7 @@ import {
   Building2,
   Images,
   BookOpen,
+  FileText,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -51,6 +52,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/services", label: "Services", icon: Sparkles },
       { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
       { to: "/media", label: "Media Management", icon: Images },
+      { to: "/documents", label: "Documents", icon: FileText },
     ],
   },
   {
