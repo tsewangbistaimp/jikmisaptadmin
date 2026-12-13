@@ -5,6 +5,9 @@
 //   { "message": "Namaste!", "token": "<secret chat token, after the first reply>" }
 // and gets back:
 //   { "status": "ok", "reply": "...", "token": "<only on the first message>" }
+// Every few seconds the chat also asks for new replies from reception (Step 13):
+//   { "action": "poll", "token": "...", "after": "<time of the last reply it has>" }
+// and gets back { "status": "ok", "mode": "ai" | "human", "messages": [{ "text", "at" }] }.
 //
 // Anyone can call it (guests aren't logged in), so the rules live in
 // ../_shared/assistant/chat.ts: AI must be ON in ai_settings, monthly budget,
@@ -19,7 +22,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createAnthropicClient } from "../_shared/assistant/anthropic.ts";
-import { handleWebsiteMessage, REPLIES } from "../_shared/assistant/chat.ts";
+import { handleWebsiteMessage, pollWebsiteChat, REPLIES } from "../_shared/assistant/chat.ts";
 import { supabaseChatRepo } from "../_shared/assistant/repo.ts";
 
 const corsHeaders = {
@@ -51,7 +54,7 @@ Deno.serve(async (req: Request) => {
     const length = Number(req.headers.get("content-length") ?? "0");
     if (length > MAX_BODY_BYTES) return json({ error: "Message too long" }, 413);
 
-    let body: { message?: unknown; token?: unknown };
+    let body: { message?: unknown; token?: unknown; action?: unknown; after?: unknown };
     try {
       const raw = await req.text();
       if (raw.length > MAX_BODY_BYTES) return json({ error: "Message too long" }, 413);
@@ -64,6 +67,12 @@ Deno.serve(async (req: Request) => {
     const db = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // Reception replies (Step 13): no AI call.
+    if (body.action === "poll") {
+      const polled = await pollWebsiteChat({ token: body.token, after: body.after }, supabaseChatRepo(db));
+      return json(polled, polled.status === "invalid" ? 400 : 200);
+    }
 
     const result = await handleWebsiteMessage(
       { message: body.message, token: body.token },

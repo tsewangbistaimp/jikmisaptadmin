@@ -1,0 +1,316 @@
+import * as React from "react";
+import { toast } from "sonner";
+import { Bot, Hand, Send, UserRound, ArrowLeft } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, Textarea } from "@/components/ui/input";
+import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { supabase } from "@/lib/supabase";
+import { cn, formatDateTime } from "@/lib/utils";
+
+// AI Chats (AI assistant, Step 13). Staff read guest chats with Jikmis
+// Assistant, take one over (the AI goes quiet), reply as reception, and hand
+// it back. All changes go through database functions that check the person
+// is active staff: staff_take_over_chat, staff_send_chat_message,
+// staff_hand_back_chat. Guests see reception's replies within a few seconds.
+
+interface ChatRow {
+  id: string;
+  channel: "website" | "whatsapp";
+  mode: "ai" | "human" | "closed";
+  needs_human: boolean;
+  needs_human_at: string | null;
+  last_message_at: string;
+  created_at: string;
+  handler: { full_name: string } | null;
+  booking: { booking_number: string; guests: { full_name: string } | null } | null;
+}
+
+interface MessageRow {
+  id: string;
+  sender: "guest" | "assistant" | "staff" | "system";
+  content: string;
+  created_at: string;
+  author: { full_name: string } | null;
+}
+
+const REFRESH_MS = 5000;
+const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+export default function AiChats() {
+  const [chats, setChats] = React.useState<ChatRow[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [filter, setFilter] = React.useState<"all" | "needs" | "human">("all");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+
+  const loadChats = React.useCallback(async () => {
+    let q = supabase
+      .from("ai_conversations")
+      .select(
+        "id, channel, mode, needs_human, needs_human_at, last_message_at, created_at, " +
+          "handler:profiles!ai_conversations_handled_by_fkey(full_name), " +
+          "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name))",
+      )
+      .order("needs_human", { ascending: false })
+      .order("last_message_at", { ascending: false })
+      .limit(100);
+    if (filter === "needs") q = q.eq("needs_human", true);
+    if (filter === "human") q = q.eq("mode", "human");
+    const { data, error } = await q;
+    if (error) {
+      toast.error(error.message);
+    } else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setChats(((data ?? []) as any[]).map((c) => {
+        const booking = one(c.booking) as { booking_number: string; guests: unknown } | null;
+        return {
+          ...c,
+          handler: one(c.handler),
+          booking: booking ? { ...booking, guests: one(booking.guests as never) } : null,
+        };
+      }) as ChatRow[]);
+    }
+    setLoading(false);
+  }, [filter]);
+
+  React.useEffect(() => {
+    loadChats();
+    const timer = window.setInterval(loadChats, REFRESH_MS * 2);
+    return () => window.clearInterval(timer);
+  }, [loadChats]);
+
+  const selected = chats.find((c) => c.id === selectedId) ?? null;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Guest chats with the AI assistant. Press Take over to answer yourself (the AI goes quiet), and Hand back to
+            AI when you're done.
+          </p>
+        </div>
+        <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Show">
+          <option value="all">All chats</option>
+          <option value="needs">Needs reception</option>
+          <option value="human">Taken over</option>
+        </Select>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+        <Card className={cn("overflow-hidden", selected && "hidden lg:block")}>
+          {loading ? (
+            <PageLoader />
+          ) : chats.length === 0 ? (
+            <EmptyState title="No chats here" description="Guest chats from the website show up here." />
+          ) : (
+            <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+              {chats.map((c) => (
+                <li key={c.id}>
+                  <button
+                    onClick={() => setSelectedId(c.id)}
+                    className={cn(
+                      "w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60",
+                      c.id === selectedId && "bg-slate-50 dark:bg-slate-800/60",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
+                        {c.booking?.guests?.full_name ?? (c.booking ? c.booking.booking_number : "Website visitor")}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(c.last_message_at)}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {c.needs_human && <Badge tone="red">Needs reception</Badge>}
+                      {c.mode === "human" ? (
+                        <Badge tone="amber">Reception{c.handler ? `: ${c.handler.full_name}` : ""}</Badge>
+                      ) : c.mode === "ai" ? (
+                        <Badge tone="violet">AI</Badge>
+                      ) : (
+                        <Badge tone="slate">Closed</Badge>
+                      )}
+                      {c.booking && <Badge tone="slate">{c.booking.booking_number}</Badge>}
+                      {c.channel === "whatsapp" && <Badge tone="green">WhatsApp</Badge>}
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {selected ? (
+          <ChatView key={selected.id} chat={selected} onBack={() => setSelectedId(null)} onChanged={loadChats} />
+        ) : (
+          <Card className="hidden items-center justify-center p-10 text-sm text-slate-500 lg:flex">
+            Pick a chat on the left to read it.
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => void; onChanged: () => void }) {
+  const [messages, setMessages] = React.useState<MessageRow[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [draft, setDraft] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const listRef = React.useRef<HTMLDivElement>(null);
+
+  const load = React.useCallback(async () => {
+    const { data, error } = await supabase
+      .from("ai_messages")
+      .select("id, sender, content, created_at, author:profiles!ai_messages_staff_id_fkey(full_name)")
+      .eq("conversation_id", chat.id)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) toast.error(error.message);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    else setMessages(((data ?? []) as any[]).map((m) => ({ ...m, author: one(m.author) })).reverse() as MessageRow[]);
+    setLoading(false);
+  }, [chat.id]);
+
+  React.useEffect(() => {
+    load();
+    const timer = window.setInterval(load, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  React.useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [messages.length]);
+
+  const call = async (fn: string, args: Record<string, unknown>, ok: string) => {
+    setBusy(true);
+    const { error } = await supabase.rpc(fn, args);
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    if (ok) toast.success(ok);
+    await load();
+    onChanged();
+    return true;
+  };
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    if (await call("staff_send_chat_message", { p_conversation_id: chat.id, p_content: text }, "")) setDraft("");
+  };
+
+  return (
+    <Card className="flex max-h-[80vh] flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={onBack} className="lg:hidden" aria-label="Back to chats">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+              {chat.booking?.guests?.full_name ?? "Website visitor"}
+              {chat.booking && <span className="ml-1 text-slate-500">· {chat.booking.booking_number}</span>}
+            </p>
+            <p className="text-xs text-slate-500">
+              {chat.mode === "human"
+                ? `Reception is answering${chat.handler ? ` (${chat.handler.full_name})` : ""}. The AI is quiet.`
+                : chat.mode === "ai"
+                ? "The AI is answering."
+                : "This chat is closed."}
+            </p>
+          </div>
+        </div>
+        {chat.mode === "ai" && (
+          <Button
+            size="sm"
+            loading={busy}
+            onClick={() => call("staff_take_over_chat", { p_conversation_id: chat.id }, "You have the chat now")}
+          >
+            <Hand className="h-4 w-4" /> Take over
+          </Button>
+        )}
+        {chat.mode === "human" && (
+          <Button
+            size="sm"
+            variant="outline"
+            loading={busy}
+            onClick={() => call("staff_hand_back_chat", { p_conversation_id: chat.id }, "The AI has the chat again")}
+          >
+            <Bot className="h-4 w-4" /> Hand back to AI
+          </Button>
+        )}
+      </div>
+
+      <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto bg-slate-50/60 px-4 py-4 dark:bg-slate-900/40">
+        {loading ? (
+          <PageLoader rows={3} />
+        ) : messages.length === 0 ? (
+          <p className="text-center text-sm text-slate-500">No messages yet.</p>
+        ) : (
+          messages.map((m) =>
+            m.sender === "system" ? (
+              m.content === "booking_check_failed" ? null : (
+                <p key={m.id} className="text-center text-[11px] text-slate-400">
+                  {m.content} · {formatDateTime(m.created_at)}
+                </p>
+              )
+            ) : (
+              <div key={m.id} className={cn("flex flex-col", m.sender === "guest" ? "items-start" : "items-end")}>
+                <span className="mb-0.5 flex items-center gap-1 text-[11px] text-slate-400">
+                  {m.sender === "guest" ? (
+                    <><UserRound className="h-3 w-3" /> Guest</>
+                  ) : m.sender === "assistant" ? (
+                    <><Bot className="h-3 w-3" /> AI</>
+                  ) : (
+                    <>Reception{m.author ? `: ${m.author.full_name}` : ""}</>
+                  )}
+                  {" · "}
+                  {formatDateTime(m.created_at)}
+                </span>
+                <div
+                  className={cn(
+                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm",
+                    m.sender === "guest" && "bg-white text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100",
+                    m.sender === "assistant" && "bg-violet-50 text-slate-800 dark:bg-violet-500/15 dark:text-slate-100",
+                    m.sender === "staff" && "bg-navy-900 text-white",
+                  )}
+                >
+                  {m.content}
+                </div>
+              </div>
+            ),
+          )
+        )}
+      </div>
+
+      {chat.mode === "human" ? (
+        <div className="flex items-end gap-2 border-t border-slate-100 p-3 dark:border-slate-800">
+          <Textarea
+            value={draft}
+            maxLength={2000}
+            rows={2}
+            placeholder="Type your reply to the guest…"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <Button onClick={send} loading={busy} disabled={!draft.trim()} aria-label="Send">
+            <Send className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : chat.mode === "ai" ? (
+        <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:border-slate-800">
+          Press Take over to reply yourself.
+        </p>
+      ) : null}
+    </Card>
+  );
+}

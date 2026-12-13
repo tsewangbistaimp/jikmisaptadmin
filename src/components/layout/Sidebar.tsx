@@ -23,11 +23,13 @@ import {
   BookOpen,
   FileText,
   ConciergeBell,
+  MessagesSquare,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
+import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
 import { dropdownVariants, SPRING_SOFT } from "@/lib/motion";
 
 interface NavItem {
@@ -35,7 +37,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   end?: boolean;
-  badgeKey?: "online-bookings" | "service-requests";
+  badgeKey?: "online-bookings" | "service-requests" | "ai-chats";
 }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -53,6 +55,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/guests", label: "Guests", icon: Users },
       { to: "/services", label: "Services", icon: Sparkles },
       { to: "/service-requests", label: "Service Requests", icon: ConciergeBell, badgeKey: "service-requests" },
+      { to: "/ai-chats", label: "AI Chats", icon: MessagesSquare, badgeKey: "ai-chats" },
       { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
       { to: "/media", label: "Media Management", icon: Images },
       { to: "/documents", label: "Documents", icon: FileText },
@@ -157,6 +160,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { isAdmin, profile, signOut } = useAuth();
   const pendingOnlineBookings = usePendingOnlineBookingsCount();
   const newServiceRequests = useNewServiceRequestsCount();
+  const chatsNeedingReception = useChatsNeedingReceptionCount();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(() => {
@@ -235,6 +239,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                       ? pendingOnlineBookings
                       : item.badgeKey === "service-requests"
                       ? newServiceRequests
+                      : item.badgeKey === "ai-chats"
+                      ? chatsNeedingReception
                       : undefined
                   }
                 />
