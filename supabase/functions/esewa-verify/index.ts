@@ -30,6 +30,9 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.14";
+import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
+import { sendBookingWhatsApp } from "../_shared/whatsapp_send.ts";
+import { supabaseRepo } from "../_shared/whatsapp_repo.ts";
 import {
   decodeEsewaData,
   formatAmount,
@@ -172,6 +175,17 @@ Deno.serve(async (req: Request) => {
       await sendQueuedEmail(db, result.notification_id);
     }
 
+    // ---- WhatsApp payment update (Stage 6) ----
+    // Only when this call recorded the money. It runs after the answer is
+    // ready and never changes it: a WhatsApp problem can't affect the payment.
+    if (status === "complete" && result?.booking_id) {
+      const task = sendEsewaWhatsApp(db, payment.transaction_uuid, result.booking_id);
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(task);
+      else await task;
+    }
+
     return json({
       outcome: result?.outcome ?? status,
       status,
@@ -230,6 +244,30 @@ async function sendQueuedEmail(db: any, notificationId: string) {
     await db.from("notification_log")
       .update({ status: "failed", provider: "smtp", failure_reason: String((err as Error)?.message ?? err).slice(0, 500) })
       .eq("id", row.id);
+  }
+}
+
+// Sends the "payment update" WhatsApp for the transaction this eSewa payment
+// created. The shared sender checks consent, the phone number and the booking
+// status, and its dedupe key stops a second message for the same payment.
+// deno-lint-ignore no-explicit-any
+async function sendEsewaWhatsApp(db: any, transactionUuid: string, bookingId: string): Promise<void> {
+  try {
+    const { data } = await db
+      .from("esewa_payments")
+      .select("transaction_id")
+      .eq("transaction_uuid", transactionUuid)
+      .maybeSingle();
+    const transactionId = data?.transaction_id;
+    if (!transactionId) return;
+    const config = readWhatsAppConfig();
+    const outcome = await sendBookingWhatsApp(
+      { bookingId, kind: "payment_update", transactionId },
+      { repo: supabaseRepo(db), client: createWhatsAppClient(config) },
+    );
+    console.log("esewa-verify: WhatsApp payment update", outcome.status);
+  } catch (err) {
+    console.error("esewa-verify: WhatsApp payment update not sent", err instanceof Error ? err.message : typeof err);
   }
 }
 

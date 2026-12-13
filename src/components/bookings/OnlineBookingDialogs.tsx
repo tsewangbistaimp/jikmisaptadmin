@@ -27,6 +27,7 @@ import { formatCurrency, formatDate, formatDateTime, nightsBetween, todayISO, ad
 import { BOOKING_SOURCE_LABELS, PRICING_METHOD_LABELS, REJECTION_REASON_PRESETS, PAYMENT_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
 import { bookingStatusTone, paymentStatusTone, notificationStatusTone } from "@/lib/badge-tones";
 import { sendNotification, retryNotification, getPendingNotificationsForBooking } from "@/lib/notifications/NotificationService";
+import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
 import type { BookingWithRelations, Room, NotificationLog, PaymentMethod } from "@/lib/database.types";
 
 const GMAIL_SENDER = "jikmisdonkhang@gmail.com";
@@ -729,6 +730,7 @@ export function PaymentReviewDialog({
     setSaving(null);
     const { kind, text } = describeDispatch(summary, "approved", booking.guest?.full_name ?? "the guest");
     toast[kind](text);
+    notifyPaymentOnWhatsApp(booking);
     onDone();
     onClose();
   };

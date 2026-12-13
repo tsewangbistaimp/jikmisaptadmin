@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { toast } from "sonner";
 import { getFunctionErrorMessage } from "@/lib/utils";
 
 /**
@@ -46,4 +47,37 @@ export async function sendWhatsAppInvoice(
   } catch (err) {
     return { ok: false, status: "failed", message: err instanceof Error ? err.message : "Could not reach the WhatsApp service." };
   }
+}
+
+/**
+ * Sends the "payment update" WhatsApp for the payment that was just saved on
+ * a booking (Record Payment, Checkout, online payment approval). Call it only
+ * after the payment is saved. It runs in the background and only shows a
+ * small note, so it can never undo or block the payment.
+ *
+ * It does nothing when the guest hasn't agreed to WhatsApp updates. Refunds
+ * are never sent. The server's dedupe key allows one message per payment.
+ */
+export function notifyPaymentOnWhatsApp(booking: { id: string; booking_number: string; guest_id: string }): void {
+  void (async () => {
+    const [{ data: guest }, { data: tx }] = await Promise.all([
+      supabase.from("guests").select("whatsapp_consent").eq("id", booking.guest_id).maybeSingle(),
+      supabase
+        .from("transactions")
+        .select("id")
+        .eq("booking_id", booking.id)
+        .neq("transaction_type", "refund")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (!guest?.whatsapp_consent || !tx?.id) return;
+    const result = await sendWhatsAppInvoice(booking.id, "payment_update", tx.id);
+    if (result.ok) toast.success(`WhatsApp payment update sent for ${booking.booking_number}`);
+    else if (result.status !== "duplicate" && result.status !== "skipped") {
+      toast.warning(`Payment saved. WhatsApp not sent: ${result.message}`);
+    }
+  })().catch(() => {
+    // Never let a WhatsApp problem surface as an error on a saved payment.
+  });
 }
