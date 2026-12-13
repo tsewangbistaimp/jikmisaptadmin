@@ -5,6 +5,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   type DeliveryStatus,
   handleWebhookPost,
+  parseIncomingMessages,
   parseStatusUpdates,
   planStatusUpdate,
   type StatusPatch,
@@ -137,4 +138,46 @@ Deno.test("a signed body that isn't JSON gets 400; a failing save still answers 
   const broken: WebhookRepo = { applyStatus: () => Promise.reject(new Error("db down")) };
   const body = JSON.stringify(statusPayload([{ id: "wamid.A", status: "read", timestamp: "1765618200" }]));
   assertEquals(await handleWebhookPost(body, await sign(body), SECRET, broken), { status: 200, applied: 0 });
+});
+
+// ---- Guest messages (AI assistant, Step 16) ----------------------------------------
+
+function messagePayload(messages: unknown[], phoneNumberId = "PHONE-1") {
+  return {
+    object: "whatsapp_business_account",
+    entry: [{
+      id: "WABA",
+      changes: [{
+        field: "messages",
+        value: { messaging_product: "whatsapp", metadata: { phone_number_id: phoneNumberId }, messages },
+      }],
+    }],
+  };
+}
+
+Deno.test("guest messages to our number are read; others are skipped", () => {
+  const payload = messagePayload([
+    { from: "9779812345678", id: "wamid.1", timestamp: "1765618200", type: "text", text: { body: "Hello" } },
+    { from: "9779812345678", id: "wamid.2", timestamp: "1765618200", type: "image", image: { id: "M" } },
+    { from: "9779812345678", id: "wamid.3", type: "reaction", reaction: { emoji: "👍" } },
+    { from: "9779812345678", id: "wamid.4", type: "unsupported" },
+    { id: "wamid.5", type: "text", text: { body: "no sender" } },
+  ]);
+  assertEquals(parseIncomingMessages(payload, "PHONE-1"), [
+    { from: "9779812345678", messageId: "wamid.1", type: "text", text: "Hello", timestamp: 1765618200 },
+    { from: "9779812345678", messageId: "wamid.2", type: "image", timestamp: 1765618200 },
+  ]);
+  assertEquals(parseIncomingMessages(payload, "OTHER"), []);
+  assertEquals(parseIncomingMessages(payload, ""), []);
+  assertEquals(parseIncomingMessages(statusPayload([{ id: "x", status: "sent" }]), "PHONE-1"), []);
+});
+
+Deno.test("guest messages are only passed on after the signature check", async () => {
+  const body = JSON.stringify(messagePayload([{ from: "977", id: "wamid.1", type: "text", text: { body: "Hi" } }]));
+  const seen: unknown[] = [];
+  const db = fakeRepo({});
+  assertEquals((await handleWebhookPost(body, null, SECRET, db.repo, (p) => seen.push(p))).status, 401);
+  assertEquals(seen.length, 0);
+  assertEquals((await handleWebhookPost(body, await sign(body), SECRET, db.repo, (p) => seen.push(p))).status, 200);
+  assertEquals(seen.length, 1);
 });

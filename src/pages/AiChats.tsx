@@ -14,10 +14,13 @@ import { cn, formatDateTime } from "@/lib/utils";
 // it back. All changes go through database functions that check the person
 // is active staff: staff_take_over_chat, staff_send_chat_message,
 // staff_hand_back_chat. Guests see reception's replies within a few seconds.
+// WhatsApp chats (Step 16): replies go through the whatsapp-staff-reply
+// function, which saves them the same way and sends them on WhatsApp.
 
 interface ChatRow {
   id: string;
   channel: "website" | "whatsapp";
+  whatsapp_phone: string | null;
   mode: "ai" | "human" | "closed";
   needs_human: boolean;
   needs_human_at: string | null;
@@ -36,6 +39,28 @@ interface MessageRow {
 }
 
 const REFRESH_MS = 5000;
+/** The name shown for a chat: the verified guest, else where they wrote from. */
+function chatName(c: ChatRow): string {
+  if (c.booking?.guests?.full_name) return c.booking.guests.full_name;
+  if (c.booking) return c.booking.booking_number;
+  return c.channel === "whatsapp" && c.whatsapp_phone ? `+${c.whatsapp_phone}` : "Website visitor";
+}
+
+/** The error text an Edge Function sent back, if any. */
+async function functionError(error: unknown): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ctx = (error as any)?.context;
+  if (ctx && typeof ctx.json === "function") {
+    try {
+      const body = await ctx.json();
+      if (body && typeof body.error === "string") return body.error;
+    } catch {
+      // not JSON
+    }
+  }
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
 export default function AiChats() {
@@ -48,7 +73,7 @@ export default function AiChats() {
     let q = supabase
       .from("ai_conversations")
       .select(
-        "id, channel, mode, needs_human, needs_human_at, last_message_at, created_at, " +
+        "id, channel, whatsapp_phone, mode, needs_human, needs_human_at, last_message_at, created_at, " +
           "handler:profiles!ai_conversations_handled_by_fkey(full_name), " +
           "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name))",
       )
@@ -118,7 +143,7 @@ export default function AiChats() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
-                        {c.booking?.guests?.full_name ?? (c.booking ? c.booking.booking_number : "Website visitor")}
+                        {chatName(c)}
                       </span>
                       <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(c.last_message_at)}</span>
                     </div>
@@ -200,7 +225,26 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
   const send = async () => {
     const text = draft.trim();
     if (!text) return;
-    if (await call("staff_send_chat_message", { p_conversation_id: chat.id, p_content: text }, "")) setDraft("");
+    if (chat.channel !== "whatsapp") {
+      if (await call("staff_send_chat_message", { p_conversation_id: chat.id, p_content: text }, "")) setDraft("");
+      return;
+    }
+    // WhatsApp: saved and sent by the server (only within 24 hours of the guest's last message).
+    setBusy(true);
+    const { error } = await supabase.functions.invoke("whatsapp-staff-reply", {
+      body: { conversation_id: chat.id, text },
+    });
+    setBusy(false);
+    if (error) {
+      const message = await functionError(error);
+      toast.error(message);
+      // "Saved, but not delivered": the reply is in the chat, so clear the box.
+      if (message.startsWith("Saved,")) setDraft("");
+    } else {
+      setDraft("");
+    }
+    await load();
+    onChanged();
   };
 
   return (
@@ -212,8 +256,11 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
           </Button>
           <div>
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-              {chat.booking?.guests?.full_name ?? "Website visitor"}
+              {chatName(chat)}
               {chat.booking && <span className="ml-1 text-slate-500">· {chat.booking.booking_number}</span>}
+              {chat.channel === "whatsapp" && chat.booking && chat.whatsapp_phone && (
+                <span className="ml-1 text-slate-500">· +{chat.whatsapp_phone}</span>
+              )}
             </p>
             <p className="text-xs text-slate-500">
               {chat.mode === "human"
@@ -293,7 +340,7 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
             value={draft}
             maxLength={2000}
             rows={2}
-            placeholder="Type your reply to the guest…"
+            placeholder={chat.channel === "whatsapp" ? "Type your WhatsApp reply to the guest…" : "Type your reply to the guest…"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
