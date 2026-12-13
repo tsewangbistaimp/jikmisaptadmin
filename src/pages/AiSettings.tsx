@@ -14,12 +14,15 @@ import { cn } from "@/lib/utils";
 //   - switch Jikmis Assistant on/off
 //   - set the monthly budget (the AI pauses itself when it is used up)
 //   - see this month's cost, chats and AI replies, and the last 30 days
+//   - set reception hours for night mode (Step 15)
 
 interface Settings {
   enabled: boolean;
   model: string;
   monthly_budget_usd: number;
   alert_at_usd: number;
+  reception_opens: string;
+  reception_closes: string;
   updated_at: string;
 }
 
@@ -60,6 +63,8 @@ async function usageSince(sinceIso: string) {
 export default function AiSettings() {
   const [settings, setSettings] = React.useState<Settings | null>(null);
   const [budget, setBudget] = React.useState("");
+  const [opens, setOpens] = React.useState("08:00");
+  const [closes, setCloses] = React.useState("22:00");
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [monthCost, setMonthCost] = React.useState(0);
@@ -75,7 +80,7 @@ export default function AiSettings() {
       const since = new Date(Math.min(new Date(monthStart).getTime(), thirtyAgo.getTime() - NEPAL_OFFSET_MS)).toISOString();
 
       const [s, usage, chats, replies] = await Promise.all([
-        supabase.from("ai_settings").select("enabled, model, monthly_budget_usd, alert_at_usd, updated_at").maybeSingle(),
+        supabase.from("ai_settings").select("enabled, model, monthly_budget_usd, alert_at_usd, reception_opens, reception_closes, updated_at").maybeSingle(),
         usageSince(since),
         supabase.from("ai_conversations").select("id", { count: "exact", head: true }).gte("created_at", monthStart),
         supabase
@@ -93,6 +98,8 @@ export default function AiSettings() {
         } as Settings;
         setSettings(row);
         setBudget(String(row.monthly_budget_usd));
+        setOpens(String(row.reception_opens).slice(0, 5));
+        setCloses(String(row.reception_closes).slice(0, 5));
       }
       setMonthCost(usage.filter((u) => u.created_at >= monthStart).reduce((a, u) => a + u.cost_usd, 0));
       setMonthChats(chats.count ?? 0);
@@ -139,6 +146,14 @@ export default function AiSettings() {
     // The warning level is kept at 80% of the budget (the database needs it to be below the budget).
     update({ monthly_budget_usd: value, alert_at_usd: Math.round(value * 80) / 100 }, "Budget saved");
   };
+
+  const saveHours = () => {
+    if (!/^\d{2}:\d{2}$/.test(opens) || !/^\d{2}:\d{2}$/.test(closes)) return toast.error("Enter both times");
+    if (opens >= closes) return toast.error("Opening time must be before closing time");
+    update({ reception_opens: opens, reception_closes: closes }, "Reception hours saved");
+  };
+  const hoursChanged =
+    !!settings && (opens !== settings.reception_opens.slice(0, 5) || closes !== settings.reception_closes.slice(0, 5));
 
   if (loading && !settings) return <PageLoader />;
   if (!settings) {
@@ -223,6 +238,29 @@ export default function AiSettings() {
           <p className="text-xs text-slate-400">The AI pauses itself when this month's cost reaches the budget.</p>
         </Card>
       </div>
+
+      <Card className="space-y-3 p-5">
+        <div>
+          <p className="font-medium text-slate-800 dark:text-slate-200">Reception hours (Nepal time)</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Outside these hours the AI still answers questions, but tells guests that reception will reply after
+            opening time, and gives the WhatsApp number for anything urgent.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label>Opens</Label>
+            <Input type="time" value={opens} onChange={(e) => setOpens(e.target.value)} />
+          </div>
+          <div>
+            <Label>Closes</Label>
+            <Input type="time" value={closes} onChange={(e) => setCloses(e.target.value)} />
+          </div>
+          <Button onClick={saveHours} loading={saving} disabled={!hoursChanged}>
+            Save hours
+          </Button>
+        </div>
+      </Card>
 
       <Card className="p-5">
         <p className="mb-3 font-medium text-slate-800 dark:text-slate-200">Cost per day, last 30 days</p>

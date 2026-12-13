@@ -18,7 +18,7 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
     async getSettings(): Promise<AiSettings | null> {
       const { data, error } = await db
         .from("ai_settings")
-        .select("enabled, model, monthly_budget_usd")
+        .select("enabled, model, monthly_budget_usd, reception_opens, reception_closes")
         .maybeSingle();
       if (error) throw new Error("Could not load AI settings");
       if (!data) return null;
@@ -26,6 +26,8 @@ export function supabaseChatRepo(db: SupabaseClient): ChatRepo {
         enabled: data.enabled === true,
         model: String(data.model),
         monthly_budget_usd: Number(data.monthly_budget_usd),
+        reception_opens: typeof data.reception_opens === "string" ? data.reception_opens : undefined,
+        reception_closes: typeof data.reception_closes === "string" ? data.reception_closes : undefined,
       };
     },
 

@@ -21,6 +21,7 @@ import {
   pollWebsiteChat,
   toChatTurns,
   todayNote,
+  withNightNote,
 } from "./chat.ts";
 import { BASE_PROMPT, type KnowledgeItem } from "./prompt.ts";
 
@@ -160,7 +161,11 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
   assertEquals(calls[0].model, "claude-haiku-5-5");
   assertEquals(calls[0].messages, [
     { role: "user", content: "Hello" },
-    { role: "system", content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct." },
+    {
+      role: "system",
+      content: "Today's date in Nepal is 2026-12-13 (Sunday). This comes from the apartment's server and is correct.\n" +
+        "Reception is open now (08:00 to 22:00 Nepal time).",
+    },
   ]);
   assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "create_service_request", "my_requests", "request_human"]);
 });
@@ -553,4 +558,50 @@ Deno.test("poll: returns reception replies after the given time, only with a val
   // Wrong or unknown token: nothing.
   assertEquals((await pollWebsiteChat({ token: "bad" }, db.repo)).status, "invalid");
   assertEquals((await pollWebsiteChat({ token: "B".repeat(43) }, db.repo)).status, "invalid");
+});
+
+Deno.test("night mode: AI is told reception is closed, and request_human gets the night note", async () => {
+  const db = fakeRepo();
+  const seen: unknown[] = [];
+  let n = 0;
+  const ai: AiClient = {
+    reply: (opts) => {
+      n++;
+      seen.push(JSON.parse(JSON.stringify(opts.messages)));
+      return Promise.resolve(
+        n === 1
+          ? {
+            text: "",
+            stopReason: "tool_use",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "tool_use", id: "t1", name: "request_human", input: {} }],
+          }
+          : {
+            text: "Reception will reply after 8 AM.",
+            stopReason: "end_turn",
+            usage: { input_tokens: 10, output_tokens: 5 },
+            content: [{ type: "text", text: "Reception will reply after 8 AM." }],
+          },
+      );
+    },
+  };
+  // 18:00 UTC = 23:45 in Nepal.
+  const night = { repo: db.repo, ai, now: () => new Date("2026-12-13T18:00:00Z"), newToken: () => TOKEN };
+  const r = await handleWebsiteMessage({ message: "I need a person" }, night);
+  assertEquals(r.status, "ok");
+  const first = seen[0] as { role: string; content: string }[];
+  assert(first.at(-1)!.content.includes("Reception is CLOSED now"));
+  const second = seen[1] as { role: string; content: unknown }[];
+  const toolResult = (second.at(-1)!.content as { content: string }[])[0].content;
+  assert(JSON.parse(toolResult).night_mode.includes("after 08:00"));
+  // The chat is still marked for reception, to see in the morning.
+  assertEquals(db.needsHuman, ["c-new-1"]);
+});
+
+Deno.test("withNightNote leaves errors and daytime results alone", () => {
+  const ok = { content: JSON.stringify({ requested: true }), isError: false };
+  assertEquals(withNightNote(ok, null), ok);
+  const err = { content: "failed", isError: true };
+  assertEquals(withNightNote(err, "closed"), err);
+  assertEquals(JSON.parse(withNightNote(ok, "closed").content).night_mode, "closed");
 });
