@@ -48,12 +48,14 @@ import {
   type DocumentRepo,
   runDocumentTool,
 } from "./documents.ts";
+import { REQUEST_TOOL_DEFINITIONS, REQUEST_TOOL_NAMES, type RequestRepo, runRequestTool } from "./requests.ts";
 
 const ALL_TOOLS = [
   ...TOOL_DEFINITIONS,
   ...BOOKING_TOOL_DEFINITIONS,
   ...MEDIA_TOOL_DEFINITIONS,
   ...DOCUMENT_TOOL_DEFINITIONS,
+  ...REQUEST_TOOL_DEFINITIONS,
 ];
 
 // ---------------------------------------------------------------------------
@@ -106,7 +108,7 @@ export interface StoredMessage {
   content: string;
 }
 
-export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo, DocumentRepo {
+export interface ChatRepo extends RoomRepo, BookingRepo, MediaRepo, DocumentRepo, RequestRepo {
   getSettings(): Promise<AiSettings | null>;
   findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
   createWebsiteConversation(tokenHash: string): Promise<Conversation>;
@@ -333,6 +335,8 @@ export async function handleWebsiteMessage(
             ? await runMediaTool(name, block.input, repo, mediaCtx)
             : DOCUMENT_TOOL_NAMES.has(name)
             ? await runDocumentTool(name, block.input, repo, bookingCtx, docCtx)
+            : REQUEST_TOOL_NAMES.has(name)
+            ? await runRequestTool(name, block.input, repo, bookingCtx, now())
             : await runTool(name, block.input, repo, now());
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
