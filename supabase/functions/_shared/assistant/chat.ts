@@ -1,0 +1,253 @@
+// The core of Jikmis Assistant (AI assistant, Step 2).
+//
+// handleWebsiteMessage() takes one guest message from the website chat and
+// decides what to do, in this order:
+//   1. Check the message (not empty, not too long).
+//   2. Is the AI switched ON in ai_settings? If not, send a polite
+//      "contact reception" reply and don't call the AI.
+//   3. Find the guest's chat from their secret token, or start a new one
+//      (limited number of new chats per hour, to protect the budget).
+//   4. If reception has taken over the chat, save the message and stay quiet.
+//   5. Limit messages per chat per hour.
+//   6. Pause if this month's AI cost has reached the budget.
+//   7. Save the guest message, send only the last few messages to the AI,
+//      then save the reply plus its tokens and cost.
+// If the AI fails, the guest gets a fixed "please contact reception"
+// message. Nothing is ever made up.
+//
+// All database access goes through the ChatRepo interface (supabase in
+// repo.ts, a fake one in the tests), and the AI through AiClient.
+
+import type { AiClient, ChatTurn } from "./anthropic.ts";
+import { costUsd, isKnownModel } from "./cost.ts";
+import { RECEPTION_WHATSAPP, SYSTEM_PROMPT } from "./prompt.ts";
+
+// ---------------------------------------------------------------------------
+// Limits
+// ---------------------------------------------------------------------------
+
+export const MAX_MESSAGE_CHARS = 1000;
+export const MAX_GUEST_MESSAGES_PER_HOUR = 20;
+export const MAX_NEW_CHATS_PER_HOUR = 60;
+/** How many recent messages are sent to the AI (keeps cost low). */
+export const HISTORY_LIMIT = 10;
+const HOUR_MS = 60 * 60 * 1000;
+/** Nepal is UTC+5:45 all year (no daylight saving). */
+const NEPAL_OFFSET_MS = (5 * 60 + 45) * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Fixed replies (written by us, never by the AI)
+// ---------------------------------------------------------------------------
+
+export const REPLIES = {
+  off: `Sorry, our online assistant is not available right now. Please message reception on WhatsApp: ${RECEPTION_WHATSAPP}.`,
+  paused: `Sorry, our online assistant is taking a short break. Please message reception on WhatsApp: ${RECEPTION_WHATSAPP}.`,
+  error: `Sorry, I'm having trouble answering right now. Please try again in a moment, or message reception on WhatsApp: ${RECEPTION_WHATSAPP}.`,
+  tooMany: `You've sent a lot of messages in a short time. Please wait a little, or message reception on WhatsApp: ${RECEPTION_WHATSAPP}.`,
+  busy: `Our chat is very busy right now. Please try again later, or message reception on WhatsApp: ${RECEPTION_WHATSAPP}.`,
+  human: "Thank you. A receptionist will reply to you here soon.",
+} as const;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface AiSettings {
+  enabled: boolean;
+  model: string;
+  monthly_budget_usd: number;
+}
+
+export interface Conversation {
+  id: string;
+  mode: "ai" | "human" | "closed";
+}
+
+export interface StoredMessage {
+  sender: "guest" | "assistant" | "staff" | "system";
+  content: string;
+}
+
+export interface ChatRepo {
+  getSettings(): Promise<AiSettings | null>;
+  findWebsiteConversation(tokenHash: string): Promise<Conversation | null>;
+  createWebsiteConversation(tokenHash: string): Promise<Conversation>;
+  countNewConversationsSince(sinceIso: string): Promise<number>;
+  countGuestMessagesSince(conversationId: string, sinceIso: string): Promise<number>;
+  /** Sum of ai_usage.cost_usd since the given time. */
+  spentUsdSince(sinceIso: string): Promise<number>;
+  saveMessage(conversationId: string, sender: StoredMessage["sender"], content: string): Promise<void>;
+  /** The newest `limit` messages of a chat, oldest first. */
+  recentMessages(conversationId: string, limit: number): Promise<StoredMessage[]>;
+  saveUsage(row: {
+    conversation_id: string;
+    model: string;
+    input_tokens: number;
+    cached_input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+  }): Promise<void>;
+  touchConversation(conversationId: string): Promise<void>;
+}
+
+export interface ChatDeps {
+  repo: ChatRepo;
+  ai: AiClient;
+  now?: () => Date;
+  /** Makes a new secret chat token (tests pass a fixed one). */
+  newToken?: () => string;
+}
+
+export type ChatStatus = "ok" | "off" | "paused" | "error" | "limited" | "busy" | "human" | "invalid";
+
+export interface ChatResult {
+  status: ChatStatus;
+  /** The text to show the guest. null when reception has taken over and the message was just saved. */
+  reply: string | null;
+  /** Only set when a new chat was started: the browser keeps it for the next messages. */
+  token?: string;
+  /** Plain words for the website when the request itself was wrong. */
+  error?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+
+export function isValidToken(token: unknown): token is string {
+  return typeof token === "string" && TOKEN_RE.test(token);
+}
+
+/** 32 random bytes, base64url (43 characters). */
+export function generateToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Only this hash is stored, never the token itself. */
+export async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The start of the current month in Nepal time, as an ISO timestamp (UTC). */
+export function nepalMonthStartIso(now: Date): string {
+  const nepal = new Date(now.getTime() + NEPAL_OFFSET_MS);
+  const startNepalWallClock = Date.UTC(nepal.getUTCFullYear(), nepal.getUTCMonth(), 1);
+  return new Date(startNepalWallClock - NEPAL_OFFSET_MS).toISOString();
+}
+
+/** Turns stored messages into the AI's user/assistant turns. */
+export function toChatTurns(messages: StoredMessage[]): ChatTurn[] {
+  const turns: ChatTurn[] = [];
+  for (const m of messages) {
+    // Staff and system notes are not sent in Step 2 (handover comes in Step 13).
+    if (m.sender !== "guest" && m.sender !== "assistant") continue;
+    turns.push({ role: m.sender === "guest" ? "user" : "assistant", content: m.content });
+  }
+  // The conversation sent to the AI must start with the guest.
+  while (turns.length > 0 && turns[0].role !== "user") turns.shift();
+  return turns;
+}
+
+// ---------------------------------------------------------------------------
+// Main flow
+// ---------------------------------------------------------------------------
+
+export async function handleWebsiteMessage(
+  input: { token?: unknown; message?: unknown },
+  deps: ChatDeps,
+): Promise<ChatResult> {
+  const now = deps.now ?? (() => new Date());
+  const { repo, ai } = deps;
+
+  // 1. Check the message.
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  if (message.length === 0) return { status: "invalid", reply: null, error: "Please type a message." };
+  if (message.length > MAX_MESSAGE_CHARS) {
+    return { status: "invalid", reply: null, error: `Please keep your message under ${MAX_MESSAGE_CHARS} characters.` };
+  }
+  if (input.token !== undefined && input.token !== null && !isValidToken(input.token)) {
+    return { status: "invalid", reply: null, error: "Invalid chat. Please refresh the page." };
+  }
+
+  // 2. Is the AI switched ON (and set to a model we know the price of)?
+  const settings = await repo.getSettings();
+  if (!settings || !settings.enabled) return { status: "off", reply: REPLIES.off };
+  if (!isKnownModel(settings.model)) {
+    console.error("assistant: ai_settings.model has no known price:", settings.model);
+    return { status: "off", reply: REPLIES.off };
+  }
+
+  const hourAgo = new Date(now().getTime() - HOUR_MS).toISOString();
+
+  // 3. Find the guest's chat, or start a new one.
+  let conversation: Conversation | null = null;
+  let newToken: string | undefined;
+  if (isValidToken(input.token)) {
+    conversation = await repo.findWebsiteConversation(await hashToken(input.token));
+  }
+  if (!conversation) {
+    if ((await repo.countNewConversationsSince(hourAgo)) >= MAX_NEW_CHATS_PER_HOUR) {
+      return { status: "busy", reply: REPLIES.busy };
+    }
+    newToken = (deps.newToken ?? generateToken)();
+    conversation = await repo.createWebsiteConversation(await hashToken(newToken));
+  }
+  const withToken = (r: ChatResult): ChatResult => (newToken ? { ...r, token: newToken } : r);
+
+  // 4. Reception has taken over (or the chat is closed): save and stay quiet.
+  if (conversation.mode !== "ai") {
+    await repo.saveMessage(conversation.id, "guest", message);
+    await repo.touchConversation(conversation.id);
+    return withToken({ status: "human", reply: REPLIES.human });
+  }
+
+  // 5. Messages per chat per hour.
+  if ((await repo.countGuestMessagesSince(conversation.id, hourAgo)) >= MAX_GUEST_MESSAGES_PER_HOUR) {
+    return withToken({ status: "limited", reply: REPLIES.tooMany });
+  }
+
+  // 6. Monthly budget.
+  const spent = await repo.spentUsdSince(nepalMonthStartIso(now()));
+  if (spent >= settings.monthly_budget_usd) {
+    await repo.saveMessage(conversation.id, "guest", message);
+    await repo.touchConversation(conversation.id);
+    return withToken({ status: "paused", reply: REPLIES.paused });
+  }
+
+  // 7. Save the guest message, then ask the AI with only the recent history.
+  await repo.saveMessage(conversation.id, "guest", message);
+  await repo.touchConversation(conversation.id);
+  const history = toChatTurns(await repo.recentMessages(conversation.id, HISTORY_LIMIT));
+  if (history.length === 0) history.push({ role: "user", content: message });
+
+  let replyText: string | null = null;
+  try {
+    const result = await ai.reply({ model: settings.model, system: SYSTEM_PROMPT, messages: history });
+
+    // Record the cost even if the reply turns out unusable: it was still billed.
+    const cost = costUsd(settings.model, result.usage) ?? 0;
+    await repo.saveUsage({
+      conversation_id: conversation.id,
+      model: settings.model,
+      input_tokens: result.usage.input_tokens,
+      cached_input_tokens: result.usage.cache_read_input_tokens ?? 0,
+      output_tokens: result.usage.output_tokens,
+      cost_usd: cost,
+    });
+
+    // A refusal, a cut-off reply or an empty reply is never shown as an answer.
+    if (result.text && result.stopReason === "end_turn") replyText = result.text.slice(0, 8000);
+  } catch (err) {
+    console.error("assistant: AI call failed:", err instanceof Error ? err.message : err);
+  }
+
+  if (!replyText) return withToken({ status: "error", reply: REPLIES.error });
+
+  await repo.saveMessage(conversation.id, "assistant", replyText);
+  await repo.touchConversation(conversation.id);
+  return withToken({ status: "ok", reply: replyText });
+}
