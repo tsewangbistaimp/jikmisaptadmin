@@ -48,10 +48,10 @@ function App() {
             <Route path="/loan-calculator" element={<LoanCalculator />} />
             <Route path="/investment-tools/*" element={<InvestmentTools />} />
             <Route path="/ai-knowledge" element={<AiKnowledge />} />
+            <Route path="/media" element={<MediaManagement />} />
 
             <Route element={<AdminRoute />}>
               <Route path="/settings/users" element={<UsersSettings />} />
-              <Route path="/media" element={<MediaManagement />} />
             </Route>
           </Route>
 
