@@ -284,6 +284,7 @@ export function EditBookingDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const [guestName, setGuestName] = React.useState("");
   const [checkIn, setCheckIn] = React.useState("");
   const [checkOut, setCheckOut] = React.useState("");
   const [totalAmount, setTotalAmount] = React.useState(0);
@@ -306,6 +307,7 @@ export function EditBookingDialog({
 
   React.useEffect(() => {
     if (!booking) return;
+    setGuestName(booking.guest?.full_name ?? "");
     setCheckIn(booking.check_in);
     setCheckOut(booking.check_out);
     setTotalAmount(booking.total_amount);
@@ -419,6 +421,11 @@ export function EditBookingDialog({
 
   const save = async () => {
     setError(null);
+    const trimmedName = guestName.trim();
+    if (booking.guest && trimmedName.length < 2) {
+      setError("Guest name is required");
+      return;
+    }
     if (new Date(checkOut) <= new Date(checkIn)) {
       setError("Check-out must be after check-in");
       return;
@@ -428,6 +435,21 @@ export function EditBookingDialog({
       return;
     }
     setSaving(true);
+
+    // The name lives on the guest (guests.full_name), not on the booking,
+    // so it is saved there. Only sent when it actually changed.
+    if (booking.guest && trimmedName !== booking.guest.full_name) {
+      const { error: guestError } = await supabase
+        .from("guests")
+        .update({ full_name: trimmedName })
+        .eq("id", booking.guest.id);
+      if (guestError) {
+        setSaving(false);
+        setError("Couldn't update the guest name: " + guestError.message);
+        return;
+      }
+    }
+
     const { error } = await supabase
       .from("bookings")
       .update({
@@ -454,6 +476,13 @@ export function EditBookingDialog({
   return (
     <Dialog open={!!booking} onClose={onClose} title={`Edit ${booking.booking_number}`} className="max-w-md">
       <div className="space-y-4">
+        {booking.guest && (
+          <div>
+            <Label>Guest name</Label>
+            <Input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full name" />
+            <p className="mt-1.5 text-xs text-slate-400">Changes the name on this guest's profile, so their other bookings show it too.</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label>Check-in</Label>
