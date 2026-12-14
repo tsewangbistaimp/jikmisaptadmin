@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Eye, FileText } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, FileText, ScanText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +11,14 @@ import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDate } from "@/lib/utils";
+import { extractPdfText, wordCount } from "@/lib/pdfText";
 
 // PDF library (AI assistant, Step 9). Staff add/edit/switch PDFs on or off;
 // only admin deletes. Public PDFs live in the public "documents-public"
 // bucket, Guests only PDFs in the private "documents-private" bucket (the
 // database checks that the bucket matches). The AI starts using these in Step 10.
+// Step 17: the text inside each PDF is read in the browser when it is
+// uploaded (or with "Read text") and saved, so the AI can answer from it.
 
 type Visibility = "public" | "guests_only";
 
@@ -29,6 +32,8 @@ interface DocumentRow {
   file_size: number | null;
   is_active: boolean;
   sort_order: number;
+  content_text: string | null;
+  content_read_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +58,28 @@ async function openDocument(d: DocumentRow) {
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
+/** Reads a PDF's text and saves it. Returns the text, or null if it failed. */
+async function readAndSaveText(id: string, file: Blob): Promise<string | null> {
+  try {
+    const text = await extractPdfText(file);
+    const { error } = await supabase
+      .from("documents")
+      .update({ content_text: text, content_read_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) throw error;
+    return text;
+  } catch (err) {
+    console.error("Could not read the PDF text", err);
+    return null;
+  }
+}
+
+function AiReadBadge({ d }: { d: DocumentRow }) {
+  if (d.content_text === null) return <Badge tone="slate">Not read yet</Badge>;
+  if (d.content_text === "") return <Badge tone="amber">No text (scanned?)</Badge>;
+  return <Badge tone="green">{wordCount(d.content_text).toLocaleString()} words</Badge>;
+}
+
 export default function Documents() {
   const { isAdmin } = useAuth();
   const [docs, setDocs] = React.useState<DocumentRow[]>([]);
@@ -60,6 +87,17 @@ export default function Documents() {
   const [editing, setEditing] = React.useState<DocumentRow | "new" | null>(null);
   const [deleting, setDeleting] = React.useState<DocumentRow | null>(null);
   const [deletingBusy, setDeletingBusy] = React.useState(false);
+  const [readingId, setReadingId] = React.useState<string | null>(null);
+
+  const readText = async (d: DocumentRow) => {
+    setReadingId(d.id);
+    const { data, error } = await supabase.storage.from(d.storage_bucket).download(d.storage_path);
+    const text = error || !data ? null : await readAndSaveText(d.id, data);
+    setReadingId(null);
+    if (text === null) return toast.error("Could not read this PDF. Try again, or check the file opens.");
+    toast.success(text ? `The AI can now read "${d.title}"` : "This PDF has no text to read. Add the information on the AI Knowledge page instead.");
+    load();
+  };
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -102,7 +140,8 @@ export default function Documents() {
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             PDFs the AI assistant can share: house rules, welcome guide, menu and more. Guests only PDFs are private and
-            go only to verified guests. Switched-off PDFs are never shared.
+            go only to verified guests. Switched-off PDFs are never shared. The AI also answers questions from the text
+            inside each PDF.
             {!isAdmin && " Only admin can delete documents."}
           </p>
         </div>
@@ -123,6 +162,7 @@ export default function Documents() {
                 <TH>Title</TH>
                 <TH>Who can get it</TH>
                 <TH>Status</TH>
+                <TH>AI can read</TH>
                 <TH>Size</TH>
                 <TH>Updated</TH>
                 <TH className="text-right">Actions</TH>
@@ -143,11 +183,25 @@ export default function Documents() {
                       <Badge tone={d.is_active ? "green" : "slate"}>{d.is_active ? "On" : "Off"}</Badge>
                     </button>
                   </TD>
+                  <TD>
+                    <AiReadBadge d={d} />
+                  </TD>
                   <TD>{formatSize(d.file_size)}</TD>
                   <TD>{formatDate(d.updated_at)}</TD>
                   <TD>
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="outline" onClick={() => openDocument(d)} aria-label="Preview"><Eye className="h-3.5 w-3.5" /></Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => readText(d)}
+                        loading={readingId === d.id}
+                        disabled={readingId !== null}
+                        aria-label="Read text"
+                        title="Read the text inside this PDF for the AI"
+                      >
+                        <ScanText className="h-3.5 w-3.5" />
+                      </Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(d)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
                       {isAdmin && (
                         <Button size="sm" variant="outline" onClick={() => setDeleting(d)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
@@ -242,16 +296,28 @@ function DocumentForm({
         if (doc) old = { bucket: doc.storage_bucket, path: doc.storage_path };
       }
       const base = { title: title.trim(), description: description.trim() || null, visibility, is_active: active };
+      let savedId = doc?.id ?? null;
       if (doc) {
         const { error } = await supabase.from("documents").update({ ...base, ...fileFields }).eq("id", doc.id);
         if (error) throw error;
         // Replaced file: only admin may delete stored files, so for reception the old file just stays.
         if (old && canDeleteFiles) await supabase.storage.from(old.bucket).remove([old.path]);
       } else {
-        const { error } = await supabase.from("documents").insert({ ...base, ...fileFields, sort_order: nextOrder });
+        const { data: row, error } = await supabase
+          .from("documents")
+          .insert({ ...base, ...fileFields, sort_order: nextOrder })
+          .select("id")
+          .single();
         if (error) throw error;
+        savedId = row.id;
       }
       toast.success(doc ? "PDF updated" : "PDF added");
+      // Step 17: read the new file's text for the AI. If it fails, the PDF is still saved.
+      if (file && savedId) {
+        const text = await readAndSaveText(savedId, file);
+        if (text === null) toast.error("The PDF is saved, but its text could not be read. Use the Read text button to try again.");
+        else if (!text) toast.warning("This PDF has no text the AI can read (scanned?). Add the information on the AI Knowledge page instead.");
+      }
       onSaved();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Save failed");
