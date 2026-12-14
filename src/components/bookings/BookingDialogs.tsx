@@ -368,25 +368,23 @@ export function EditBookingDialog({
       quantity = qty;
     }
 
+    // The server saves the item and updates the booking total in one step
+    // (see add_booking_service_item in the migrations). For a catalog item
+    // it uses the price list, so only the service id is sent.
     setItemBusy(true);
-    const { data: inserted, error: insertError } = await supabase
-      .from("booking_services")
-      .insert({ booking_id: booking.id, service_id: serviceId, name, unit_price: unitPrice, quantity })
-      .select("*")
-      .single();
-    if (insertError) {
-      setItemBusy(false);
-      toast.error(insertError.message);
-      return;
-    }
-
-    const newTotal = totalAmount + unitPrice * quantity;
-    const { error: updateError } = await supabase.from("bookings").update({ total_amount: newTotal }).eq("id", booking.id);
+    const { data: result, error: rpcError } = await supabase.rpc("add_booking_service_item", {
+      p_booking_id: booking.id,
+      p_service_id: serviceId,
+      p_name: serviceId ? null : name,
+      p_unit_price: serviceId ? null : unitPrice,
+      p_quantity: quantity,
+    });
     setItemBusy(false);
-    if (updateError) {
-      toast.error(updateError.message);
+    if (rpcError) {
+      toast.error(rpcError.message);
       return;
     }
+    const { item: inserted, total_amount: newTotal } = result as { item: BookingService; total_amount: number };
 
     setAddOns((prev) => [...prev, inserted as BookingService]);
     setTotalAmount(newTotal);
@@ -400,24 +398,19 @@ export function EditBookingDialog({
   };
 
   const removeItem = async (item: BookingService) => {
-    const newTotal = totalAmount - item.unit_price * item.quantity;
-    if (newTotal < booking.advance_paid) {
+    // Quick check for a friendly message; the server checks this again.
+    if (totalAmount - item.unit_price * item.quantity < booking.advance_paid) {
       toast.error("Can't remove — total would drop below the amount already paid");
       return;
     }
     setItemBusy(true);
-    const { error: deleteError } = await supabase.from("booking_services").delete().eq("id", item.id);
-    if (deleteError) {
-      setItemBusy(false);
-      toast.error(deleteError.message);
-      return;
-    }
-    const { error: updateError } = await supabase.from("bookings").update({ total_amount: newTotal }).eq("id", booking.id);
+    const { data: result, error: rpcError } = await supabase.rpc("remove_booking_service_item", { p_item_id: item.id });
     setItemBusy(false);
-    if (updateError) {
-      toast.error(updateError.message);
+    if (rpcError) {
+      toast.error(rpcError.message);
       return;
     }
+    const newTotal = (result as { total_amount: number }).total_amount;
     setAddOns((prev) => prev.filter((a) => a.id !== item.id));
     setTotalAmount(newTotal);
     toast.success("Item removed");
