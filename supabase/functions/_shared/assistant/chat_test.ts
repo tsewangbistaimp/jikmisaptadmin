@@ -167,7 +167,7 @@ Deno.test("a first message starts a chat, gets the AI reply and a token", async 
         "Reception is open now (08:00 to 22:00 Nepal time).",
     },
   ]);
-  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "create_service_request", "my_requests", "request_human"]);
+  assertEquals(calls[0].tools?.map((t) => t.name), ["list_rooms", "check_availability", "verify_booking", "my_booking", "find_room_video", "find_document", "search_documents", "create_service_request", "my_requests", "request_human"]);
 });
 
 Deno.test("usage and cost are saved for every AI reply", async () => {

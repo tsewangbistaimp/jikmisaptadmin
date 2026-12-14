@@ -281,7 +281,7 @@ export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
     async activeDocuments(): Promise<DocumentInfo[]> {
       const { data, error } = await db
         .from("documents")
-        .select("title, description, visibility, storage_bucket, storage_path")
+        .select("title, description, visibility, storage_bucket, storage_path, content_text")
         .eq("is_active", true)
         .order("sort_order")
         .order("title");
