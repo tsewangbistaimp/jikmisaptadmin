@@ -42,6 +42,8 @@ export interface Guest {
   guest_count: number;
   notes: string | null;
   id_document_path: string | null;
+  /** Apartment door password given to this guest (staff only). */
+  door_password: string | null;
   /** Guest agreed to receive booking updates on WhatsApp. */
   whatsapp_consent: boolean;
   /** When consent was last turned on (set by a database trigger). */
