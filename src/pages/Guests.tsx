@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2 } from "lucide-react";
+import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
@@ -356,6 +356,8 @@ function GuestProfileDialog({
           )}
         </div>
 
+        <DoorPassword value={guest.door_password} />
+
         {guest.notes && (
           <div>
             <p className="text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Notes</p>
@@ -461,7 +463,7 @@ function GuestEditDialog({
     formState: { errors, isSubmitting },
   } = useForm<GuestFormValues>({
     resolver: zodResolver(guestFormSchema),
-    defaultValues: { full_name: "", phone: "", nationality: "", passport_number: "", guest_count: 1, notes: "" },
+    defaultValues: { full_name: "", phone: "", nationality: "", passport_number: "", guest_count: 1, door_password: "", notes: "" },
   });
 
   const [idPhotoUrl, setIdPhotoUrl] = React.useState<string | null>(null);
@@ -487,6 +489,7 @@ function GuestEditDialog({
         nationality: guest.nationality ?? "",
         passport_number: guest.passport_number ?? "",
         guest_count: guest.guest_count,
+        door_password: guest.door_password ?? "",
         notes: guest.notes ?? "",
       });
       loadIdPhoto(guest.id_document_path);
@@ -535,6 +538,7 @@ function GuestEditDialog({
         nationality: values.nationality || null,
         passport_number: values.passport_number || null,
         guest_count: values.guest_count,
+        door_password: values.door_password || null,
         notes: values.notes || null,
       })
       .eq("id", guest.id);
@@ -616,6 +620,14 @@ function GuestEditDialog({
         </div>
 
         <div>
+          <Label className="flex items-center gap-1">
+            <KeyRound className="h-3.5 w-3.5" /> Door Password
+          </Label>
+          <Input {...register("door_password")} placeholder="e.g. 4821#" autoComplete="off" error={errors.door_password?.message} />
+          <FieldError message={errors.door_password?.message} />
+        </div>
+
+        <div>
           <Label>Notes</Label>
           <Textarea {...register("notes")} rows={3} error={errors.notes?.message} />
           <FieldError message={errors.notes?.message} />
@@ -631,6 +643,57 @@ function GuestEditDialog({
         </div>
       </form>
     </Dialog>
+  );
+}
+
+// Door password on the guest profile: hidden as dots until staff press the
+// eye button, so it isn't readable by anyone glancing at the screen.
+function DoorPassword({ value }: { value: string | null }) {
+  const [shown, setShown] = React.useState(false);
+
+  React.useEffect(() => setShown(false), [value]);
+
+  const copy = async () => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("Door password copied");
+    } catch {
+      toast.error("Couldn't copy. Press the eye button and copy it by hand.");
+    }
+  };
+
+  return (
+    <div>
+      <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+        <KeyRound className="h-3.5 w-3.5" /> Door Password
+      </p>
+      {value ? (
+        <div className="flex items-center gap-2">
+          <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+            {shown ? value : "•".repeat(Math.min(value.length, 8))}
+          </span>
+          <button
+            type="button"
+            title={shown ? "Hide password" : "Show password"}
+            onClick={() => setShown((s) => !s)}
+            className="text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
+          >
+            {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            title="Copy password"
+            onClick={copy}
+            className="text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
+          >
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-400 dark:text-slate-500">No door password saved. Use Edit Guest to add one.</p>
+      )}
+    </div>
   );
 }
 

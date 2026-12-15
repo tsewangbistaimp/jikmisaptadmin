@@ -105,6 +105,7 @@ export const guestFormSchema = z.object({
   nationality: z.string().trim().optional(),
   passport_number: z.string().trim().optional(),
   guest_count: z.number().int().min(1, "At least 1 guest"),
+  door_password: z.string().trim().max(50, "Keep it under 50 characters").optional(),
   notes: z.string().trim().optional(),
 });
 
