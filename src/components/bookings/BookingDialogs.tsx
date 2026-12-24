@@ -1013,13 +1013,32 @@ export function RecordPaymentDialog({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [maybeSaved, setMaybeSaved] = React.useState(false);
+  const [refunded, setRefunded] = React.useState(0);
 
   React.useEffect(() => {
     if (!booking) return;
-    setAmount(String(bookingBalance(booking)));
+    setAmount("");
     setNotes("");
     setError(null);
     setMaybeSaved(false);
+    setRefunded(0);
+    // Fill in the full balance, but not after a refund: one tap would then
+    // record the refunded money as paid again.
+    let stale = false;
+    supabase
+      .from("transactions")
+      .select("amount")
+      .eq("booking_id", booking.id)
+      .eq("transaction_type", "refund")
+      .then(({ data, error: loadError }) => {
+        if (stale || loadError) return;
+        const total = (data ?? []).reduce((sum, t) => sum + Number(t.amount), 0);
+        setRefunded(total);
+        if (total === 0) setAmount((typed) => typed || String(bookingBalance(booking)));
+      });
+    return () => {
+      stale = true;
+    };
   }, [booking]);
 
   if (!booking) return null;
@@ -1073,6 +1092,12 @@ export function RecordPaymentDialog({
             <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
           ) : (
             <>
+              {refunded > 0 && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  {formatExact(refunded)} was refunded on this booking. Record a payment only if the guest has paid again. If the stay is over,
+                  cancel the booking instead.
+                </p>
+              )}
               <div>
                 <Label htmlFor="payment-amount">Amount</Label>
                 <Input id="payment-amount" type="number" inputMode="decimal" min={0} max={balance} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
