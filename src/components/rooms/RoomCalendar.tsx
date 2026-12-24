@@ -1,13 +1,10 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { calendarDate, calendarDateISO, todayISO } from "@/lib/nepal-time";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_LABEL = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
-
-function toISODate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 export interface BookedRange {
   check_in: string;
@@ -22,8 +19,8 @@ export interface BookedRange {
  * "available from" date.
  */
 export function RoomCalendar({ bookedRanges }: { bookedRanges: BookedRange[] }) {
-  const [cursor, setCursor] = React.useState(() => new Date());
-  const todayISO = toISODate(new Date());
+  const today = todayISO();
+  const [cursor, setCursor] = React.useState(() => calendarDate(today));
 
   const isBooked = React.useCallback(
     (iso: string) => bookedRanges.some((r) => iso >= r.check_in && iso < r.check_out),
@@ -80,8 +77,8 @@ export function RoomCalendar({ bookedRanges }: { bookedRanges: BookedRange[] }) 
         ))}
 
         {weeks.flat().map(({ date, inMonth }, i) => {
-          const iso = toISODate(date);
-          const isToday = iso === todayISO;
+          const iso = calendarDateISO(date);
+          const isToday = iso === today;
           const booked = inMonth && isBooked(iso);
           return (
             <div key={i} className="flex items-center justify-center py-1">

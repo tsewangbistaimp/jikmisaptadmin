@@ -14,7 +14,7 @@ import { RoomCalendar } from "@/components/rooms/RoomCalendar";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, todayISO, cn } from "@/lib/utils";
-import { addDaysISO } from "@/lib/dashboard-helpers";
+import { addDaysISO } from "@/lib/nepal-time";
 import { roomStatusTone } from "@/lib/badge-tones";
 import { ROOM_STATUS_LABELS, ADMIN_ROOM_STATUS_OPTIONS } from "@/lib/constants";
 import { roomFormSchema, type RoomFormValues } from "@/lib/schemas";

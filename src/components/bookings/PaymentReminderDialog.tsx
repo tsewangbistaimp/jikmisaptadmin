@@ -4,7 +4,8 @@ import { MessageCircle, Share2, Copy, Wallet, LogIn, LogOut } from "lucide-react
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea, Label } from "@/components/ui/input";
-import { formatCurrency, formatDate, cn } from "@/lib/utils";
+import { formatExact, formatDate, cn } from "@/lib/utils";
+import { bookingBalance, isCalledOff } from "@/lib/money";
 import type { BookingWithRelations } from "@/lib/database.types";
 
 const HOTEL_NAME = "Jikmis Apartment";
@@ -12,14 +13,12 @@ const HOTEL_PHONE = "+977 9708538395";
 
 /** A reminder only makes sense when something is owed on a live booking. */
 export function canSendReminder(b: BookingWithRelations) {
-  const status = b.booking_status as string;
-  return Number(b.remaining_balance) > 0 && !["cancelled", "rejected", "expired"].includes(status);
+  return bookingBalance(b) > 0;
 }
 
 /** Check-in / check-out reminders are useful for any booking that is still live. */
 export function canShareMessage(b: BookingWithRelations) {
-  const status = b.booking_status as string;
-  return !["cancelled", "rejected", "expired"].includes(status);
+  return !isCalledOff(b);
 }
 
 export type MessageKind = "payment" | "checkin" | "checkout";
@@ -53,7 +52,7 @@ export function buildReminderMessage(b: BookingWithRelations) {
   return [
     `Dear ${name},`,
     "",
-    `This is a gentle reminder from ${HOTEL_NAME} about your booking ${b.booking_number}. Your due balance is ${formatCurrency(Number(b.remaining_balance))}.`,
+    `This is a gentle reminder from ${HOTEL_NAME} about your booking ${b.booking_number}. Your due balance is ${formatExact(bookingBalance(b))}.`,
     "",
     "Please complete the payment at your earliest convenience. If you have already paid, kindly ignore this message.",
     "",
@@ -129,7 +128,7 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
       <div className="space-y-4">
         <div className="grid grid-cols-3 gap-2">
           {([
-            { k: "payment" as const, label: "Payment due", sub: canSendReminder(booking) ? formatCurrency(Number(booking.remaining_balance)) : "Nothing due", icon: Wallet, off: !canSendReminder(booking) },
+            { k: "payment" as const, label: "Payment due", sub: canSendReminder(booking) ? formatExact(bookingBalance(booking)) : "Nothing due", icon: Wallet, off: !canSendReminder(booking) },
             { k: "checkin" as const, label: "Check-in", sub: formatDate(booking.check_in), icon: LogIn, off: false },
             { k: "checkout" as const, label: "Check-out", sub: formatDate(booking.check_out), icon: LogOut, off: false },
           ]).map(({ k, label, sub, icon: Icon, off }) => (

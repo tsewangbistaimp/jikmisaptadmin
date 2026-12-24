@@ -313,7 +313,7 @@ function drawCover(doc: jsPDF, { apartment, house }: ReportInputs, { apt5, hse5 
   doc.setTextColor(...([196, 210, 245] as [number, number, number]));
   doc.text("Apartment vs House — Loan & Investment Comparison", MARGIN, 108 + titleLines.length * 30 + 12);
 
-  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kathmandu" });
 
   let y = 270;
   const metaItems: StatItem[] = [

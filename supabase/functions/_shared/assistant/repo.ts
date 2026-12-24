@@ -205,7 +205,10 @@ export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
         payment_status: String(row.payment_status),
         total_amount: Number(row.total_amount),
         advance_paid: Number(row.advance_paid),
-        remaining_balance: Number(row.remaining_balance),
+        // A called-off booking owes nothing, even after a refund.
+        remaining_balance: ["cancelled", "rejected", "expired"].includes(String(row.booking_status))
+          ? 0
+          : Number(row.remaining_balance),
       };
     },
 

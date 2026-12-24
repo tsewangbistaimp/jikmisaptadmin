@@ -1,13 +1,15 @@
 import * as React from "react";
 import { Search } from "lucide-react";
-import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDateTime } from "@/lib/utils";
+import { cn, formatCurrency, formatDateTime, todayISO } from "@/lib/utils";
+import { fetchAll } from "@/lib/fetch-all";
+import { netIncome, netTransactionAmount } from "@/lib/money";
+import { monthStartISO, nepalDay, weekStartISO } from "@/lib/nepal-time";
 import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import type { TransactionWithRelations } from "@/lib/database.types";
 
@@ -16,40 +18,41 @@ type RangeFilter = "all" | "today" | "week" | "month";
 export default function Transactions() {
   const [transactions, setTransactions] = React.useState<TransactionWithRelations[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [range, setRange] = React.useState<RangeFilter>("all");
   const [method, setMethod] = React.useState("all");
 
-  React.useEffect(() => {
-    supabase
-      .from("transactions")
-      .select("*, booking:bookings(id, booking_number), guest:guests(id, full_name)")
-      .order("created_at", { ascending: false })
-      .limit(1000)
-      .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load transactions: " + error.message);
-        setTransactions((data as TransactionWithRelations[]) ?? []);
-        setLoading(false);
-      });
+  const load = React.useCallback(async () => {
+    try {
+      // Every page is loaded, so the total is never missing older payments.
+      const rows = await fetchAll<TransactionWithRelations>((from, to) =>
+        supabase
+          .from("transactions")
+          .select("*, booking:bookings(id, booking_number), guest:guests(id, full_name)")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
+      setTransactions(rows);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+    setLoading(false);
   }, []);
+
+  React.useEffect(() => {
+    load();
+  }, [load]);
 
   const filtered = React.useMemo(() => {
     let rows = transactions;
 
     if (range !== "all") {
-      const now = new Date();
-      let start: Date;
-      if (range === "today") {
-        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      } else if (range === "week") {
-        const day = now.getDay();
-        start = new Date(now);
-        start.setDate(now.getDate() - day);
-        start.setHours(0, 0, 0, 0);
-      } else {
-        start = new Date(now.getFullYear(), now.getMonth(), 1);
-      }
-      rows = rows.filter((t) => new Date(t.created_at) >= start);
+      const today = todayISO();
+      const start = range === "today" ? today : range === "week" ? weekStartISO(today) : monthStartISO(today);
+      rows = rows.filter((t) => nepalDay(t.created_at) >= start);
     }
 
     if (method !== "all") rows = rows.filter((t) => t.payment_method === method);
@@ -67,25 +70,27 @@ export default function Transactions() {
     return rows;
   }, [transactions, range, method, query]);
 
-  const total = filtered.reduce((s, t) => s + Number(t.amount), 0);
+  const total = netIncome(filtered);
 
   const exportCsv = () => {
-    const header = ["Transaction ID", "Booking", "Guest", "Amount", "Payment Method", "Date", "Notes"];
+    const header = ["Transaction ID", "Booking", "Guest", "Amount", "Type", "Payment Method", "Date", "Notes"];
     const rows = filtered.map((t) => [
       t.id,
       t.booking?.booking_number ?? t.booking_number ?? "",
       t.guest?.full_name ?? "",
-      t.amount,
+      netTransactionAmount(t),
+      t.transaction_type,
       PAYMENT_METHOD_LABELS[t.payment_method],
-      t.created_at,
+      formatDateTime(t.created_at),
       t.notes ?? "",
     ]);
+    rows.push(["Payments minus refunds", "", "", total, "", "", "", ""]);
     const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `transactions-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -95,7 +100,7 @@ export default function Transactions() {
   // fast to load — most visits never touch these buttons.
   const exportExcel = async () => {
     const { downloadExcelWorkbook } = await import("@/lib/export-excel");
-    downloadExcelWorkbook(`transactions-${new Date().toISOString().slice(0, 10)}.xlsx`, [
+    downloadExcelWorkbook(`transactions-${todayISO()}.xlsx`, [
       {
         name: "Transactions",
         columns: [
@@ -107,15 +112,15 @@ export default function Transactions() {
           { header: "Date", key: "date" },
           { header: "Notes", key: "notes" },
         ],
-        rows: filtered.map((t) => ({
+        rows: [...filtered.map((t) => ({
           booking: t.booking?.booking_number ?? t.booking_number ?? "",
           guest: t.guest?.full_name ?? "",
-          amount: Number(t.amount),
+          amount: netTransactionAmount(t),
           method: PAYMENT_METHOD_LABELS[t.payment_method],
           type: t.transaction_type,
           date: formatDateTime(t.created_at),
           notes: t.notes ?? "",
-        })),
+        })), { booking: "Payments minus refunds", guest: "", amount: total, method: "", type: "", date: "", notes: "" }],
       },
     ]);
   };
@@ -125,21 +130,21 @@ export default function Transactions() {
     downloadPdfReport({
       title: "Transactions Report",
       subtitle: `${filtered.length} transactions${range !== "all" ? ` · ${range === "today" ? "Today" : range === "week" ? "This Week" : "This Month"}` : ""}`,
-      summary: [{ label: "Total Amount", value: formatCurrency(total) }, { label: "Transactions", value: String(filtered.length) }],
+      summary: [{ label: "Payments minus refunds", value: formatCurrency(total) }, { label: "Transactions", value: String(filtered.length) }],
       sections: [
         {
           columns: ["Booking", "Guest", "Amount", "Method", "Type", "Date"],
           rows: filtered.map((t) => [
             t.booking?.booking_number ?? t.booking_number ?? "—",
             t.guest?.full_name ?? "—",
-            formatCurrency(t.amount),
+            formatCurrency(netTransactionAmount(t)),
             PAYMENT_METHOD_LABELS[t.payment_method],
             t.transaction_type,
             formatDateTime(t.created_at),
           ]),
         },
       ],
-      filename: `transactions-${new Date().toISOString().slice(0, 10)}.pdf`,
+      filename: `transactions-${todayISO()}.pdf`,
     });
   };
 
@@ -149,10 +154,10 @@ export default function Transactions() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Transactions</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {filtered.length} transactions · {formatCurrency(total)} total
+            {loadError ? "Not loaded" : `${filtered.length} transactions · Payments minus refunds: ${formatCurrency(total)}`}
           </p>
         </div>
-        <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />
+        {!loading && !loadError && <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />}
       </div>
 
       <Card className="p-4">
@@ -181,6 +186,14 @@ export default function Transactions() {
       <Card className="overflow-hidden">
         {loading ? (
           <PageLoader />
+        ) : loadError ? (
+          <LoadError
+            message="Couldn't load the transactions."
+            onRetry={() => {
+              setLoading(true);
+              load();
+            }}
+          />
         ) : filtered.length === 0 ? (
           <EmptyState title="No transactions found" description="Payments recorded on bookings will appear here." />
         ) : (
@@ -203,7 +216,7 @@ export default function Transactions() {
                     <TR key={t.id}>
                       <TD className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</TD>
                       <TD>{t.guest?.full_name ?? "—"}</TD>
-                      <TD className="font-semibold">{formatCurrency(t.amount)}</TD>
+                      <TD className={cn("font-semibold", t.transaction_type === "refund" && "text-rose-600 dark:text-rose-400")}>{formatCurrency(netTransactionAmount(t))}</TD>
                       <TD>{PAYMENT_METHOD_LABELS[t.payment_method]}</TD>
                       <TD className="capitalize">{t.transaction_type}</TD>
                       <TD>{formatDateTime(t.created_at)}</TD>
@@ -222,7 +235,9 @@ export default function Transactions() {
                       <p className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</p>
                       <p className="truncate text-sm text-slate-600 dark:text-slate-400">{t.guest?.full_name ?? "—"}</p>
                     </div>
-                    <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(t.amount)}</p>
+                    <p className={cn("shrink-0 font-semibold", t.transaction_type === "refund" ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100")}>
+                      {formatCurrency(netTransactionAmount(t))}
+                    </p>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                     <span>{PAYMENT_METHOD_LABELS[t.payment_method]}</span>

@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { cn, formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import { bookingStatusTone } from "@/lib/badge-tones";
 import { PRICING_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
+import { useLinkedBooking } from "@/hooks/useLinkedBooking";
 import { useOnlineBookings, useNotificationLog } from "@/hooks/useOnlineBookings";
 import { retryNotification } from "@/lib/notifications/NotificationService";
 import type { BookingWithRelations, NotificationLog } from "@/lib/database.types";
@@ -64,6 +65,8 @@ export default function OnlineBookings() {
       if (!error && typeof data === "number" && data > 0) reload();
     });
   }, [reload]);
+
+  useLinkedBooking(setViewing);
 
   const filtered = React.useMemo(() => {
     if (tab === "notifications") return [];

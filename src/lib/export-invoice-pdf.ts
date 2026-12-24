@@ -15,7 +15,8 @@
 // wrong.
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate, formatExact } from "@/lib/utils";
+import { invoiceContent } from "@/lib/invoice";
 import { BOOKING_SOURCE_LABELS } from "@/lib/constants";
 import type { BookingWithRelations, BookingService } from "@/lib/database.types";
 
@@ -40,11 +41,8 @@ export function downloadInvoicePdf(
   const margin = 40;
   let y = 40;
 
-  const addOnsTotal = addOns.reduce((sum, a) => sum + a.unit_price * a.quantity, 0);
-  const roomCharge = Math.max(booking.total_amount - addOnsTotal, 0);
-  const ratePerNight = booking.nights > 0 ? roomCharge / booking.nights : roomCharge;
-  const netRevenue = booking.total_amount - booking.discount - refundTotal;
-  const isPaidInFull = booking.remaining_balance <= 0;
+  const invoice = invoiceContent(booking, addOns, refundTotal);
+  const settled = invoice.balance <= 0;
 
   // ---- Letterhead ---------------------------------------------------------
   doc.setFillColor(...NAVY_RGB);
@@ -95,9 +93,13 @@ export function downloadInvoicePdf(
   doc.text(formatDate(booking.created_at), margin, y + 12);
   doc.text(BOOKING_SOURCE_LABELS[booking.booking_source] ?? booking.booking_source, margin + 140, y + 12);
 
-  const statusLabel = isPaidInFull ? "Paid in Full" : booking.payment_status === "partial" ? "Partially Paid" : "Unpaid";
-  const statusRgb = isPaidInFull ? EMERALD_RGB : booking.payment_status === "partial" ? AMBER_RGB : ROSE_RGB;
-  const statusBgRgb = isPaidInFull ? EMERALD_BG_RGB : AMBER_BG_RGB;
+  const statusLabel = invoice.status.label;
+  const [statusRgb, statusBgRgb] = {
+    green: [EMERALD_RGB, EMERALD_BG_RGB],
+    amber: [AMBER_RGB, AMBER_BG_RGB],
+    red: [ROSE_RGB, AMBER_BG_RGB],
+    slate: [SLATE_RGB, FAINT_BG_RGB],
+  }[invoice.status.tone];
   doc.setFillColor(...statusBgRgb);
   const statusWidth = doc.getTextWidth(statusLabel.toUpperCase()) + 20;
   doc.roundedRect(pageWidth - margin - statusWidth, y - 12, statusWidth, 20, 10, 10, "F");
@@ -148,10 +150,7 @@ export function downloadInvoicePdf(
   y += boxHeight + 24;
 
   // ---- Itemized charges table ----------------------------------------------
-  const rows: (string | number)[][] = [
-    [`Room Charge (${formatCurrency(ratePerNight)}/night)`, String(booking.nights), formatCurrency(roomCharge)],
-    ...addOns.map((a) => [a.name, String(a.quantity), formatCurrency(a.unit_price * a.quantity)]),
-  ];
+  const rows = invoice.charges.map((c) => [c.description, String(c.quantity), formatExact(c.amount)]);
 
   autoTable(doc, {
     startY: y,
@@ -183,32 +182,19 @@ export function downloadInvoicePdf(
     ty += 15;
   };
 
-  if (booking.discount > 0) line("Discount", `-${formatCurrency(booking.discount)}`);
-  if (booking.tax > 0) line("Tax", `+${formatCurrency(booking.tax)}`);
-  line("Total Amount", formatCurrency(booking.total_amount));
-  line("Amount Paid", formatCurrency(booking.advance_paid));
-  if (refundTotal > 0) line("Refunded", `-${formatCurrency(refundTotal)}`, ROSE_RGB);
+  for (const l of invoice.lines) {
+    line(l.label, `${l.minus ? "-" : ""}${formatExact(l.amount)}`, l.refund ? ROSE_RGB : SLATE_RGB);
+  }
 
   ty += 4;
-  const balanceBoxRgb = isPaidInFull ? EMERALD_BG_RGB : AMBER_BG_RGB;
-  const balanceTextRgb = isPaidInFull ? EMERALD_RGB : AMBER_RGB;
-  doc.setFillColor(...balanceBoxRgb);
+  doc.setFillColor(...(settled ? EMERALD_BG_RGB : AMBER_BG_RGB));
   doc.roundedRect(totalsX, ty - 12, totalsWidth, 26, 6, 6, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...balanceTextRgb);
-  doc.text(isPaidInFull ? "Paid in Full" : "Balance Due", totalsX + 8, ty + 5);
-  doc.text(isPaidInFull ? formatCurrency(0) : formatCurrency(booking.remaining_balance), totalsX + totalsWidth - 8, ty + 5, {
-    align: "right",
-  });
-  ty += 26;
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...MUTED_RGB);
-  doc.text("Net Revenue (after discount & refunds)", totalsX, ty);
-  doc.text(formatCurrency(netRevenue), totalsX + totalsWidth, ty, { align: "right" });
-  ty += 26;
+  doc.setTextColor(...(settled ? EMERALD_RGB : AMBER_RGB));
+  doc.text("Balance due", totalsX + 8, ty + 5);
+  doc.text(formatExact(invoice.balance), totalsX + totalsWidth - 8, ty + 5, { align: "right" });
+  ty += 40;
 
   // ---- Footer ----------------------------------------------------------------
   doc.setDrawColor(...BORDER_RGB);

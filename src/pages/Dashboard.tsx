@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import {
   LogIn,
   LogOut,
@@ -21,7 +22,7 @@ import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { formatCurrency, relativeTime, todayISO, cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -38,6 +39,9 @@ import {
 import { MiniCalendar, type CalendarEvent } from "@/components/dashboard/MiniCalendar";
 import { useChartExport, ChartToolbarButtons, ChartFullscreenDialog } from "@/components/ui/chart-card";
 import { countByDay, countByWeek, countByMonth, sumByDay, sumByMonth, monthOverMonthChange, daysAgoISO } from "@/lib/dashboard-helpers";
+import { amountToCollect, isCalledOff, isLive, isStay, LIVE_STATUSES, netIncome, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
+import { addMonthsISO, monthStartISO, nepalDayStart, nepalMonth } from "@/lib/nepal-time";
+import { fetchAll } from "@/lib/fetch-all";
 import type { Room } from "@/lib/database.types";
 
 interface BookingRow {
@@ -50,6 +54,12 @@ interface BookingRow {
   total_amount: number;
   guest: { full_name: string } | null;
   room: { room_number: string } | null;
+}
+
+interface OwingRow {
+  id: string;
+  booking_status: string;
+  remaining_balance: number;
 }
 
 interface TransactionRow {
@@ -81,6 +91,8 @@ export default function Dashboard() {
   const [statusCounts, setStatusCounts] = React.useState({ confirmed: 0, checked_in: 0, checked_out: 0, cancelled: 0 });
   const [totalBookingsAllTime, setTotalBookingsAllTime] = React.useState(0);
   const [pendingBalance, setPendingBalance] = React.useState(0);
+  const [unpaidAfterStay, setUnpaidAfterStay] = React.useState(0);
+  const [loadError, setLoadError] = React.useState(false);
   const [granularity, setGranularity] = React.useState<Granularity>("daily");
   const reservationsChart = useChartExport("reservations-analytics");
   const incomeVsExpenseChart = useChartExport("monthly-income-vs-expenses");
@@ -92,65 +104,77 @@ export default function Dashboard() {
   const refreshTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = React.useCallback(async () => {
-    if (!hasLoadedOnce.current) setLoading(true);
     const since = daysAgoISO(200);
+    const sinceMoment = nepalDayStart(since);
+    const countStatus = (status: string) =>
+      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_status", status);
 
-    const [
-      roomsRes,
-      bookingsRes,
-      txRes,
-      expensesRes,
-      confirmedRes,
-      checkedInRes,
-      checkedOutRes,
-      cancelledRes,
-      totalRes,
-      pendingRes,
-    ] = await Promise.all([
-      supabase.from("rooms").select("*"),
-      supabase
-        .from("bookings")
-        .select("id, room_id, created_at, check_in, check_out, booking_status, total_amount, guest:guests(full_name), room:rooms(room_number)")
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      supabase
-        .from("transactions")
-        .select("id, amount, created_at, transaction_type, booking:bookings(booking_number), guest:guests(full_name)")
-        .gte("created_at", since)
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      supabase
-        .from("expenses")
-        .select("id, amount, date, status, category:expense_categories(name)")
-        .gte("date", since.slice(0, 10))
-        .order("date", { ascending: false })
-        .limit(1000),
-      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_status", "confirmed"),
-      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_status", "checked_in"),
-      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_status", "checked_out"),
-      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_status", "cancelled"),
-      supabase.from("bookings").select("id", { count: "exact", head: true }),
-      supabase
-        .from("bookings")
-        .select("remaining_balance")
-        .gt("remaining_balance", 0)
-        .not("booking_status", "in", "(cancelled,checked_out)"),
-    ]);
+    try {
+      // Every page is loaded: one request returns at most 1,000 rows, which
+      // would make the totals too low without a warning.
+      const [roomsRes, bookingRows, transactionRows, expenseRows, owingRows, ...counts] = await Promise.all([
+        supabase.from("rooms").select("*"),
+        fetchAll<BookingRow>((from, to) =>
+          supabase
+            .from("bookings")
+            .select("id, room_id, created_at, check_in, check_out, booking_status, total_amount, guest:guests(full_name), room:rooms(room_number)")
+            // Also bookings made long ago whose stay is recent or still to come.
+            .or(`created_at.gte."${sinceMoment}",check_out.gte.${since}`)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll<TransactionRow>((from, to) =>
+          supabase
+            .from("transactions")
+            .select("id, amount, created_at, transaction_type, booking:bookings(booking_number), guest:guests(full_name)")
+            .gte("created_at", sinceMoment)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll<ExpenseRow>((from, to) =>
+          supabase
+            .from("expenses")
+            .select("id, amount, date, status, category:expense_categories(name)")
+            .gte("date", since)
+            .order("date", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll<OwingRow>((from, to) =>
+          supabase
+            .from("bookings")
+            .select("id, booking_status, remaining_balance")
+            .gt("remaining_balance", 0)
+            .in("booking_status", [...LIVE_STATUSES, "checked_out"])
+            .order("id")
+            .range(from, to)
+        ),
+        countStatus("confirmed"),
+        countStatus("checked_in"),
+        countStatus("checked_out"),
+        countStatus("cancelled"),
+        supabase.from("bookings").select("id", { count: "exact", head: true }),
+      ]);
+      if (roomsRes.error || counts.some((c) => c.error)) throw new Error("Couldn't load the dashboard");
 
-    setRooms((roomsRes.data as Room[]) ?? []);
-    setBookings((bookingsRes.data as unknown as BookingRow[]) ?? []);
-    setTransactions((txRes.data as unknown as TransactionRow[]) ?? []);
-    setExpenses((expensesRes.data as unknown as ExpenseRow[]) ?? []);
-    setStatusCounts({
-      confirmed: confirmedRes.count ?? 0,
-      checked_in: checkedInRes.count ?? 0,
-      checked_out: checkedOutRes.count ?? 0,
-      cancelled: cancelledRes.count ?? 0,
-    });
-    setTotalBookingsAllTime(totalRes.count ?? 0);
-    setPendingBalance((pendingRes.data ?? []).reduce((s: number, b: { remaining_balance: number }) => s + Number(b.remaining_balance), 0));
-    hasLoadedOnce.current = true;
+      const [confirmed, checkedIn, checkedOut, cancelled, total] = counts.map((c) => c.count ?? 0);
+      setRooms((roomsRes.data as Room[]) ?? []);
+      setBookings(bookingRows);
+      setTransactions(transactionRows);
+      setExpenses(expenseRows);
+      setStatusCounts({ confirmed, checked_in: checkedIn, checked_out: checkedOut, cancelled });
+      setTotalBookingsAllTime(total);
+      setPendingBalance(owingRows.reduce((s, b) => s + amountToCollect(b), 0));
+      setUnpaidAfterStay(owingRows.reduce((s, b) => s + unpaidAfterCheckout(b), 0));
+      setLoadError(false);
+      hasLoadedOnce.current = true;
+    } catch {
+      // Keep the last complete numbers. With none yet, offer to try again.
+      if (hasLoadedOnce.current) toast.error("Couldn't refresh the dashboard. The numbers shown may be out of date.");
+      else setLoadError(true);
+    }
     setLoading(false);
   }, []);
 
@@ -178,45 +202,53 @@ export default function Dashboard() {
   }, [load]);
 
   if (loading) return <PageLoader />;
+  if (loadError)
+    return (
+      <LoadError
+        message="Couldn't load the dashboard."
+        onRetry={() => {
+          setLoading(true);
+          load();
+        }}
+      />
+    );
 
   const today = todayISO();
   const yesterday = daysAgoISO(1);
-  const activeBookings = bookings.filter((b) => b.booking_status !== "cancelled");
+  const activeBookings = bookings.filter((b) => !isCalledOff(b));
+  // Real stays only: a website request that is not confirmed yet is not an arrival.
+  const stays = bookings.filter(isStay);
 
-  const checkInsToday = activeBookings.filter((b) => b.check_in === today).length;
-  const checkInsYesterday = activeBookings.filter((b) => b.check_in === yesterday).length;
+  const checkInsToday = stays.filter((b) => b.check_in === today).length;
+  const checkInsYesterday = stays.filter((b) => b.check_in === yesterday).length;
   const checkOutsToday = bookings.filter((b) => b.check_out === today && b.booking_status === "checked_in").length;
-  const checkOutsYesterday = activeBookings.filter((b) => b.check_out === yesterday).length;
+  const checkOutsYesterday = stays.filter((b) => b.check_out === yesterday).length;
 
   // Occupancy is calculated live from booking dates (a room is "occupied
   // today" if a confirmed/checked-in booking's date range covers today),
   // never from a stored room.status flag — that field can only mean
   // "available" / "cleaning" / "maintenance" now, all independent of dates.
   const occupiedTodayRoomIds = new Set(
-    activeBookings
-      .filter((b) => b.booking_status !== "checked_out" && b.check_in <= today && b.check_out > today)
-      .map((b) => b.room_id)
+    bookings.filter((b) => isLive(b) && b.check_in <= today && b.check_out > today).map((b) => b.room_id)
   );
   const underMaintenanceRooms = rooms.filter((r) => r.status === "maintenance").length;
   const occupiedRooms = rooms.filter((r) => occupiedTodayRoomIds.has(r.id)).length;
   const availableRooms = Math.max(rooms.length - occupiedRooms - underMaintenanceRooms, 0);
 
-  const thisMonth = today.slice(0, 7);
-  const lastMonthDate = new Date();
-  lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
-  const lastMonth = lastMonthDate.toISOString().slice(0, 7);
+  const thisMonth = nepalMonth(today);
+  const lastMonth = nepalMonth(addMonthsISO(monthStartISO(today), -1));
 
-  const bookingsThisMonth = bookings.filter((b) => b.created_at.slice(0, 7) === thisMonth).length;
-  const bookingsLastMonth = bookings.filter((b) => b.created_at.slice(0, 7) === lastMonth).length;
+  const bookingsThisMonth = bookings.filter((b) => nepalMonth(b.created_at) === thisMonth).length;
+  const bookingsLastMonth = bookings.filter((b) => nepalMonth(b.created_at) === lastMonth).length;
 
-  const revenueThisMonth = transactions.filter((t) => t.created_at.slice(0, 7) === thisMonth).reduce((s, t) => s + Number(t.amount), 0);
-  const revenueLastMonth = transactions.filter((t) => t.created_at.slice(0, 7) === lastMonth).reduce((s, t) => s + Number(t.amount), 0);
+  const revenueThisMonth = netIncome(transactions.filter((t) => nepalMonth(t.created_at) === thisMonth));
+  const revenueLastMonth = netIncome(transactions.filter((t) => nepalMonth(t.created_at) === lastMonth));
 
   // Financial Overview — Total Revenue - Total Expenses = Net Profit
   const expensesThisMonth = expenses.filter((e) => e.date.slice(0, 7) === thisMonth).reduce((s, e) => s + Number(e.amount), 0);
   const netProfitThisMonth = revenueThisMonth - expensesThisMonth;
 
-  const incomeVsExpenseSeries = sumByMonth(transactions, (t) => t.created_at, (t) => Number(t.amount), 6).map((d, i) => ({
+  const incomeVsExpenseSeries = sumByMonth(transactions, (t) => t.created_at, netTransactionAmount, 6).map((d, i) => ({
     label: d.label,
     income: d.total,
     expenses: sumByMonth(expenses, (e) => e.date, (e) => Number(e.amount), 6)[i]?.total ?? 0,
@@ -233,9 +265,9 @@ export default function Dashboard() {
     .sort((a, b) => b.value - a.value);
 
   const bookingsSpark = countByDay(activeBookings, (b) => b.created_at, 14);
-  const checkInSpark = countByDay(activeBookings, (b) => b.check_in, 14);
-  const checkOutSpark = countByDay(activeBookings, (b) => b.check_out, 14);
-  const revenueSpark = sumByDay(transactions, (t) => t.created_at, (t) => Number(t.amount), 14).map((d) => ({ label: d.label, count: d.total }));
+  const checkInSpark = countByDay(stays, (b) => b.check_in, 14);
+  const checkOutSpark = countByDay(stays, (b) => b.check_out, 14);
+  const revenueSpark = sumByDay(transactions, (t) => t.created_at, netTransactionAmount, 14).map((d) => ({ label: d.label, count: d.total }));
 
   const donutData = [
     { name: "Confirmed", value: statusCounts.confirmed },
@@ -249,37 +281,37 @@ export default function Dashboard() {
       ? countByDay(activeBookings, (b) => b.created_at, 14).map((d, i) => ({
           label: d.label,
           bookings: d.count,
-          checkIns: countByDay(activeBookings, (b) => b.check_in, 14)[i]?.count ?? 0,
+          checkIns: countByDay(stays, (b) => b.check_in, 14)[i]?.count ?? 0,
         }))
       : granularity === "weekly"
       ? countByWeek(activeBookings, (b) => b.created_at, 8).map((d, i) => ({
           label: d.label,
           bookings: d.count,
-          checkIns: countByWeek(activeBookings, (b) => b.check_in, 8)[i]?.count ?? 0,
+          checkIns: countByWeek(stays, (b) => b.check_in, 8)[i]?.count ?? 0,
         }))
       : countByMonth(activeBookings, (b) => b.created_at, 6).map((d, i) => ({
           label: d.label,
           bookings: d.count,
-          checkIns: countByMonth(activeBookings, (b) => b.check_in, 6)[i]?.count ?? 0,
+          checkIns: countByMonth(stays, (b) => b.check_in, 6)[i]?.count ?? 0,
         }));
 
   const revenueThisMonthDays = Number(today.slice(8, 10));
   const revenueDaily = sumByDay(
-    transactions.filter((t) => t.created_at.slice(0, 7) === thisMonth),
+    transactions.filter((t) => nepalMonth(t.created_at) === thisMonth),
     (t) => t.created_at,
-    (t) => Number(t.amount),
+    netTransactionAmount,
     revenueThisMonthDays
   );
 
-  const arrivalsToday = activeBookings.filter((b) => b.check_in === today);
+  const arrivalsToday = stays.filter((b) => b.check_in === today);
   const departuresToday = bookings.filter((b) => b.check_out === today && b.booking_status === "checked_in");
 
   const checkInOutTotal = checkInsToday + checkOutsToday;
   const checkInPct = checkInOutTotal > 0 ? Math.round((checkInsToday / checkInOutTotal) * 100) : 0;
   const checkOutPct = 100 - checkInPct;
-  const checkInDates = activeBookings.map((b) => b.check_in);
-  const checkOutDates = activeBookings.map((b) => b.check_out);
-  const calendarEvents: CalendarEvent[] = activeBookings.flatMap((b) => [
+  const checkInDates = stays.map((b) => b.check_in);
+  const checkOutDates = stays.map((b) => b.check_out);
+  const calendarEvents: CalendarEvent[] = stays.flatMap((b) => [
     { date: b.check_in, type: "checkin" as const, guestName: b.guest?.full_name ?? "Guest", roomNumber: b.room?.room_number ?? "—" },
     { date: b.check_out, type: "checkout" as const, guestName: b.guest?.full_name ?? "Guest", roomNumber: b.room?.room_number ?? "—" },
   ]);
@@ -295,7 +327,7 @@ export default function Dashboard() {
     ...transactions.slice(0, 6).map((t) => ({
       id: `t-${t.id}`,
       type: "payment" as const,
-      title: `Payment received · ${formatCurrency(t.amount)}`,
+      title: `${t.transaction_type === "refund" ? "Refund recorded" : "Payment received"} · ${formatCurrency(netTransactionAmount(t))}`,
       subtitle: t.guest?.full_name ?? t.booking?.booking_number ?? "",
       time: t.created_at,
     })),
@@ -316,7 +348,7 @@ export default function Dashboard() {
             <p className="text-xs font-semibold uppercase tracking-wider text-navy-200">Net Profit · This Month</p>
             <p className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">{formatCurrency(netProfitThisMonth)}</p>
             <p className="mt-2 text-sm text-navy-200">
-              {formatCurrency(revenueThisMonth)} revenue − {formatCurrency(expensesThisMonth)} expenses
+              {formatCurrency(revenueThisMonth)} revenue (after refunds) − {formatCurrency(expensesThisMonth)} expenses
             </p>
           </div>
           <div className="flex gap-6 sm:gap-8">
@@ -618,6 +650,12 @@ export default function Dashboard() {
           <div>
             <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Pending Balance</p>
             <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(pendingBalance)}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">Confirmed and checked-in bookings</p>
+            {unpaidAfterStay > 0 && (
+              <p className="mt-1 text-sm font-medium text-rose-600 dark:text-rose-400">
+                Unpaid after check-out: {formatCurrency(unpaidAfterStay)}
+              </p>
+            )}
           </div>
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
             <Wallet className="h-5 w-5" />

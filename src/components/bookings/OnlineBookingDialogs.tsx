@@ -22,10 +22,12 @@ import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/inpu
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
-import { useBookingPrice } from "@/hooks/useBookingPrice";
-import { formatCurrency, formatDate, formatDateTime, nightsBetween, todayISO, addDaysISO } from "@/lib/utils";
+import { StayPriceChange } from "@/components/bookings/StayPriceChange";
+import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
+import { advanceAmount, bookingBalance, paymentBadge, readAmount } from "@/lib/money";
+import { formatCurrency, formatExact, formatDate, formatDateTime, nightsBetween, todayISO, addDaysISO } from "@/lib/utils";
 import { BOOKING_SOURCE_LABELS, PRICING_METHOD_LABELS, REJECTION_REASON_PRESETS, PAYMENT_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
-import { bookingStatusTone, paymentStatusTone, notificationStatusTone } from "@/lib/badge-tones";
+import { bookingStatusTone, notificationStatusTone } from "@/lib/badge-tones";
 import { sendNotification, retryNotification, getPendingNotificationsForBooking } from "@/lib/notifications/NotificationService";
 import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
 import type { BookingWithRelations, Room, NotificationLog, PaymentMethod } from "@/lib/database.types";
@@ -231,9 +233,7 @@ export function OnlineBookingDetailDialog({
           <Badge tone={bookingStatusTone(booking.booking_status)}>
             {BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status}
           </Badge>
-          <Badge tone={paymentStatusTone(booking.payment_status)} className="capitalize">
-            {booking.payment_status}
-          </Badge>
+          <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
           {booking.pricing_method && (
             <Badge tone="slate" className="flex items-center gap-1">
               <TrendingDown className="h-3 w-3" /> {PRICING_METHOD_LABELS[booking.pricing_method]}
@@ -251,8 +251,8 @@ export function OnlineBookingDetailDialog({
           <Info label="Nights" value={String(booking.nights)} />
           <Info label="Source" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
           <Info label="Pricing Method" value={booking.pricing_method ? PRICING_METHOD_LABELS[booking.pricing_method] : "—"} />
-          <Info label="Calculated Total" value={formatCurrency(booking.total_amount)} />
-          <Info label="Payment Status" value={<span className="capitalize">{booking.payment_status}</span>} />
+          <Info label="Calculated Total" value={formatExact(booking.total_amount)} />
+          <Info label="Payment Status" value={paymentBadge(booking).label} />
           <Info label="Booking Status" value={BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status} />
         </div>
 
@@ -504,9 +504,20 @@ export function ModifyBookingStayDialog({
   const [checkOut, setCheckOut] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // The server replaces the total with the new room price, so extras are lost.
+  const [extras, setExtras] = React.useState(0);
 
   React.useEffect(() => {
     if (!booking) return;
+    setExtras(0);
+    supabase
+      .from("booking_services")
+      .select("unit_price, quantity")
+      .eq("booking_id", booking.id)
+      .then(({ data, error }) => {
+        if (error) toast.error("Couldn't check this booking for extras: " + error.message);
+        setExtras((data ?? []).reduce((sum, a) => sum + Number(a.unit_price) * a.quantity, 0));
+      });
     setRoomId(booking.room_id);
     setCheckIn(booking.check_in);
     setCheckOut(booking.check_out);
@@ -522,7 +533,6 @@ export function ModifyBookingStayDialog({
   }, [booking]);
 
   const nights = nightsBetween(checkIn, checkOut);
-  const { quote } = useBookingPrice(roomId || undefined, checkIn, checkOut);
 
   if (!booking) return null;
 
@@ -548,7 +558,7 @@ export function ModifyBookingStayDialog({
       setError(rpcError.message);
       return;
     }
-    toast.success("Booking updated — price recalculated automatically");
+    toast.success("Booking updated with the new total");
     onDone();
     onClose();
   };
@@ -577,19 +587,15 @@ export function ModifyBookingStayDialog({
           </div>
         </div>
 
-        {quote && (
-          <div className="space-y-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-sm dark:bg-slate-900">
-            <div className="flex items-center justify-between text-slate-500">
-              <span>{nights} night{nights === 1 ? "" : "s"} · {PRICING_METHOD_LABELS[quote.pricing_method]}</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(quote.total_amount)}</span>
-            </div>
-            {quote.pricing_method === "monthly" && (
-              <p className="flex items-center gap-1 text-xs text-emerald-600">
-                <TrendingDown className="h-3 w-3" /> Long-term apartment pricing applied automatically
-                {quote.long_term_daily_rate != null && ` — ${formatCurrency(quote.long_term_daily_rate)}/night`}
-              </p>
-            )}
-          </div>
+        {(roomId !== booking.room_id || checkIn !== booking.check_in || checkOut !== booking.check_out) && (
+          <StayPriceChange
+            roomId={roomId}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            oldTotal={booking.total_amount}
+            paid={booking.advance_paid}
+            extras={extras}
+          />
         )}
 
         <FieldError message={error ?? undefined} />
@@ -632,6 +638,8 @@ export function PaymentReviewDialog({
   const [showRejectReason, setShowRejectReason] = React.useState(false);
   const [saving, setSaving] = React.useState<"approve" | "reject" | "request" | "notes" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  // The approval may already be saved: no button here may send anything more.
+  const [maybeSaved, setMaybeSaved] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -642,14 +650,14 @@ export function PaymentReviewDialog({
     // than what is still owed). Staff change it if the screenshot shows a
     // different amount.
     if (booking) {
-      const remaining = Math.max(booking.total_amount - booking.advance_paid, 0);
-      setAmountReceived(String(Math.min(Math.round(booking.total_amount * 0.5 * 100) / 100, remaining)));
+      setAmountReceived(String(Math.min(advanceAmount(booking.total_amount), bookingBalance(booking))));
     } else {
       setAmountReceived("");
     }
     setRejectReason("");
     setShowRejectReason(false);
     setError(null);
+    setMaybeSaved(false);
   }, [booking]);
 
   React.useEffect(() => {
@@ -704,26 +712,34 @@ export function PaymentReviewDialog({
   };
 
   const approve = async () => {
-    const amount = Number(amountReceived);
-    if (!amountReceived.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setError("Enter the amount received (greater than zero)");
+    const balance = bookingBalance(booking);
+    const read = readAmount(amountReceived, balance, `Amount can't exceed the balance of ${formatExact(balance)}`);
+    if (read.error !== null) {
+      setError(read.error);
       return;
     }
     setSaving("approve");
     setError(null);
     // The server checks the amount again and records it through
     // record_payment(), so this value is never trusted on its own.
-    const { error: rpcError } = await supabase.rpc("approve_payment", {
+    const result = await supabase.rpc("approve_payment", {
       p_booking_id: booking.id,
-      p_amount: amount,
+      p_amount: read.amount,
       p_payment_screenshot_path: screenshotPath,
       p_payment_method: paymentMethod,
       p_notes: notes || null,
       p_device: deviceInfo(),
-    });
-    if (rpcError) {
+    }).abortSignal(AbortSignal.timeout(SAVE_TIMEOUT_MS));
+    if (isUnconfirmed(result)) {
       setSaving(null);
-      setError(rpcError.message);
+      setMaybeSaved(true);
+      setError(`We lost the connection. ${MAYBE_SAVED_MESSAGE}`);
+      onDone();
+      return;
+    }
+    if (result.error) {
+      setSaving(null);
+      setError(result.error.message);
       return;
     }
     const summary = await dispatchAndDescribe(booking.id);
@@ -786,16 +802,16 @@ export function PaymentReviewDialog({
     onDone();
   };
 
-  const advance = Math.round(booking.total_amount * 0.5);
+  const advance = advanceAmount(booking.total_amount);
 
   return (
     <Dialog open={!!booking} onClose={onClose} title="Review Payment" description={booking.booking_number} className="max-w-lg">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number} · Total {formatCurrency(booking.total_amount)}
+          {booking.guest?.full_name} · Room {booking.room?.room_number} · Total {formatExact(booking.total_amount)}
         </p>
         <div className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-700 dark:bg-amber-500/10">
-          50% advance due: <span className="font-semibold">{formatCurrency(advance)}</span>. Guest sends the screenshot via
+          50% advance due: <span className="font-semibold">{formatExact(advance)}</span>. Guest sends the screenshot via
           WhatsApp — upload it below once you've received it.
         </div>
 
@@ -871,13 +887,13 @@ export function PaymentReviewDialog({
         <FieldError message={error ?? undefined} />
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <Button variant="outline" size="sm" onClick={requestNew} loading={saving === "request"}>
+          <Button variant="outline" size="sm" onClick={requestNew} loading={saving === "request"} disabled={maybeSaved}>
             <RefreshCcw className="h-3.5 w-3.5" /> Request New Screenshot
           </Button>
-       <Button variant="destructive" size="sm" onClick={reject} loading={saving === "reject"}>
+          <Button variant="destructive" size="sm" onClick={reject} loading={saving === "reject"} disabled={maybeSaved}>
             <XCircle className="h-3.5 w-3.5" /> Reject Payment
           </Button>
-          <Button size="sm" onClick={approve} loading={saving === "approve"}>
+          <Button size="sm" onClick={approve} loading={saving === "approve"} disabled={maybeSaved}>
             <CheckCircle2 className="h-3.5 w-3.5" /> Approve Payment
           </Button>
         

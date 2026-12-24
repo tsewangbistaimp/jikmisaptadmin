@@ -13,9 +13,11 @@ import { StatCard, ExpenseCategoryDonut } from "@/components/dashboard/Dashboard
 import { DateRangeFilterBar, GranularityToggle, TrendLineChart } from "@/components/reports/ReportWidgets";
 import { cn, formatCurrency, formatDate, nightsBetween, todayISO, addDaysISO } from "@/lib/utils";
 import { getPresetRange, growthPct, type DateRangePreset } from "@/lib/report-helpers";
-import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
+import { bookingStatusTone } from "@/lib/badge-tones";
 import { BOOKING_STATUS_LABELS } from "@/lib/constants";
-import type { Room, PaymentStatus, BookingStatus } from "@/lib/database.types";
+import { daysBetweenISO } from "@/lib/nepal-time";
+import { bookingRevenue, countsForRevenue, isStay, paymentBadge } from "@/lib/money";
+import type { Room, BookingStatus } from "@/lib/database.types";
 
 // ---------------------------------------------------------------------------
 // Room Revenue Report — a new analytics tab on the existing Reports page.
@@ -25,18 +27,9 @@ import type { Room, PaymentStatus, BookingStatus } from "@/lib/database.types";
 // client-side, and writes nothing back to the database. No new tables, no
 // new RPCs, no duplicated booking/payment records.
 //
-// "Completed and confirmed" bookings (per the spec) means booking_status in
-// confirmed / checked_in / checked_out — the same three statuses that ever
-// reserve a room (see the no_overlapping_room_bookings exclusion constraint
-// in the schema). Pending/rejected/expired bookings never count as revenue.
-//
-// A 'cancelled' booking counts too, but only its retained payment: when
-// staff cancel a booking early (see cancel_booking() in supabase/
-// migrations), total_amount is clipped down to whatever was actually
-// collected, so counting it here shows exactly the non-refundable revenue
-// that was kept, not the value of nights that were never used. A booking
-// cancelled with nothing ever collected nets to $0 and effectively drops
-// out either way.
+// Which bookings count, and for how much, is decided in src/lib/money.ts:
+// a stay counts its total; a cancelled booking counts only the money still
+// kept after refunds; an unconfirmed request counts nothing.
 // ---------------------------------------------------------------------------
 
 export interface RoomRevenueBooking {
@@ -47,29 +40,18 @@ export interface RoomRevenueBooking {
   check_out: string;
   booking_status: string;
   total_amount: number;
+  advance_paid: number;
   remaining_balance: number;
   created_at: string;
   payment_status: string;
   guest: { full_name: string } | null;
 }
 
-const REVENUE_STATUSES = new Set(["confirmed", "checked_in", "checked_out"]);
-
-/** A cancelled booking counts toward revenue/occupancy stats only if it
- *  retained payment (see the module comment above) — this is the gate used
- *  everywhere below instead of a bare REVENUE_STATUSES.has() check. */
-function countsForRevenue(b: { booking_status: string; total_amount: number }): boolean {
-  if (REVENUE_STATUSES.has(b.booking_status)) return true;
-  return b.booking_status === "cancelled" && Number(b.total_amount) > 0;
-}
-
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const PALETTE = ["#3d63f5", "#059669", "#d97706", "#e11d48", "#7c3aed", "#0891b2", "#65a30d", "#c026d3", "#475569", "#0284c7"];
 
 function daysInRange(from: string, to: string): number {
-  const start = new Date(from + "T00:00:00");
-  const end = new Date(to + "T00:00:00");
-  return Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+  return Math.max(1, daysBetweenISO(from, to) + 1);
 }
 
 interface RoomStat {
@@ -90,7 +72,7 @@ function computeRoomStats(bookings: RoomRevenueBooking[], rooms: Room[], from: s
     );
     const bookingCount = roomBookings.length;
     const occupiedNights = roomBookings.reduce((s, b) => s + nightsBetween(b.check_in, b.check_out), 0);
-    const revenue = roomBookings.reduce((s, b) => s + Number(b.total_amount), 0);
+    const revenue = roomBookings.reduce((s, b) => s + bookingRevenue(b), 0);
     return {
       room,
       bookingCount,
@@ -115,9 +97,8 @@ function computeMonthlyMatrix(bookings: RoomRevenueBooking[], rooms: Room[], yea
     for (const b of bookings) {
       if (b.room_id !== room.id) continue;
       if (!countsForRevenue(b)) continue;
-      const d = new Date(b.check_in + "T00:00:00");
-      if (d.getFullYear() !== year) continue;
-      months[d.getMonth()] += Number(b.total_amount);
+      if (Number(b.check_in.slice(0, 4)) !== year) continue;
+      months[Number(b.check_in.slice(5, 7)) - 1] += bookingRevenue(b);
     }
     return { room, months, total: months.reduce((s, m) => s + m, 0) };
   });
@@ -129,18 +110,14 @@ interface WeeklyRow {
 }
 
 function computeWeeklyRevenue(bookings: RoomRevenueBooking[], rooms: Room[], monthISO: string): WeeklyRow[] {
-  const [yearStr, monthStr] = monthISO.split("-");
-  const year = Number(yearStr);
-  const month = Number(monthStr) - 1;
   return rooms.map((room) => {
     const weeks = new Array(5).fill(0) as number[];
     for (const b of bookings) {
       if (b.room_id !== room.id) continue;
       if (!countsForRevenue(b)) continue;
-      const d = new Date(b.check_in + "T00:00:00");
-      if (d.getFullYear() !== year || d.getMonth() !== month) continue;
-      const weekIdx = Math.min(4, Math.floor((d.getDate() - 1) / 7));
-      weeks[weekIdx] += Number(b.total_amount);
+      if (b.check_in.slice(0, 7) !== monthISO) continue;
+      const weekIdx = Math.min(4, Math.floor((Number(b.check_in.slice(8, 10)) - 1) / 7));
+      weeks[weekIdx] += bookingRevenue(b);
     }
     return { room, weeks };
   });
@@ -156,12 +133,12 @@ interface DailyRow {
 function computeDailyRevenue(bookings: RoomRevenueBooking[], rooms: Room[], dateISO: string): DailyRow[] {
   return rooms.map((room) => {
     const dayBookings = bookings.filter((b) => b.room_id === room.id && countsForRevenue(b) && b.check_in === dateISO);
-    const revenue = dayBookings.reduce((s, b) => s + Number(b.total_amount), 0);
-    // Deliberately still REVENUE_STATUSES only (not countsForRevenue) — a
+    const revenue = dayBookings.reduce((s, b) => s + bookingRevenue(b), 0);
+    // Deliberately isStay() (not countsForRevenue) — a
     // cancelled booking has freed the room, so it should never show as
     // "occupied" here even though its retained payment still counts above.
     const occupied = bookings.some(
-      (b) => b.room_id === room.id && REVENUE_STATUSES.has(b.booking_status) && b.check_in <= dateISO && b.check_out > dateISO
+      (b) => b.room_id === room.id && isStay(b) && b.check_in <= dateISO && b.check_out > dateISO
     );
     return { room, revenue, bookingCount: dayBookings.length, occupied };
   });
@@ -174,7 +151,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
   const [preset, setPreset] = React.useState<DateRangePreset>("month");
   const [customFrom, setCustomFrom] = React.useState("");
   const [customTo, setCustomTo] = React.useState("");
-  const [year, setYear] = React.useState(() => new Date().getFullYear());
+  const [year, setYear] = React.useState(() => Number(todayISO().slice(0, 4)));
   const [weekMonth, setWeekMonth] = React.useState(() => todayISO().slice(0, 7));
   const [dailyDate, setDailyDate] = React.useState(() => todayISO());
   const [compareRoomA, setCompareRoomA] = React.useState("");
@@ -447,7 +424,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                   <Label className="mb-0">Year</Label>
                   <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
                     {Array.from({ length: 5 }).map((_, i) => {
-                      const y = new Date().getFullYear() - i;
+                      const y = Number(todayISO().slice(0, 4)) - i;
                       return (
                         <option key={y} value={y}>
                           {y}
@@ -577,11 +554,9 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                     <TD>{formatDate(b.check_in)}</TD>
                     <TD>{formatDate(b.check_out)}</TD>
                     <TD>{nightsBetween(b.check_in, b.check_out)}</TD>
-                    <TD className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(b.total_amount)}</TD>
+                    <TD className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(bookingRevenue(b))}</TD>
                     <TD>
-                      <Badge tone={paymentStatusTone(b.payment_status as PaymentStatus)} className="capitalize">
-                        {b.payment_status}
-                      </Badge>
+                      <Badge tone={paymentBadge(b).tone}>{paymentBadge(b).label}</Badge>
                     </TD>
                     <TD>
                       <Badge tone={bookingStatusTone(b.booking_status as BookingStatus)} className="capitalize">

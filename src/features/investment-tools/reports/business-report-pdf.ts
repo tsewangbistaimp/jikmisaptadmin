@@ -336,8 +336,8 @@ function drawCover(doc: jsPDF, content: BusinessReportContent, settings: ReportS
 
   let y = 250;
   const today = settings.reportDate
-    ? new Date(settings.reportDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
-    : new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    ? new Date(settings.reportDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    : new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kathmandu" });
 
   const lines = [...metaLines(settings), { label: "Date", value: today }];
   const rowH = 34;

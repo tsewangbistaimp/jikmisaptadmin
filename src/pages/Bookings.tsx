@@ -1,17 +1,21 @@
 import * as React from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { Search, PlusCircle, Eye, Pencil, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2 } from "lucide-react";
+import { toast } from "sonner";
+import { Search, PlusCircle, Eye, Pencil, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2, Globe } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { IconButton } from "@/components/ui/icon-button";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDate, cn } from "@/lib/utils";
-import { bookingStatusTone, paymentStatusTone } from "@/lib/badge-tones";
+import { formatDate, formatExact, todayISO, cn } from "@/lib/utils";
+import { amountToCollect, bookingBalance, isCalledOff, isLive, isRequest } from "@/lib/money";
+import { fetchAll } from "@/lib/fetch-all";
+import { useLinkedBooking } from "@/hooks/useLinkedBooking";
+import { bookingStatusTone } from "@/lib/badge-tones";
 import { BOOKING_STATUS_LABELS } from "@/lib/constants";
 import type { BookingWithRelations } from "@/lib/database.types";
 import {
@@ -31,9 +35,10 @@ const PAGE_SIZE = 10;
 type SortKey = "created_at" | "check_in" | "check_out" | "total_amount";
 
 export default function Bookings() {
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [bookings, setBookings] = React.useState<BookingWithRelations[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [sortKey, setSortKey] = React.useState<SortKey>("created_at");
@@ -61,13 +66,26 @@ export default function Bookings() {
     // Full-page loader only the first time; later reloads (after an edit,
     // payment, etc.) refresh quietly without blanking the list.
     if (!hasLoadedOnce.current) setLoading(true);
-    const { data } = await supabase
-      .from("bookings")
-      .select("*, guest:guests(*), room:rooms(*)")
-      .order("created_at", { ascending: false })
-      .limit(fetchLimit);
-    setBookings((data as BookingWithRelations[]) ?? []);
-    hasLoadedOnce.current = true;
+    try {
+      const rows = await fetchAll<BookingWithRelations>(
+        (from, to) =>
+          supabase
+            .from("bookings")
+            .select("*, guest:guests(*), room:rooms(*)")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        { max: fetchLimit }
+      );
+      setBookings(rows);
+      // Keep the open details in step with what was just saved.
+      setViewing((open) => (open ? (rows.find((b) => b.id === open.id) ?? open) : open));
+      setLoadError(false);
+      hasLoadedOnce.current = true;
+    } catch {
+      if (hasLoadedOnce.current) toast.error("Couldn't refresh the bookings. The list may be out of date.");
+      else setLoadError(true);
+    }
     setLoading(false);
     setLoadingMore(false);
   }, [fetchLimit]);
@@ -76,10 +94,7 @@ export default function Bookings() {
     load();
   }, [load]);
 
-  React.useEffect(() => {
-    const highlight = searchParams.get("highlight");
-    if (highlight) setQuery("");
-  }, [searchParams]);
+  useLinkedBooking(setViewing);
 
   const filtered = React.useMemo(() => {
     let rows = bookings;
@@ -127,7 +142,7 @@ export default function Bookings() {
       b.check_out,
       b.total_amount,
       b.advance_paid,
-      b.remaining_balance,
+      bookingBalance(b),
       b.booking_status,
     ]);
     const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -135,7 +150,7 @@ export default function Bookings() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${filenamePrefix}-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -172,18 +187,31 @@ export default function Bookings() {
   const clearSelection = () => setSelectedIds(new Set());
 
   // Every action that used to be a row icon, now grouped in one "More" menu
-  // with clear labels. Same conditions as before — nothing was removed.
+  // with clear labels. A website request that is not confirmed yet is
+  // rejected on its own page, not cancelled here.
   const menuItems = (b: BookingWithRelations): MenuItem[] => {
-    const live = b.booking_status === "confirmed" || b.booking_status === "checked_in";
+    const live = isLive(b);
     return [
+      ...(isRequest(b)
+        ? [{ label: "Review or reject", icon: Globe, onClick: () => navigate(`/online-bookings?highlight=${b.id}`) }]
+        : []),
       { label: "Edit booking", icon: Pencil, onClick: () => setEditing(b) },
       ...(live ? [{ label: "Check out", icon: LogOut, onClick: () => setCheckingOut(b) }] : []),
-      ...(b.remaining_balance > 0 && live ? [{ label: "Record payment", icon: Wallet, onClick: () => setPaying(b) }] : []),
+      ...(amountToCollect(b) > 0 ? [{ label: "Record payment", icon: Wallet, onClick: () => setPaying(b) }] : []),
       { label: "Invoice", icon: Receipt, onClick: () => setInvoicing(b) },
       ...(b.advance_paid > 0 ? [{ label: "Refund", icon: Undo2, onClick: () => setRefunding(b) }] : []),
       ...(live ? [{ label: "Cancel booking", icon: Ban, onClick: () => setCancelling(b), destructive: true }] : []),
       { label: "Delete", icon: Trash2, onClick: () => setDeleting(b), destructive: true },
     ];
+  };
+
+  /** After a lost connection: look at the payments before doing anything else. */
+  const openHistory = (b: BookingWithRelations) => {
+    setCheckingOut(null);
+    setPaying(null);
+    setRefunding(null);
+    setViewing(b);
+    load();
   };
 
   return (
@@ -262,6 +290,8 @@ export default function Bookings() {
       <Card className="overflow-hidden">
         {loading ? (
           <PageLoader />
+        ) : loadError ? (
+          <LoadError message="Couldn't load the bookings." onRetry={load} />
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No bookings found"
@@ -445,28 +475,44 @@ export default function Bookings() {
         }}
       />
       <EditBookingDialog booking={editing} onClose={() => setEditing(null)} onSaved={load} />
-      <CheckoutDialog booking={checkingOut} onClose={() => setCheckingOut(null)} onDone={load} />
-      <CancelBookingDialog booking={cancelling} onClose={() => setCancelling(null)} onDone={load} />
+      <CheckoutDialog booking={checkingOut} onClose={() => setCheckingOut(null)} onDone={load} onOpenHistory={openHistory} />
+      <CancelBookingDialog
+        booking={cancelling}
+        onClose={() => setCancelling(null)}
+        onDone={load}
+        onRecordRefund={(b) => {
+          setCancelling(null);
+          setRefunding(b);
+        }}
+      />
       <DeleteBookingDialog booking={deleting} onClose={() => setDeleting(null)} onDeleted={load} />
       <InvoiceDialog booking={invoicing} onClose={() => setInvoicing(null)} />
-      <RecordPaymentDialog booking={paying} onClose={() => setPaying(null)} onDone={load} />
-      <RefundDialog booking={refunding} onClose={() => setRefunding(null)} onDone={load} />
+      <RecordPaymentDialog booking={paying} onClose={() => setPaying(null)} onDone={load} onOpenHistory={openHistory} />
+      <RefundDialog booking={refunding} onClose={() => setRefunding(null)} onDone={load} onOpenHistory={openHistory} />
       <PaymentReminderDialog booking={reminding} onClose={() => setReminding(null)} />
     </div>
   );
 }
 
 function PaymentSummary({ b }: { b: BookingWithRelations }) {
-  const due = Number(b.remaining_balance);
+  const due = bookingBalance(b);
+  const kept = Number(b.advance_paid);
+  if (isCalledOff(b))
+    return (
+      <div>
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{kept > 0 ? `Kept ${formatExact(kept)}` : "Nothing owed"}</p>
+        <p className="text-xs text-slate-400 dark:text-slate-500">No balance due</p>
+      </div>
+    );
   return (
     <div>
       {due > 0 ? (
-        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">Due {formatCurrency(due)}</p>
+        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">Due {formatExact(due)}</p>
       ) : (
         <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Paid in full</p>
       )}
       <p className="text-xs text-slate-400 dark:text-slate-500">
-        Total {formatCurrency(b.total_amount)} · Paid {formatCurrency(b.advance_paid)}
+        Total {formatExact(b.total_amount)} · Paid {formatExact(b.advance_paid)}
       </p>
     </div>
   );

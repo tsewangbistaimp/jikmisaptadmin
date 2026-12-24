@@ -39,7 +39,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBookingPrice } from "@/hooks/useBookingPrice";
 import { bookingFormSchema, type BookingFormValues } from "@/lib/schemas";
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, PRICING_METHOD_LABELS } from "@/lib/constants";
-import { formatCurrency, nightsBetween, todayISO, cn } from "@/lib/utils";
+import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
+import { formatCurrency, formatDate, nightsBetween, todayISO, cn } from "@/lib/utils";
 import { paymentStatusTone } from "@/lib/badge-tones";
 import type { Guest, Room, Service } from "@/lib/database.types";
 
@@ -209,7 +210,7 @@ export default function NewBooking() {
   // once the stay reaches the configured long-stay threshold (30 nights by
   // default). This is the exact same pricing rule the guest website uses;
   // the field stays editable below in case staff need to override it.
-  const { quote: priceQuote } = useBookingPrice(roomId, checkIn, checkOut);
+  const { quote: priceQuote, failed: priceFailed, retry: retryPrice } = useBookingPrice(roomId, checkIn, checkOut);
   React.useEffect(() => {
     if (priceQuote) {
       setValue("total_amount", priceQuote.total_amount);
@@ -459,17 +460,23 @@ export default function NewBooking() {
       //    the booking, checks the amount against the balance, saves the
       //    transaction and updates advance_paid/payment_status in one step.
       if (values.advance_paid > 0 && values.payment_method) {
-        const { error: paymentError } = await supabase.rpc("record_payment", {
+        const payment = await supabase.rpc("record_payment", {
           p_booking_id: booking.id,
           p_amount: values.advance_paid,
           p_payment_method: values.payment_method,
           p_notes: "Advance payment at booking",
-        });
-        if (paymentError) {
+        }).abortSignal(AbortSignal.timeout(SAVE_TIMEOUT_MS));
+        if (isUnconfirmed(payment)) {
+          // Open the booking, so staff see whether the payment is there.
+          toast.warning(`Booking ${booking.booking_number} was saved, but we lost the connection during the advance payment. ${MAYBE_SAVED_MESSAGE}`, { duration: 15000 });
+          navigate(`/bookings?highlight=${booking.id}`);
+          return;
+        }
+        if (payment.error) {
           // The booking itself is saved; only the payment failed. Say so
           // clearly and send staff to the bookings list to record it.
           toast.error(
-            `Booking ${booking.booking_number} was saved, but the advance payment was not recorded: ${paymentError.message}. Use Record Payment on the booking to add it.`
+            `Booking ${booking.booking_number} was saved, but the advance payment was not recorded: ${payment.error.message}. Use Record Payment on the booking to add it.`
           );
           navigate("/bookings");
           return;
@@ -681,7 +688,7 @@ export default function NewBooking() {
               {!checkIn || !checkOut ? (
                 <p className="mt-1.5 text-xs text-slate-400">Pick check-in and check-out dates to see which rooms are free.</p>
               ) : (
-                <p className="mt-1.5 text-xs text-slate-400">Showing availability for {formatDateShort(checkIn)} – {formatDateShort(checkOut)}.</p>
+                <p className="mt-1.5 text-xs text-slate-400">Showing availability for {formatDate(checkIn)} – {formatDate(checkOut)}.</p>
               )}
             </div>
 
@@ -939,10 +946,18 @@ export default function NewBooking() {
             <div className="space-y-3 p-5 text-sm">
               <SummaryRow icon={BedDouble} label="Room" value={selectedRoom ? `${selectedRoom.room_type}` : "Not selected"} badge={selectedRoom?.room_number} />
               <SummaryRow icon={User} label="Guest" value={fullName || "Not entered"} />
-              <SummaryRow icon={CalendarDays} label="Check-in" value={checkIn ? formatDateShort(checkIn) : "—"} />
-              <SummaryRow icon={CalendarCheck} label="Check-out" value={checkOut ? formatDateShort(checkOut) : "—"} />
+              <SummaryRow icon={CalendarDays} label="Check-in" value={checkIn ? formatDate(checkIn) : "—"} />
+              <SummaryRow icon={CalendarCheck} label="Check-out" value={checkOut ? formatDate(checkOut) : "—"} />
               <SummaryRow icon={CalendarDays} label="Nights" value={String(nights)} />
 
+              {priceFailed && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <span>Couldn't load the price. Check the total yourself.</span>
+                  <Button type="button" size="sm" variant="outline" onClick={retryPrice}>
+                    Try again
+                  </Button>
+                </div>
+              )}
               {priceQuote && (
                 <SummaryRow
                   icon={TrendingDown}
@@ -1062,10 +1077,4 @@ function SummaryRow({
       {badge && <Badge tone="slate">{badge}</Badge>}
     </div>
   );
-}
-
-function formatDateShort(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(d);
 }

@@ -2,7 +2,14 @@
 // from dashboard-helpers.ts because these operate over an explicit
 // [from, to] window chosen by the user (report filters), whereas
 // dashboard-helpers.ts always buckets a fixed trailing window ending today.
-import { todayISO, nightsBetween } from "@/lib/utils";
+//
+// Every day here is a Nepal day (see nepal-time.ts).
+import { nightsBetween } from "@/lib/utils";
+import { addDaysISO, addMonthsISO, monthStartISO, nepalDay, todayISO, weekStartISO } from "@/lib/nepal-time";
+import { bookingRevenue, countsForRevenue, netTransactionAmount } from "@/lib/money";
+
+// Kept here too, because the reports import it from this file.
+export { netTransactionAmount };
 
 export type DateRangePreset = "today" | "yesterday" | "week" | "lastWeek" | "month" | "lastMonth" | "year" | "all" | "custom";
 
@@ -18,46 +25,30 @@ export const DATE_RANGE_PRESET_LABELS: Record<DateRangePreset, string> = {
   custom: "Custom Range",
 };
 
-function toISO(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
-
 /** A date far enough in the past to safely stand in for "the start of all our data" (the app launched in mid-2026). */
 const EPOCH = "2020-01-01";
 
 export function getPresetRange(preset: DateRangePreset, custom?: { from: string; to: string }): { from: string; to: string } {
   const today = todayISO();
-  const now = new Date(today + "T00:00:00");
 
   switch (preset) {
     case "today":
       return { from: today, to: today };
     case "yesterday": {
-      const y = new Date(now);
-      y.setDate(y.getDate() - 1);
-      const iso = toISO(y);
-      return { from: iso, to: iso };
+      const yesterday = addDaysISO(today, -1);
+      return { from: yesterday, to: yesterday };
     }
-    case "week": {
-      const start = new Date(now);
-      start.setDate(now.getDate() - now.getDay());
-      return { from: toISO(start), to: today };
-    }
+    case "week":
+      return { from: weekStartISO(today), to: today };
     case "lastWeek": {
-      const thisWeekStart = new Date(now);
-      thisWeekStart.setDate(now.getDate() - now.getDay());
-      const lastWeekStart = new Date(thisWeekStart);
-      lastWeekStart.setDate(thisWeekStart.getDate() - 7);
-      const lastWeekEnd = new Date(thisWeekStart);
-      lastWeekEnd.setDate(thisWeekStart.getDate() - 1);
-      return { from: toISO(lastWeekStart), to: toISO(lastWeekEnd) };
+      const thisWeek = weekStartISO(today);
+      return { from: addDaysISO(thisWeek, -7), to: addDaysISO(thisWeek, -1) };
     }
     case "month":
-      return { from: `${today.slice(0, 7)}-01`, to: today };
+      return { from: monthStartISO(today), to: today };
     case "lastMonth": {
-      const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const lastDay = new Date(now.getFullYear(), now.getMonth(), 0);
-      return { from: toISO(d), to: toISO(lastDay) };
+      const thisMonth = monthStartISO(today);
+      return { from: addMonthsISO(thisMonth, -1), to: addDaysISO(thisMonth, -1) };
     }
     case "year":
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
@@ -68,22 +59,13 @@ export function getPresetRange(preset: DateRangePreset, custom?: { from: string;
   }
 }
 
-/**
- * A transaction's contribution to revenue: refunds subtract (money going
- * back out to the guest) rather than adding, unlike a plain sum of
- * `amount` which treats every row as incoming cash.
- */
-export function netTransactionAmount(t: { amount: number; transaction_type: string }) {
-  return t.transaction_type === "refund" ? -Math.abs(Number(t.amount)) : Number(t.amount);
-}
-
 /** Sum a numeric field for items whose date falls within [from, to] inclusive. */
 export function sumInRange<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, from: string, to: string) {
   let total = 0;
   for (const item of items) {
     const raw = dateField(item);
     if (!raw) continue;
-    const key = raw.slice(0, 10);
+    const key = nepalDay(raw);
     if (key >= from && key <= to) total += valueField(item);
   }
   return total;
@@ -94,7 +76,7 @@ export function filterInRange<T>(items: T[], dateField: (item: T) => string, fro
   return items.filter((item) => {
     const raw = dateField(item);
     if (!raw) return false;
-    const key = raw.slice(0, 10);
+    const key = nepalDay(raw);
     return key >= from && key <= to;
   });
 }
@@ -122,20 +104,15 @@ export function buildDailyNet<TI, TE>(
   to: string
 ): Map<string, DailyNet> {
   const map = new Map<string, DailyNet>();
-  const start = new Date(from + "T00:00:00");
-  const end = new Date(to + "T00:00:00");
-  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-    const iso = toISO(d);
+  for (let iso = from; iso <= to; iso = addDaysISO(iso, 1)) {
     map.set(iso, { date: iso, income: 0, expense: 0, profit: 0 });
   }
   for (const item of income) {
-    const key = incomeDate(item)?.slice(0, 10);
-    const entry = key && map.get(key);
+    const entry = map.get(nepalDay(incomeDate(item)));
     if (entry) entry.income += incomeAmount(item);
   }
   for (const item of expenses) {
-    const key = expenseDate(item)?.slice(0, 10);
-    const entry = key && map.get(key);
+    const entry = map.get(nepalDay(expenseDate(item)));
     if (entry) entry.expense += expenseAmount(item);
   }
   for (const entry of map.values()) entry.profit = entry.income - entry.expense;
@@ -146,6 +123,7 @@ export type LedgerEntryType = "income" | "expense";
 
 export interface LedgerEntry {
   id: string;
+  /** Nepal day, YYYY-MM-DD. */
   date: string;
   type: LedgerEntryType;
   description: string;
@@ -183,13 +161,15 @@ export function buildLedger(
     category: { name: string } | null;
   }[]
 ): LedgerEntry[] {
-  const rows: Omit<LedgerEntry, "runningBalance">[] = [];
+  // Sorted by Nepal day first (an expense has no time), then by the exact time.
+  const rows: (Omit<LedgerEntry, "runningBalance"> & { at: string })[] = [];
 
   for (const t of transactions) {
     const isRefund = t.transaction_type === "refund";
     rows.push({
       id: `t-${t.id}`,
-      date: t.created_at,
+      date: nepalDay(t.created_at),
+      at: t.created_at,
       type: "income",
       description: isRefund ? "Refund" : `Payment (${t.transaction_type})`,
       income: netTransactionAmount(t),
@@ -205,6 +185,7 @@ export function buildLedger(
     rows.push({
       id: `e-${e.id}`,
       date: e.date,
+      at: "",
       type: "expense",
       description: e.title,
       income: 0,
@@ -216,10 +197,10 @@ export function buildLedger(
     });
   }
 
-  rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
 
   let balance = 0;
-  return rows.map((r) => {
+  return rows.map(({ at: _at, ...r }) => {
     balance += r.income - r.expense;
     return { ...r, runningBalance: balance };
   });
@@ -229,41 +210,21 @@ export function buildLedger(
 // Monthly/Yearly Analytics helpers
 // ---------------------------------------------------------------------------
 
-/**
- * A cancelled booking still counts toward revenue/occupancy stats if it
- * retained payment — cancel_booking() (see supabase/migrations) clips
- * total_amount down to whatever was actually collected and kept as
- * non-refundable revenue at cancellation time, so a booking cancelled with
- * nothing ever collected naturally nets to zero either way; this just skips
- * counting it as a "booking"/night at all in that case.
- */
-function countsTowardStats<T extends { booking_status: string; total_amount: number }>(b: T): boolean {
-  if (b.booking_status !== "cancelled") return true;
-  return Number(b.total_amount) > 0;
-}
+type RoomBooking = { booking_status: string; total_amount: number; advance_paid: number };
+type StayDates = { check_in: string; check_out: string };
 
 /**
- * Count "room-nights" — one per room per night actually occupied — for
- * resolved bookings (cancelled bookings only count if they retained
- * payment - see countsTowardStats), clipped to [from, to] inclusive. Used
- * for Average Daily Revenue (ADR = revenue in range ÷ room-nights in
- * range), which is only meaningful once you know how many nights were
- * actually sold, not just how many bookings touched the range.
+ * Count "room-nights" — one per room per night actually sold — clipped to
+ * [from, to] inclusive. Used for Average Daily Revenue (revenue in range ÷
+ * room-nights in range). Which bookings count: see countsForRevenue().
  */
-export function roomNightsInRange<T extends { check_in: string; check_out: string; booking_status: string; total_amount: number }>(
-  bookings: T[],
-  from: string,
-  to: string
-): number {
-  const rangeEndExclusive = new Date(to + "T00:00:00");
-  rangeEndExclusive.setDate(rangeEndExclusive.getDate() + 1);
-  const rangeEndISO = rangeEndExclusive.toISOString().slice(0, 10);
-
+export function roomNightsInRange<T extends RoomBooking & StayDates>(bookings: T[], from: string, to: string): number {
+  const rangeEnd = addDaysISO(to, 1);
   let nights = 0;
   for (const b of bookings) {
-    if (!countsTowardStats(b)) continue;
+    if (!countsForRevenue(b)) continue;
     const start = b.check_in > from ? b.check_in : from;
-    const end = b.check_out < rangeEndISO ? b.check_out : rangeEndISO;
+    const end = b.check_out < rangeEnd ? b.check_out : rangeEnd;
     if (end > start) nights += nightsBetween(start, end);
   }
   return nights;
@@ -275,33 +236,29 @@ export interface RoomAggregate {
   revenue: number;
 }
 
-/** Group resolved bookings by room, summing booking count and total_amount
- *  (cancelled bookings only count if they retained payment - see
- *  countsTowardStats; total_amount is already clipped to what was kept). */
-export function aggregateByRoom<T extends { room_id: string; total_amount: number; booking_status: string }>(bookings: T[]): Map<string, RoomAggregate> {
+/** Group bookings by room, summing booking count and revenue (a cancelled
+ *  booking adds only the money still kept). */
+export function aggregateByRoom<T extends RoomBooking & { room_id: string }>(bookings: T[]): Map<string, RoomAggregate> {
   const map = new Map<string, RoomAggregate>();
   for (const b of bookings) {
-    if (!countsTowardStats(b)) continue;
+    if (!countsForRevenue(b)) continue;
     const existing = map.get(b.room_id) ?? { roomId: b.room_id, bookingCount: 0, revenue: 0 };
     existing.bookingCount += 1;
-    existing.revenue += Number(b.total_amount);
+    existing.revenue += bookingRevenue(b);
     map.set(b.room_id, existing);
   }
   return map;
 }
 
-/** Average nights-per-stay across resolved bookings (cancelled bookings only
- *  count if they retained payment - see countsTowardStats). Returns 0 if
- *  there are none. */
-export function averageStay<T extends { check_in: string; check_out: string; booking_status: string; total_amount: number }>(bookings: T[]): number {
-  const active = bookings.filter((b) => countsTowardStats(b));
-  if (active.length === 0) return 0;
-  const totalNights = active.reduce((s, b) => s + nightsBetween(b.check_in, b.check_out), 0);
-  return totalNights / active.length;
+/** Average nights per stay. Returns 0 if there are none. */
+export function averageStay<T extends RoomBooking & StayDates>(bookings: T[]): number {
+  const counted = bookings.filter((b) => countsForRevenue(b));
+  if (counted.length === 0) return 0;
+  return counted.reduce((s, b) => s + nightsBetween(b.check_in, b.check_out), 0) / counted.length;
 }
 
 /** Percentage growth from `previous` to `current`, rounded to 1 decimal place. */
 export function growthPct(current: number, previous: number): number {
   if (previous === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
+  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
 }

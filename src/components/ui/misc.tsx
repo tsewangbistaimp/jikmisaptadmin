@@ -1,8 +1,9 @@
 import * as React from "react";
 import { motion } from "framer-motion";
-import { Loader2, Inbox } from "lucide-react";
+import { AlertCircle, Loader2, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fadeUp } from "@/lib/motion";
+import { Button } from "@/components/ui/button";
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("h-5 w-5 animate-spin text-brand-500", className)} />;
@@ -46,6 +47,22 @@ export function EmptyState({
       {description && <p className="text-sm text-slate-500 max-w-sm dark:text-slate-400">{description}</p>}
       {action && <div className="mt-3">{action}</div>}
     </motion.div>
+  );
+}
+
+/** Shown when data could not be loaded, so an empty or partial page is never mistaken for the truth. */
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <EmptyState
+      icon={<AlertCircle className="h-6 w-6" />}
+      title={message}
+      description="Please check your connection."
+      action={
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      }
+    />
   );
 }
 

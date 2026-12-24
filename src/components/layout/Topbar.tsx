@@ -8,53 +8,43 @@ import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
 import { Button } from "@/components/ui/button";
-import { initials, formatCurrency, formatDate, todayISO, cn } from "@/lib/utils";
+import { initials, formatDate, todayISO, cn } from "@/lib/utils";
+import { addDaysISO, nepalHour } from "@/lib/nepal-time";
+import { LIVE_STATUSES, REQUEST_STATUSES } from "@/lib/money";
+import { fetchAll } from "@/lib/fetch-all";
+import {
+  PAYMENT_DUE_LOOKAHEAD_DAYS,
+  buildStaffNotifications,
+  loadReadIds,
+  saveReadIds,
+  type NotificationBooking,
+  type StaffNotification,
+  type StaffNotificationType,
+} from "@/lib/staff-notifications";
 import { SPRING_SNAPPY, dropdownVariants, staggerContainer, staggerItem } from "@/lib/motion";
 
 function useGreeting() {
   return React.useMemo(() => {
-    const hour = new Date().getHours();
+    const hour = nepalHour();
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
   }, []);
 }
 
-type NotificationType = "checkin" | "checkout" | "payment_due" | "online_booking";
+const NOTIFICATION_ICONS: Record<StaffNotificationType, { icon: React.ComponentType<{ className?: string }>; tone: string }> = {
+  online_booking: { icon: Globe, tone: "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400" },
+  payment_review: { icon: Wallet, tone: "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400" },
+  payment_due: { icon: Wallet, tone: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400" },
+  checkout_overdue: { icon: LogOut, tone: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400" },
+  checkin: { icon: LogIn, tone: "bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400" },
+  checkout: { icon: LogOut, tone: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400" },
+};
 
-interface NotificationItem {
-  id: string;
-  type: NotificationType;
-  title: string;
-  subtitle: string;
-}
-
-interface NotificationBookingRow {
-  id: string;
-  booking_number: string;
-  check_in: string;
-  check_out: string;
-  booking_status: string;
-  remaining_balance: number;
-  guest: { full_name: string } | null;
-  room: { room_number: string } | null;
-}
-
-interface PendingOnlineBookingRow {
-  id: string;
-  booking_number: string;
-  check_in: string;
-  check_out: string;
-  total_amount: number;
-  pricing_method: string | null;
-  guest: { full_name: string } | null;
-  room: { room_type: string } | null;
-}
-
-// How far ahead an unpaid balance's checkout date can be before we start
-// surfacing a "payment due soon" notification for it — matches the "3-4
-// days" lead time requested for the front desk to start following up.
-const PAYMENT_DUE_LOOKAHEAD_DAYS = 4;
+const NOTIFICATION_SECTIONS = [
+  { key: "attention", label: "Needs attention" },
+  { key: "today", label: "Today" },
+] as const;
 
 export function Topbar() {
   const { profile } = useAuth();
@@ -63,97 +53,38 @@ export function Topbar() {
   const greeting = useGreeting();
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
-  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
+  const [notifications, setNotifications] = React.useState<StaffNotification[]>([]);
+  const [notificationsFailed, setNotificationsFailed] = React.useState(false);
+  const [readIds, setReadIds] = React.useState<Set<string>>(new Set());
   const firstName = profile?.full_name?.split(" ")[0] ?? "there";
   const seenPendingRef = React.useRef<Set<string> | null>(null);
 
   const loadNotifications = React.useCallback(async () => {
     const today = todayISO();
-    const horizon = new Date();
-    horizon.setDate(horizon.getDate() + PAYMENT_DUE_LOOKAHEAD_DAYS);
-    const horizonISO = horizon.toISOString().slice(0, 10);
-
-    const [{ data: stayData }, { data: pendingData }] = await Promise.all([
-      supabase
-        .from("bookings")
-        .select("id, booking_number, check_in, check_out, booking_status, remaining_balance, guest:guests(full_name), room:rooms(room_number)")
-        .in("booking_status", ["confirmed", "checked_in", "checked_out"])
-        .lte("check_in", horizonISO)
-        .gte("check_out", today),
-      supabase
-        .from("bookings")
-        .select("id, booking_number, check_in, check_out, total_amount, pricing_method, guest:guests(full_name), room:rooms(room_type)")
-        .eq("booking_source", "website")
-        .eq("booking_status", "pending_approval")
-        .order("created_at", { ascending: false }),
-    ]);
-
-    const rows = (stayData as unknown as NotificationBookingRow[]) ?? [];
-    const pendingRows = (pendingData as unknown as PendingOnlineBookingRow[]) ?? [];
-    const items: NotificationItem[] = [];
-
-    // New online booking requests awaiting approval — surfaced first since
-    // these need staff action, unlike the informational check-in/out items.
-    pendingRows.forEach((b) =>
-      items.push({
-        id: `online-${b.id}`,
-        type: "online_booking",
-        title: `${b.guest?.full_name ?? "Guest"} requested ${b.room?.room_type ?? "a room"}`,
-        subtitle: `${b.booking_number} · ${formatDate(b.check_in)} → ${formatDate(b.check_out)} · ${formatCurrency(b.total_amount)}`,
-      })
-    );
-
-    // Arriving today
-    rows
-      .filter((b) => b.check_in === today)
-      .forEach((b) =>
-        items.push({
-          id: `checkin-${b.id}`,
-          type: "checkin",
-          title: `${b.guest?.full_name ?? "Guest"} checks in today`,
-          subtitle: `${b.booking_number} · Room ${b.room?.room_number ?? "—"}`,
-        })
+    let rows: NotificationBooking[];
+    try {
+      rows = await fetchAll<NotificationBooking>((from, to) =>
+        supabase
+          .from("bookings")
+          .select(
+            "id, booking_number, check_in, check_out, booking_status, total_amount, remaining_balance, guest:guests(full_name), room:rooms(room_number, room_type)"
+          )
+          // Requests to review, everyone who is here or late to leave, and
+          // whoever left today.
+          .or(
+            `booking_status.in.(${REQUEST_STATUSES.join(",")}),and(booking_status.in.(${LIVE_STATUSES.join(",")}),check_in.lte.${addDaysISO(today, PAYMENT_DUE_LOOKAHEAD_DAYS)}),and(booking_status.eq.checked_out,check_out.eq.${today})`
+          )
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
       );
-
-    // Departing today (in-house guests: checked_in, or confirmed — no separate check-in step is recorded)
-    rows
-      .filter((b) => b.check_out === today && (b.booking_status === "checked_in" || b.booking_status === "confirmed"))
-      .forEach((b) =>
-        items.push({
-          id: `checkout-${b.id}`,
-          type: "checkout",
-          title: `${b.guest?.full_name ?? "Guest"} checks out today`,
-          subtitle: `${b.booking_number} · Room ${b.room?.room_number ?? "—"}`,
-        })
-      );
-
-    // Check-out confirmed today — shown after staff complete the checkout
-    // (booking_status becomes "checked_out"). Additive: the check-in and
-    // "checks out today" items above are untouched.
-    rows
-      .filter((b) => b.check_out === today && b.booking_status === "checked_out")
-      .forEach((b) =>
-        items.push({
-          id: `checkout-done-${b.id}`,
-          type: "checkout",
-          title: "Your check-out has been confirmed.",
-          subtitle: `${b.guest?.full_name ?? "Guest"} · ${b.booking_number} · Room ${b.room?.room_number ?? "—"}`,
-        })
-      );
-
-    // Outstanding balance with checkout coming up within the lookahead window
-    rows
-      .filter((b) => b.booking_status !== "checked_out" && Number(b.remaining_balance) > 0 && b.check_out >= today && b.check_out <= horizonISO)
-      .forEach((b) =>
-        items.push({
-          id: `payment-${b.id}`,
-          type: "payment_due",
-          title: `${formatCurrency(Number(b.remaining_balance))} due · ${b.guest?.full_name ?? "Guest"}`,
-          subtitle: `${b.booking_number} · Checkout ${formatDate(b.check_out)}`,
-        })
-      );
-
-    setNotifications(items);
+    } catch {
+      setNotificationsFailed(true);
+      return;
+    }
+    setNotificationsFailed(false);
+    setNotifications(buildStaffNotifications(rows, today));
+    const pendingRows = rows.filter((b) => b.booking_status === "pending_approval");
 
     // Popup toast for genuinely new pending requests only (tracked via a ref
     // so re-fetches triggered by unrelated changes — e.g. a payment recorded
@@ -167,7 +98,7 @@ export function Topbar() {
           toast.custom(() => (
             <button
               onClick={() => {
-                navigate("/online-bookings");
+                navigate(`/online-bookings?highlight=${b.id}`);
               }}
               className="flex w-full items-start gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-left shadow-xl dark:border-slate-700 dark:bg-slate-800"
             >
@@ -204,11 +135,23 @@ export function Topbar() {
     };
   }, [loadNotifications]);
 
-  const count = notifications.length;
+  const staffId = profile?.id ?? "";
+  React.useEffect(() => setReadIds(loadReadIds(staffId)), [staffId]);
 
-  const goToBookings = (n: NotificationItem) => {
+  const count = notifications.filter((n) => !readIds.has(n.id)).length;
+
+  // Only ids still on the list are kept, so the saved marks never pile up.
+  const markRead = (ids: string[]) => {
+    const wanted = new Set([...readIds, ...ids]);
+    const next = new Set(notifications.map((n) => n.id).filter((id) => wanted.has(id)));
+    setReadIds(next);
+    saveReadIds(staffId, next);
+  };
+
+  const openNotification = (n: StaffNotification) => {
+    markRead([n.id]);
     setNotifOpen(false);
-    navigate(n.type === "online_booking" ? "/online-bookings" : "/bookings");
+    navigate(n.href);
   };
 
   return (
@@ -267,9 +210,12 @@ export function Topbar() {
 
           <div className="relative">
             <motion.button
-              onClick={() => setNotifOpen((v) => !v)}
-              title={count > 0 ? `${count} notifications` : "No notifications"}
-              aria-label={count > 0 ? `${count} notifications` : "No notifications"}
+              onClick={() => {
+                if (!notifOpen) loadNotifications();
+                setNotifOpen((v) => !v);
+              }}
+              title={count > 0 ? `${count} new notifications` : "No new notifications"}
+              aria-label={count > 0 ? `${count} new notifications` : "No new notifications"}
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.94 }}
               transition={{ duration: 0.12 }}
@@ -302,52 +248,79 @@ export function Topbar() {
                     animate="animate"
                     exit="exit"
                     style={{ transformOrigin: "top right" }}
-                    className="absolute right-0 top-full z-40 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800"
+                    className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800"
                   >
                     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700">
                       <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Notifications</p>
-                      {count > 0 && <span className="text-xs text-slate-400 dark:text-slate-500">{count} new</span>}
+                      {count > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => markRead(notifications.map((n) => n.id))}
+                          className="text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
+                        >
+                          Mark all as read
+                        </button>
+                      )}
                     </div>
 
-                    {notifications.length === 0 ? (
-                      <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-                        <Inbox className="h-6 w-6 text-slate-300 dark:text-slate-600" />
-                        <p className="text-sm text-slate-400 dark:text-slate-500">Nothing needs your attention right now.</p>
+                    {notificationsFailed && (
+                      <div className="flex items-center justify-between gap-2 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                        <span>Couldn't load the latest notifications.</span>
+                        <button type="button" className="font-semibold underline" onClick={() => loadNotifications()}>
+                          Try again
+                        </button>
                       </div>
+                    )}
+                    {notifications.length === 0 ? (
+                      !notificationsFailed && (
+                        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+                          <Inbox className="h-6 w-6 text-slate-300 dark:text-slate-600" />
+                          <p className="text-sm text-slate-400 dark:text-slate-500">Nothing needs your attention right now.</p>
+                        </div>
+                      )
                     ) : (
                       <motion.div
                         variants={staggerContainer(30)}
                         initial="initial"
                         animate="animate"
-                        className="max-h-80 overflow-y-auto scrollbar-thin"
+                        className="max-h-96 overflow-y-auto scrollbar-thin"
                       >
-                        {notifications.map((n) => (
-                          <motion.button
-                            key={n.id}
-                            variants={staggerItem}
-                            onClick={() => goToBookings(n)}
-                            className="flex w-full items-start gap-3 border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50 dark:border-slate-700/60 dark:hover:bg-slate-700/50"
-                          >
-                            <div
-                              className={cn(
-                                "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                                n.type === "checkin" && "bg-green-50 text-green-600 dark:bg-green-500/15 dark:text-green-400",
-                                n.type === "checkout" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
-                                n.type === "payment_due" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400",
-                                n.type === "online_booking" && "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400"
-                              )}
-                            >
-                              {n.type === "checkin" && <LogIn className="h-4 w-4" />}
-                              {n.type === "checkout" && <LogOut className="h-4 w-4" />}
-                              {n.type === "payment_due" && <Wallet className="h-4 w-4" />}
-                              {n.type === "online_booking" && <Globe className="h-4 w-4" />}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{n.title}</p>
-                              <p className="truncate text-xs text-slate-400 dark:text-slate-500">{n.subtitle}</p>
-                            </div>
-                          </motion.button>
-                        ))}
+                        {NOTIFICATION_SECTIONS.map(({ key, label }) => {
+                          const items = notifications.filter((n) => n.section === key);
+                          if (items.length === 0) return null;
+                          return (
+                            <section key={key} aria-label={label}>
+                              <p className="bg-slate-50 px-4 py-1.5 text-xs font-semibold text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                                {label} ({items.length})
+                              </p>
+                              {items.map((n) => {
+                                const { icon: Icon, tone } = NOTIFICATION_ICONS[n.type];
+                                const unread = !readIds.has(n.id);
+                                return (
+                                  <motion.button
+                                    key={n.id}
+                                    variants={staggerItem}
+                                    onClick={() => openNotification(n)}
+                                    className="flex w-full items-start gap-3 border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50 dark:border-slate-700/60 dark:hover:bg-slate-700/50"
+                                  >
+                                    <div className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full", tone)}>
+                                      <Icon className="h-4 w-4" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <p className={cn("truncate text-sm text-slate-800 dark:text-slate-200", unread ? "font-semibold" : "font-normal")}>{n.title}</p>
+                                      <p className="truncate text-xs text-slate-400 dark:text-slate-500">{n.subtitle}</p>
+                                    </div>
+                                    {unread && (
+                                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-500">
+                                        <span className="sr-only">Not read</span>
+                                      </span>
+                                    )}
+                                  </motion.button>
+                                );
+                              })}
+                            </section>
+                          );
+                        })}
                       </motion.div>
                     )}
                   </motion.div>
