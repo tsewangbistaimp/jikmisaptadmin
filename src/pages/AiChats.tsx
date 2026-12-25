@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { FilterChips } from "@/components/ui/choice";
 import { Textarea } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { useLiveChats } from "@/hooks/useAiChats";
 import { supabase } from "@/lib/supabase";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -17,6 +18,7 @@ import { cn, formatDateTime } from "@/lib/utils";
 // staff_hand_back_chat. Guests see reception's replies within a few seconds.
 // WhatsApp chats (Step 16): replies go through the whatsapp-staff-reply
 // function, which saves them the same way and sends them on WhatsApp.
+// New messages and changes show up by themselves (useLiveChats).
 
 interface ChatRow {
   id: string;
@@ -39,7 +41,8 @@ interface MessageRow {
   author: { full_name: string } | null;
 }
 
-const REFRESH_MS = 5000;
+/** How often to check for changes while there is no live connection. */
+const OFFLINE_REFRESH_MS = 5000;
 /** The name shown for a chat: the verified guest, else where they wrote from. */
 function chatName(c: ChatRow): string {
   if (c.booking?.guests?.full_name) return c.booking.guests.full_name;
@@ -70,7 +73,11 @@ export default function AiChats() {
   const [filter, setFilter] = React.useState<"all" | "needs" | "human">("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
+  // Only the newest load may update the list, so a slow older one can't undo it.
+  const loadNo = React.useRef(0);
+
   const loadChats = React.useCallback(async () => {
+    const no = ++loadNo.current;
     let q = supabase
       .from("ai_conversations")
       .select(
@@ -84,6 +91,7 @@ export default function AiChats() {
     if (filter === "needs") q = q.eq("needs_human", true);
     if (filter === "human") q = q.eq("mode", "human");
     const { data, error } = await q;
+    if (no !== loadNo.current) return;
     if (error) {
       toast.error(error.message);
     } else {
@@ -102,9 +110,8 @@ export default function AiChats() {
 
   React.useEffect(() => {
     loadChats();
-    const timer = window.setInterval(loadChats, REFRESH_MS * 2);
-    return () => window.clearInterval(timer);
   }, [loadChats]);
+  useLiveChats(loadChats, OFFLINE_REFRESH_MS * 2);
 
   const selected = chats.find((c) => c.id === selectedId) ?? null;
 
@@ -188,14 +195,19 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
   const [draft, setDraft] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const loadNo = React.useRef(0);
+  // True from the moment a reply is sent, so a second Enter can't send it again.
+  const sending = React.useRef(false);
 
   const load = React.useCallback(async () => {
+    const no = ++loadNo.current;
     const { data, error } = await supabase
       .from("ai_messages")
       .select("id, sender, content, created_at, author:profiles!ai_messages_staff_id_fkey(full_name)")
       .eq("conversation_id", chat.id)
       .order("created_at", { ascending: false })
       .limit(200);
+    if (no !== loadNo.current) return;
     if (error) toast.error(error.message);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     else setMessages(((data ?? []) as any[]).map((m) => ({ ...m, author: one(m.author) })).reverse() as MessageRow[]);
@@ -204,9 +216,8 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
 
   React.useEffect(() => {
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => window.clearInterval(timer);
   }, [load]);
+  useLiveChats(load, OFFLINE_REFRESH_MS, chat.id);
 
   React.useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -227,6 +238,16 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
   };
 
   const send = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await sendDraft();
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const sendDraft = async () => {
     const text = draft.trim();
     if (!text) return;
     if (chat.channel !== "whatsapp") {
