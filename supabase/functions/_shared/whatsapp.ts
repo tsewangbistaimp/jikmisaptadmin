@@ -321,19 +321,18 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
     /** Uploads a PDF straight to Meta and returns its media id. No public
      *  link is ever created. Meta keeps uploaded media for 30 days. */
     async uploadPdf(bytes: Uint8Array, filename: string): Promise<UploadResult> {
-      const form = new FormData();
-      form.append("messaging_product", "whatsapp");
-      form.append("type", "application/pdf");
-      // Copy into a plain ArrayBuffer (keeps TypeScript happy on every Deno version).
-      const buffer = bytes.slice().buffer as ArrayBuffer;
-      form.append("file", new Blob([buffer], { type: "application/pdf" }), filename);
-      const r = await call("/media", { method: "POST", headers: auth, body: form });
-      if (!r.ok) return r;
-      const id = r.body.id;
-      if (typeof id !== "string" || !id) {
-        return { ok: false, error: { code: 0, message: "WhatsApp did not return an id for the invoice file.", retryable: true } };
-      }
-      return { ok: true, mediaId: id };
+      return await uploadMedia(bytes, "application/pdf", filename);
+    },
+
+    /** Uploads a recording, to send it with sendAudio. */
+    async uploadAudio(bytes: Uint8Array, type: string, filename: string): Promise<UploadResult> {
+      return await uploadMedia(bytes, type, filename);
+    },
+
+    /** Sends an uploaded recording: as a real voice note (Ogg Opus only), or
+     *  as an ordinary audio file. */
+    async sendAudio(to: string, mediaId: string, voiceNote: boolean): Promise<SendResult> {
+      return await sendFreeForm(to, { type: "audio", audio: { id: mediaId, ...(voiceNote ? { voice: true } : {}) } });
     },
 
     /** Sends an approved template with a PDF document in its header. */
@@ -440,6 +439,22 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
       return r.ok ? { ok: true } : r;
     },
   };
+
+  async function uploadMedia(bytes: Uint8Array, type: string, filename: string): Promise<UploadResult> {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", type);
+    // Copy into a plain ArrayBuffer (keeps TypeScript happy on every Deno version).
+    const buffer = bytes.slice().buffer as ArrayBuffer;
+    form.append("file", new Blob([buffer], { type }), filename);
+    const r = await call("/media", { method: "POST", headers: auth, body: form });
+    if (!r.ok) return r;
+    const id = r.body.id;
+    if (typeof id !== "string" || !id) {
+      return { ok: false, error: { code: 0, message: "WhatsApp did not return an id for the file.", retryable: true } };
+    }
+    return { ok: true, mediaId: id };
+  }
 
   async function sendFreeForm(to: string, message: Record<string, unknown>): Promise<SendResult> {
     const send = () =>
