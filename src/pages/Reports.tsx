@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Wallet, CalendarDays, ListTree, LineChart as LineChartIcon, BedDouble, CalendarCheck, SlidersHorizontal } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -803,7 +802,9 @@ export default function Reports() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <PageTitle title="Reports" />
+        <div>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Reports</h1>
+        </div>
         <div className="shrink-0">
           <ExportMenu label="Download" onExcel={exportFullExcel} onPdf={exportFullPdf} />
         </div>

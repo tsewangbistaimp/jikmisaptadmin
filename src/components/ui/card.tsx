@@ -4,23 +4,24 @@ import { cn } from "@/lib/utils";
 import { DURATION, EASE_OUT, fadeUp } from "@/lib/motion";
 
 /**
- * Every Card in the app fades/slides in on mount. Its finish (line, light
- * and shadow) is the .surface class in index.css. Only a card that opens
- * something lifts on hover. Entrance only plays once per mount (stable
- * `key`s mean it won't replay on every re-render), and the hover lift is a
- * pure `transform` (GPU).
+ * Every Card in the app fades/slides in on mount and lifts slightly on
+ * hover — since Card is reused everywhere (Dashboard, Rooms, Expenses,
+ * dialogs, table wrappers), this one component upgrade cascades the
+ * "premium SaaS" polish across the whole app without touching each page.
+ * Entrance only plays once per mount (stable `key`s mean it won't replay
+ * on every re-render), and the hover lift is a pure `transform` (GPU).
  */
-export function Card({ className, ...props }: HTMLMotionProps<"div">) {
+export function Card({ className, glass, ...props }: HTMLMotionProps<"div"> & { glass?: boolean }) {
   return (
     <motion.div
       variants={fadeUp}
       initial="initial"
       animate="animate"
-      whileHover={props.onClick ? { y: -3 } : undefined}
+      whileHover={{ y: -2 }}
       transition={{ duration: DURATION.fast, ease: EASE_OUT }}
       className={cn(
-        "app-card surface rounded-3xl border bg-white dark:bg-slate-900",
-        props.onClick && "surface-link",
+        "app-card rounded-3xl border",
+        glass ? "glass-surface border-transparent dark:border-slate-800" : "border-transparent bg-white dark:border-slate-800 dark:bg-slate-900",
         className
       )}
       {...props}

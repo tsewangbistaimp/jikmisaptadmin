@@ -8,7 +8,7 @@ const TONES = {
 
 /** A white-card list of facts: one line each, name on the left and number on the right. */
 export function FactList({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("divide-y divide-slate-100 dark:divide-white/6", className)}>{children}</div>;
+  return <div className={cn("divide-y divide-slate-100 dark:divide-slate-800", className)}>{children}</div>;
 }
 
 export function FactRow({

@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Bot, Hand, Send, UserRound, ArrowLeft } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -111,7 +110,12 @@ export default function AiChats() {
 
   return (
     <div className="space-y-5">
-      <PageTitle title="AI Chats" subtitle="Guests talk with the AI here. Press Take over to answer yourself." />
+      <div>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Guests talk with the AI here. Press Take over to answer yourself.
+        </p>
+      </div>
 
       <FilterChips
         label="Show chats"

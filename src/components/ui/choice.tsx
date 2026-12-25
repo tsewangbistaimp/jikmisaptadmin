@@ -48,14 +48,15 @@ export function SectionTiles<T extends string>({
           aria-pressed={tile === value}
           onClick={() => onChange(tile)}
           className={cn(
-            "relative flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 transition-colors md:h-14 md:flex-row md:gap-2.5",
-            "text-slate-900 dark:text-slate-100",
-            !inset && "surface surface-link bg-white dark:bg-slate-900",
-            inset && tile !== value && "border-transparent bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700",
-            tile === value && "surface-selected",
+            "relative flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl px-1 transition-colors md:h-14 md:flex-row md:gap-2.5",
+            tile === value ? SELECTED : "text-slate-900 dark:text-slate-100",
+            tile !== value &&
+              (inset
+                ? "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
+                : "bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"),
           )}
         >
-          <Icon className={cn("h-6 w-6 shrink-0", tile === value ? "text-brand-600 dark:text-brand-400" : "text-slate-500 dark:text-slate-400")} aria-hidden />
+          <Icon className="h-6 w-6 shrink-0" aria-hidden />
           <span className="max-w-full truncate text-[13px] font-semibold">{text}</span>
           {!!badge && (
             <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-bold text-white md:static">
@@ -145,12 +146,12 @@ export function FilterChips<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-11 shrink-0 whitespace-nowrap rounded-full border border-transparent px-4 text-sm font-semibold transition-colors",
+            "h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors",
             o.value === value ? SELECTED : "text-slate-700 dark:text-slate-300",
             o.value !== value &&
               (inset
                 ? "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-                : "border-slate-200/80 bg-white hover:bg-slate-100 dark:border-white/8 dark:bg-slate-900 dark:hover:bg-slate-800"),
+                : "bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"),
           )}
         >
           {o.label}
@@ -182,7 +183,7 @@ export function MoreSection({
 }) {
   const [open, setOpen] = React.useState(defaultOpen);
   return (
-    <div className={cn("rounded-2xl border border-slate-200 dark:border-white/10", className)}>
+    <div className={cn("rounded-2xl border border-slate-200 dark:border-slate-700", className)}>
       <button
         type="button"
         aria-expanded={open}

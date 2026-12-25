@@ -28,7 +28,7 @@ export function useChartExport(filename: string) {
       // oklch() colors Tailwind v4's default palette compiles to.
       const { default: html2canvas } = await import("html2canvas-pro");
       const isDark = document.documentElement.classList.contains("dark");
-      const canvas = await html2canvas(ref.current, { backgroundColor: isDark ? "#1a1a1d" : "#ffffff", scale: 2 });
+      const canvas = await html2canvas(ref.current, { backgroundColor: isDark ? "#1e1e22" : "#ffffff", scale: 2 });
       const link = document.createElement("a");
       link.download = `${filename.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -131,7 +131,7 @@ export function ChartCard({
       const { default: html2canvas } = await import("html2canvas-pro");
       const isDark = document.documentElement.classList.contains("dark");
       const canvas = await html2canvas(captureRef.current, {
-        backgroundColor: isDark ? "#1a1a1d" : "#ffffff",
+        backgroundColor: isDark ? "#1e1e22" : "#ffffff",
         scale: 2,
       });
       const link = document.createElement("a");

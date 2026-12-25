@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Bot, Clock, MessageCircle, Power, Wallet } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SectionTiles } from "@/components/ui/choice";
@@ -162,7 +161,9 @@ export default function AiSettings() {
 
   return (
     <div className="space-y-5">
-      <PageTitle title="AI Settings" />
+      <div>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Settings</h1>
+      </div>
 
       <SectionTiles
         label="Parts of this page"

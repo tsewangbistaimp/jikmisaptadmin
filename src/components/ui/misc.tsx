@@ -40,7 +40,7 @@ export function EmptyState({
 }) {
   return (
     <motion.div variants={fadeUp} initial="initial" animate="animate" className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-      <div className="mb-2 flex h-[72px] w-[72px] items-center justify-center rounded-3xl icon-tile [&>svg]:size-8 [&>svg]:stroke-[1.75]">
+      <div className="mb-2 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-brand-600/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-400 [&>svg]:size-8 [&>svg]:stroke-[1.75]">
         {icon ?? <Inbox className="h-6 w-6" />}
       </div>
       <p className="text-lg font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{title}</p>

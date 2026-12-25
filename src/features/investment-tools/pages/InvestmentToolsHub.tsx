@@ -19,7 +19,6 @@ import {
   FileDown,
   ChevronRight,
 } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 
 interface ToolDef {
   to: string;
@@ -44,16 +43,19 @@ const TOOLS: ToolDef[] = [
 export default function InvestmentToolsHub() {
   return (
     <div className="space-y-5">
-      <PageTitle title="Investment Tools" subtitle="What do you want to know? These do not change your bookings." />
+      <div>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Investment Tools</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">What do you want to know? These do not change your bookings.</p>
+      </div>
 
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {TOOLS.map(({ to, title, description, icon: Icon }) => (
           <Link
             key={to}
             to={to}
-            className="flex min-h-[72px] items-center gap-3.5 surface surface-link rounded-2xl border bg-white px-4 py-3 dark:bg-slate-900"
+            className="flex min-h-[72px] items-center gap-3.5 rounded-2xl bg-white px-4 py-3 transition-colors hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center icon-tile rounded-xl">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
               <Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">

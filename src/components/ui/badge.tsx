@@ -24,7 +24,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold inset-ring inset-ring-current/12 transition-colors",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-[9px] py-1 text-xs font-bold transition-colors",
         // The status dot. A badge that has its own icon does not need one.
         "before:size-[7px] before:shrink-0 before:rounded-full before:content-[''] has-[svg]:before:hidden",
         toneClasses[tone],

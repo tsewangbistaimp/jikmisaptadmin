@@ -41,7 +41,7 @@ function SidebarNavLink({
       onClick={onClick}
       title={collapsed ? (badgeCount ? `${label} (${badgeCount})` : label) : undefined}
       className={cn(
-        "group relative flex items-center gap-3 overflow-hidden rounded-xl min-h-11 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/4",
+        "group relative flex items-center gap-3 overflow-hidden rounded-full min-h-11 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800",
         collapsed && "justify-center px-0"
       )}
     >
@@ -50,7 +50,7 @@ function SidebarNavLink({
           {isActive && (
             <motion.span
               layoutId="sidebar-active-pill"
-              className="absolute inset-0 surface-selected rounded-xl border"
+              className="absolute inset-0 rounded-full bg-brand-50 dark:bg-brand-500/15"
               transition={SPRING_SOFT}
             />
           )}
@@ -113,16 +113,18 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     <motion.div
       animate={{ width: collapsed ? 84 : 256 }}
       transition={{ duration: 0.22, ease: "easeInOut" }}
-      className="relative flex h-full shrink-0 flex-col overflow-hidden border-r border-slate-200/70 bg-white text-slate-500 dark:border-white/6 dark:bg-[#141416] dark:text-slate-400"
+      className="relative flex h-full shrink-0 flex-col overflow-hidden border-r border-transparent bg-white text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
     >
       <div className={cn("flex items-center gap-2.5 px-5 py-5", collapsed && "justify-center px-2")}>
-        <div className="brand-fill flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold text-white" aria-hidden>
-          JA
-        </div>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">JIKMISAPARTMENT</p>
+            <p className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">JIKMISAPARTMENT</p>
             <p className="text-xs leading-tight text-slate-400 dark:text-slate-500">Front Desk</p>
+          </div>
+        )}
+        {collapsed && (
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-xs font-bold text-white">
+            JA
           </div>
         )}
       </div>
@@ -130,11 +132,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       {profile && (
         <div
           className={cn(
-            "mx-3 mb-2 flex items-center gap-3 rounded-2xl border border-slate-200/60 bg-slate-50 px-3 py-3 dark:border-white/6 dark:bg-white/4",
+            "mx-3 mb-2 flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3 dark:bg-slate-800/60",
             collapsed && "mx-2 justify-center px-0"
           )}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center brand-fill rounded-full text-sm font-semibold text-white">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-sm font-semibold text-white">
             {initials(profile.full_name)}
           </div>
           {!collapsed && (
@@ -180,7 +182,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
 
-      <div className="relative border-t border-slate-100 p-3 dark:border-white/6">
+      <div className="relative border-t border-slate-100 p-3 dark:border-slate-800">
         <button
           onClick={() => setMenuOpen((v) => !v)}
           title={collapsed ? profile?.full_name : undefined}
@@ -189,7 +191,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             collapsed && "justify-center px-0"
           )}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center brand-fill rounded-full text-xs font-semibold text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-white">
             {initials(profile?.full_name ?? "?")}
           </div>
           {!collapsed && (
