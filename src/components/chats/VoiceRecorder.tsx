@@ -13,7 +13,11 @@ import { cn } from "@/lib/utils";
 
 /** Keeps a voice note well under WhatsApp's 512 KB for the play button. */
 const MAX_SECONDS = 120;
-const BITS_PER_SECOND = 24_000;
+const BITS_PER_SECOND = 32_000;
+/** Noise and echo filters cut away the sharp speech sounds (s, t, f), so the
+ *  voice gets dull. Nothing plays while recording, so there is no echo to
+ *  remove. The automatic volume helps when staff speak far from the phone. */
+const MICROPHONE: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
 const LEVEL_EVERY_MS = 100;
 const BARS = 40;
 /** In order: a voice note as it is, one we can wrap, an ordinary audio file. */
@@ -114,7 +118,7 @@ export function VoiceRecorder({ onSend, onActive, disabled }: {
     let sound: AudioContext | null = null;
     try {
       sound = new AudioContext();
-      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      mic = await navigator.mediaDevices.getUserMedia({ audio: MICROPHONE });
       if (gone.current) throw new Error("left");
       await sound.resume();
       // Mixed down to one channel: WhatsApp refuses voice notes with two.
