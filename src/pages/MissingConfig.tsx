@@ -2,10 +2,10 @@ import { Building2, AlertTriangle } from "lucide-react";
 
 export default function MissingConfig() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900 px-4">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-800 px-4">
       <div className="w-full max-w-lg">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500 text-white">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-500 text-white">
             <Building2 className="h-6 w-6" />
           </div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Jikmis Apartment</h1>

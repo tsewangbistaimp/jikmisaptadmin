@@ -376,7 +376,7 @@ export default function Expenses() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Track apartment spending and stay on top of upcoming bills</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -449,13 +449,13 @@ export default function Expenses() {
       {/* Budget vs Actual */}
       {insights.budgetVsActual.length > 0 && (
         <Card className="p-5">
-          <p className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Budget vs Actual (This Month)</p>
+          <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Budget vs Actual (This Month)</p>
           <div className="space-y-3">
             {insights.budgetVsActual.map((b) => (
               <div key={b.category.id}>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
                   <span className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-300">{b.category.name}</span>
-                  <span className={cn("flex shrink-0 items-center whitespace-nowrap font-semibold", b.overspent ? "text-rose-600" : "text-slate-600 dark:text-slate-400")}>
+                  <span className={cn("flex shrink-0 items-center whitespace-nowrap font-semibold", b.overspent ? "text-rose-600 dark:text-rose-400" : "text-slate-600 dark:text-slate-400")}>
                     {formatCurrency(b.actual)} / {formatCurrency(b.budget)}
                     {b.overspent && (
                       <Badge tone="red" className="ml-2">
@@ -478,7 +478,7 @@ export default function Expenses() {
 
       {/* Expense Insights */}
       <Card className="p-5">
-        <p className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Expense Insights</p>
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Expense Insights</p>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <StatCard label="Highest Category" value={insights.highestCategory?.name ?? "—"} subtext={insights.highestCategory ? formatCurrency(insights.highestCategory.amount) : undefined} icon={<TrendingUp className="h-5 w-5" />} tone="rose" />
           <StatCard label="Lowest Category" value={insights.lowestCategory?.name ?? "—"} subtext={insights.lowestCategory ? formatCurrency(insights.lowestCategory.amount) : undefined} icon={<TrendingDown className="h-5 w-5" />} tone="green" />
@@ -507,7 +507,7 @@ export default function Expenses() {
 
       {/* Utility Tracking */}
       <Card className="p-5">
-        <p className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Utility Tracking (This Month)</p>
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Utility Tracking (This Month)</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {insights.utilityBreakdown.map((u) => (
             <div key={u.name} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
@@ -522,7 +522,7 @@ export default function Expenses() {
       <Card className="p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ListTodo className="h-4 w-4 text-slate-400" />
+            <ListTodo className="h-4 w-4 text-slate-400 dark:text-slate-500" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Expense Reminders</h2>
           </div>
           {isAdmin && (
@@ -550,9 +550,9 @@ export default function Expenses() {
                     disabled={!isAdmin}
                     onClick={() => toggleReminder(r)}
                     aria-label={r.is_completed ? "Mark incomplete" : "Mark complete"}
-                    className="shrink-0 text-slate-400 hover:text-brand-500 disabled:cursor-not-allowed"
+                    className="shrink-0 text-slate-400 dark:text-slate-500 hover:text-brand-600 dark:hover:text-brand-400 disabled:cursor-not-allowed"
                   >
-                    {r.is_completed ? <CheckCircle2 className="h-5 w-5 text-green-500" /> : <Circle className="h-5 w-5" />}
+                    {r.is_completed ? <CheckCircle2 className="h-5 w-5 text-green-500 dark:text-green-400" /> : <Circle className="h-5 w-5" />}
                   </button>
                   <div className="min-w-0 flex-1">
                     <p className={cn("truncate text-sm font-medium text-slate-800 dark:text-slate-200", r.is_completed && "line-through")}>
@@ -583,7 +583,7 @@ export default function Expenses() {
             {reminders.length > visibleReminders.length && !showAllReminders && (
               <button
                 onClick={() => setShowAllReminders(true)}
-                className="mt-2 text-xs font-medium text-brand-600 hover:text-brand-700"
+                className="mt-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
               >
                 Show all {reminders.length} reminders
               </button>
@@ -591,7 +591,7 @@ export default function Expenses() {
             {showAllReminders && (
               <button
                 onClick={() => setShowAllReminders(false)}
-                className="mt-2 text-xs font-medium text-brand-600 hover:text-brand-700"
+                className="mt-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
               >
                 Show less
               </button>
@@ -604,7 +604,7 @@ export default function Expenses() {
       <Card className="p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
           <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, category, notes…" className="pl-9" />
           </div>
           <Select value={range} onChange={(e) => setRange(e.target.value as RangeFilter)} className="sm:w-36">
@@ -708,7 +708,7 @@ export default function Expenses() {
                           <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setDeletingExpense(e)}>
-                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                          <Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
                         </Button>
                       </>
                     )}
@@ -762,7 +762,7 @@ function ExpenseRow({
         <div className="flex items-center gap-1.5">
           {expense.title}
           {expense.receipt_url && (
-            <button title="View receipt" onClick={onViewReceipt} className="text-slate-400 hover:text-brand-500">
+            <button title="View receipt" onClick={onViewReceipt} className="text-slate-400 dark:text-slate-500 hover:text-brand-600 dark:hover:text-brand-400">
               <Paperclip className="h-3.5 w-3.5" />
             </button>
           )}

@@ -167,7 +167,7 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
             <Copy className="h-4 w-4" /> Copy
           </Button>
         </div>
-        {!wa && <p className="text-xs text-slate-500">This guest has no valid phone number saved, so WhatsApp will ask you to pick the contact.</p>}
+        {!wa && <p className="text-xs text-slate-500 dark:text-slate-400">This guest has no valid phone number saved, so WhatsApp will ask you to pick the contact.</p>}
       </div>
     </Dialog>
   );

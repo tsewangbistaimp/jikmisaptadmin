@@ -20,12 +20,12 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         title={title}
         aria-label={title}
         className={cn(
-          "flex h-10 w-10 items-center justify-center rounded-full transition-[background-color,transform] duration-150 ease-out hover:scale-105 active:scale-90 md:h-8 md:w-8",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1",
+          "flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,scale] active:scale-[0.97] md:h-9 md:w-9",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 dark:focus-visible:ring-brand-400",
           "disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100",
           destructive
             ? "text-red-500 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-            : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
+            : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
           className
         )}
         {...props}

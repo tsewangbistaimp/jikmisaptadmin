@@ -64,7 +64,7 @@ export function BudgetsDialog({
               placeholder="No budget"
               value={values[c.id] ?? ""}
               onChange={(e) => setValues((v) => ({ ...v, [c.id]: e.target.value }))}
-              className="h-9 w-32"
+              className="h-11 w-32 md:h-11"
             />
           </div>
         ))}

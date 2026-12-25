@@ -53,16 +53,16 @@ export default function AppreciationCalculator() {
         <div className="mt-4">
           <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Number of Years</p>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
               {PERIOD_OPTIONS.map((opt) => (
                 <button
                   key={opt}
                   type="button"
                   onClick={() => setPeriod(opt)}
                   className={cn(
-                    "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
                     period === opt
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+                      ? "bg-brand-500 text-white"
                       : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                   )}
                 >
@@ -77,7 +77,7 @@ export default function AppreciationCalculator() {
                 max={100}
                 value={customYears}
                 onChange={(e) => setCustomYears(e.target.value === "" ? 0 : Number(e.target.value))}
-                className="h-10 w-24 rounded-2xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="h-11 w-24 rounded-2xl border border-slate-200 bg-white px-3 text-base text-slate-900 transition-colors focus:border-brand-600 focus:outline-none focus:inset-ring-1 focus:inset-ring-brand-600 md:text-[15px] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-brand-400 dark:focus:inset-ring-brand-400"
               />
             )}
           </div>

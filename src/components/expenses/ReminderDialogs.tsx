@@ -103,8 +103,8 @@ export function ReminderFormDialog({
           </Select>
         </div>
         <div>
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" {...register("is_recurring")} className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400" />
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <input type="checkbox" {...register("is_recurring")} className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 dark:text-brand-400 focus:ring-brand-400" />
             Repeats
           </label>
           {isRecurring && (
@@ -116,7 +116,7 @@ export function ReminderFormDialog({
                   </option>
                 ))}
               </Select>
-              <p className="mt-1 text-xs text-slate-400">A new reminder is created automatically each time this one is marked done.</p>
+              <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">A new reminder is created automatically each time this one is marked done.</p>
             </div>
           )}
         </div>

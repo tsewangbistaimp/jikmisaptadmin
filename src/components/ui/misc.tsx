@@ -6,7 +6,7 @@ import { fadeUp } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 className={cn("h-5 w-5 animate-spin text-brand-500", className)} />;
+  return <Loader2 className={cn("h-5 w-5 animate-spin text-brand-600 dark:text-brand-400", className)} />;
 }
 
 export function PageLoader({ rows = 5 }: { rows?: number }) {
@@ -39,11 +39,11 @@ export function EmptyState({
   icon?: React.ReactNode;
 }) {
   return (
-    <motion.div variants={fadeUp} initial="initial" animate="animate" className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-      <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+    <motion.div variants={fadeUp} initial="initial" animate="animate" className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+      <div className="mb-2 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-brand-600/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-400 [&>svg]:size-8 [&>svg]:stroke-[1.75]">
         {icon ?? <Inbox className="h-6 w-6" />}
       </div>
-      <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{title}</p>
+      <p className="text-lg font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{title}</p>
       {description && <p className="text-sm text-slate-500 max-w-sm dark:text-slate-400">{description}</p>}
       {action && <div className="mt-3">{action}</div>}
     </motion.div>

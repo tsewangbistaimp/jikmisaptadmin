@@ -12,13 +12,13 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import { ChartCard } from "@/components/ui/chart-card";
 import { formatNPRShort } from "../lib/format";
 
-const AXIS_TICK = { fontSize: 10, fill: "#94a3b8" };
-const GRID_STROKE = "#f1f5f9";
-const TOOLTIP_STYLE = { borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 };
-const BRAND = "#3d63f5";
-const TEAL = "#0d9488";
-const AMBER = "#d97706";
-const ROSE = "#e11d48";
+const AXIS_TICK = { fontSize: 10, fill: "#63636b" };
+const GRID_STROKE = "#eaeaed";
+const TOOLTIP_STYLE = { borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 };
+const BRAND = "#c74e47";
+const TEAL = "#3f6fb0";
+const AMBER = "#b9770e";
+const ROSE = "#c01f45";
 
 function compactAxis(v: number) {
   return formatNPRShort(v).replace("NPR ", "");
@@ -95,8 +95,8 @@ export function ProjectionRentalCashFlowChart({ rows }: { rows: { year: number; 
             <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactAxis} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} labelFormatter={(l) => `Year ${l}`} contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="rentalIncome" name="Rental Income" fill={TEAL} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="netCashFlow" name="Net Cash Flow" fill={BRAND} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="rentalIncome" name="Rental Income" fill={TEAL} radius={[6, 6, 0, 0]} />
+            <Bar dataKey="netCashFlow" name="Net Cash Flow" fill={BRAND} radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

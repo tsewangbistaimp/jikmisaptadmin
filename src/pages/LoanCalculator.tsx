@@ -108,7 +108,7 @@ function PropertyInputCard({
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
             {icon}
           </div>
           <CardTitle>{title}</CardTitle>
@@ -256,9 +256,9 @@ export default function LoanCalculator() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="flex items-center gap-2 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
             <Calculator className="h-6 w-6 text-brand-600 dark:text-brand-400" />
             Loan Calculator
           </h1>
@@ -266,7 +266,7 @@ export default function LoanCalculator() {
             Compare buying an apartment vs a house with a mortgage — a standalone tool, separate from your booking data.
           </p>
         </div>
-        <Button onClick={handleGeneratePdf} loading={generatingPdf} className="shrink-0">
+        <Button onClick={handleGeneratePdf} loading={generatingPdf} className="shrink-0 max-sm:px-4 max-sm:text-sm">
           <FileDown className="h-4 w-4" />
           Generate Professional PDF Report
         </Button>
@@ -279,15 +279,15 @@ export default function LoanCalculator() {
             <p className="text-xs text-slate-400 dark:text-slate-500">Applies to both properties below.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+            <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
               {PERIOD_OPTIONS.map((opt) => (
                 <button
                   key={opt}
                   onClick={() => setPeriod(opt)}
                   className={cn(
-                    "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
                     period === opt
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+                      ? "bg-brand-500 text-white"
                       : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                   )}
                 >

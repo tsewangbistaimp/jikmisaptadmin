@@ -270,7 +270,7 @@ export function ExpenseFormDialog({
                   setReceiptPreviewUrl(null);
                 }}
                 aria-label="Remove receipt"
-                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-sm hover:bg-white"
+                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-900"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -280,7 +280,7 @@ export function ExpenseFormDialog({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 text-slate-400 hover:border-brand-300 hover:text-brand-500 dark:border-slate-700"
+              className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 text-slate-400 dark:text-slate-500 hover:border-brand-300 hover:text-brand-600 dark:hover:text-brand-400 dark:border-slate-700"
             >
               {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
               <span className="text-xs font-medium">{uploading ? "Uploading…" : "Click to upload a receipt photo"}</span>

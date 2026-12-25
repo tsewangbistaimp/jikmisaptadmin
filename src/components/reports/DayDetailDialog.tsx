@@ -55,14 +55,14 @@ export function DayDetailDialog({
               <p className="text-[11px] text-rose-600 dark:text-rose-400">Expenses</p>
             </div>
             <div className={cn("rounded-2xl p-3 text-center", profit >= 0 ? "bg-brand-50 dark:bg-brand-500/15" : "bg-rose-50 dark:bg-rose-500/10")}>
-              <PiggyBank className={cn("mx-auto mb-1 h-4 w-4", profit >= 0 ? "text-brand-600" : "text-rose-600 dark:text-rose-400")} />
+              <PiggyBank className={cn("mx-auto mb-1 h-4 w-4", profit >= 0 ? "text-brand-600 dark:text-brand-400" : "text-rose-600 dark:text-rose-400")} />
               <p className={cn("text-sm font-semibold", profit >= 0 ? "text-brand-700 dark:text-brand-400" : "text-rose-700 dark:text-rose-400")}>{formatCurrency(profit)}</p>
-              <p className={cn("text-[11px]", profit >= 0 ? "text-brand-600" : "text-rose-600 dark:text-rose-400")}>Net Profit</p>
+              <p className={cn("text-[11px]", profit >= 0 ? "text-brand-600 dark:text-brand-400" : "text-rose-600 dark:text-rose-400")}>Net Profit</p>
             </div>
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Transactions ({transactions.length})</p>
+            <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Transactions ({transactions.length})</p>
             {transactions.length === 0 ? (
               <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded.</p>
             ) : (
@@ -91,7 +91,7 @@ export function DayDetailDialog({
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Expenses ({expenses.length})</p>
+            <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Expenses ({expenses.length})</p>
             {expenses.length === 0 ? (
               <p className="text-sm text-slate-400 dark:text-slate-500">No expenses recorded.</p>
             ) : (

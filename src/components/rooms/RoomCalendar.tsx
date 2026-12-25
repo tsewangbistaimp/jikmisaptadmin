@@ -55,15 +55,15 @@ export function RoomCalendar({ bookedRanges }: { bookedRanges: BookedRange[] }) 
         <button
           onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}
           aria-label="Previous month"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-50 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-300"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{MONTH_LABEL.format(cursor)}</p>
+        <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">{MONTH_LABEL.format(cursor)}</p>
         <button
           onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}
           aria-label="Next month"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-50 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-300"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -85,7 +85,7 @@ export function RoomCalendar({ bookedRanges }: { bookedRanges: BookedRange[] }) 
               <span
                 className={cn(
                   "relative flex h-8 w-8 items-center justify-center rounded-full text-sm",
-                  !inMonth && "text-slate-300 dark:text-slate-700",
+                  !inMonth && "text-slate-400 dark:text-slate-500",
                   inMonth && !isToday && !booked && "text-slate-700 dark:text-slate-300",
                   booked && !isToday && "bg-rose-100 font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-400",
                   isToday && "bg-brand-500 font-semibold text-white"

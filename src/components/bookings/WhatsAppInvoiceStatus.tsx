@@ -95,10 +95,10 @@ export function WhatsAppInvoiceStatus({ booking }: { booking: BookingWithRelatio
 
   return (
     <div>
-      <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+      <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
         <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
       </p>
-      <div className="space-y-3 rounded-lg bg-slate-50 px-3 py-3 text-sm dark:bg-slate-900">
+      <div className="space-y-3 rounded-lg bg-slate-50 px-3 py-3 text-sm dark:bg-slate-800">
         {loading ? (
           <p className="text-slate-400 dark:text-slate-500">Loading…</p>
         ) : row && badge ? (
@@ -127,7 +127,7 @@ export function WhatsAppInvoiceStatus({ booking }: { booking: BookingWithRelatio
             checked={consent}
             disabled={savingConsent || !booking.guest?.id}
             onChange={toggleConsent}
-            className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400"
+            className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 dark:text-brand-400 focus:ring-brand-400"
           />
           Guest agrees to receive booking updates on WhatsApp
         </label>

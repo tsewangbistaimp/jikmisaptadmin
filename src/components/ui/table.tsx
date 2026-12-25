@@ -12,7 +12,7 @@ export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTab
 }
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn("bg-slate-50/80 dark:bg-slate-800/60", className)} {...props} />;
+  return <thead className={cn("border-b border-slate-100 dark:border-slate-800", className)} {...props} />;
 }
 
 /**
@@ -47,7 +47,7 @@ export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCell
   return (
     <th
       className={cn(
-        "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap dark:text-slate-400",
+        "px-4 py-3.5 text-left text-[13px] font-semibold text-slate-500 whitespace-nowrap dark:text-slate-400",
         className
       )}
       {...props}
@@ -56,5 +56,5 @@ export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCell
 }
 
 export function TD({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-3 text-slate-700 whitespace-nowrap dark:text-slate-300", className)} {...props} />;
+  return <td className={cn("px-4 py-3.5 text-slate-700 whitespace-nowrap dark:text-slate-300", className)} {...props} />;
 }

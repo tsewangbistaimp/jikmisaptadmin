@@ -91,7 +91,7 @@ export function ToolHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
       <div>
         <Link
           to="/investment-tools"
@@ -100,7 +100,7 @@ export function ToolHeader({
           <ArrowLeft className="h-3.5 w-3.5" />
           Real Estate Investment Tools
         </Link>
-        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{description}</p>
       </div>
       {actions && <div className="shrink-0">{actions}</div>}
@@ -150,7 +150,7 @@ export function SectionCard({
   return (
     <Card className={className}>
       <CardContent className={cn(title ? "p-5" : "p-5")}>
-        {title && <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>}
+        {title && <h3 className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{title}</h3>}
         {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
         <div className={title || description ? "mt-4" : undefined}>{children}</div>
       </CardContent>

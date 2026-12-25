@@ -44,7 +44,7 @@ export function StayPriceChange({
         </Button>
       </div>
     );
-  if (!quote) return <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 dark:bg-slate-800/60">Loading the new price…</p>;
+  if (!quote) return <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-500 dark:text-slate-400 dark:bg-slate-800/60">Loading the new price…</p>;
 
   const room = Number(quote.total_amount);
   const newTotal = onUseTotal ? (toPaisa(room) + toPaisa(extras)) / 100 : room;

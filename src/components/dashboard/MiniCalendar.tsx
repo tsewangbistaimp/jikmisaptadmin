@@ -56,15 +56,15 @@ export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }
         <button
           onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))}
           aria-label="Previous month"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <p className="text-sm font-semibold text-slate-800">{MONTH_LABEL.format(cursor)}</p>
+        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{MONTH_LABEL.format(cursor)}</p>
         <button
           onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))}
           aria-label="Next month"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -72,7 +72,7 @@ export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }
 
       <div className="grid grid-cols-7 gap-y-1 text-center">
         {WEEKDAYS.map((w) => (
-          <p key={w} className="text-[11px] font-medium text-slate-400">
+          <p key={w} className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
             {w}
           </p>
         ))}
@@ -92,8 +92,8 @@ export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }
                 className={cn(
                   (hasCheckIn || hasCheckOut) && "cursor-pointer hover:ring-2 hover:ring-brand-300",
                   "relative flex h-8 w-8 items-center justify-center rounded-full text-sm",
-                  !inMonth && "text-slate-300",
-                  inMonth && !isToday && "text-slate-700",
+                  !inMonth && "text-slate-400 dark:text-slate-500",
+                  inMonth && !isToday && "text-slate-700 dark:text-slate-300",
                   isToday && "bg-brand-500 font-semibold text-white"
                 )}
               >
@@ -112,7 +112,7 @@ export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }
 
       <Dialog open={!!selected} onClose={() => setSelected(null)} title={selected ? formatDate(selected) : ""} description="Guests arriving and leaving on this day" className="max-w-sm">
         {dayEvents.length === 0 ? (
-          <p className="text-sm text-slate-500">No check-ins or check-outs.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">No check-ins or check-outs.</p>
         ) : (
           <ul className="space-y-2">
             {dayEvents.map((e, i) => (

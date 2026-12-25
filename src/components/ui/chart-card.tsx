@@ -28,7 +28,7 @@ export function useChartExport(filename: string) {
       // oklch() colors Tailwind v4's default palette compiles to.
       const { default: html2canvas } = await import("html2canvas-pro");
       const isDark = document.documentElement.classList.contains("dark");
-      const canvas = await html2canvas(ref.current, { backgroundColor: isDark ? "#0f172a" : "#ffffff", scale: 2 });
+      const canvas = await html2canvas(ref.current, { backgroundColor: isDark ? "#1e1e22" : "#ffffff", scale: 2 });
       const link = document.createElement("a");
       link.download = `${filename.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -61,18 +61,18 @@ export function ChartToolbarButtons({
         disabled={downloading}
         title="Download as PNG"
         aria-label="Download chart as PNG"
-        className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+        className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
       >
-        {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+        {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
       </button>
       <button
         type="button"
         onClick={onFullscreen}
         title="View fullscreen"
         aria-label="View chart fullscreen"
-        className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+        className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
       >
-        <Maximize2 className="h-3.5 w-3.5" />
+        <Maximize2 className="h-4 w-4" />
       </button>
     </div>
   );
@@ -131,7 +131,7 @@ export function ChartCard({
       const { default: html2canvas } = await import("html2canvas-pro");
       const isDark = document.documentElement.classList.contains("dark");
       const canvas = await html2canvas(captureRef.current, {
-        backgroundColor: isDark ? "#0f172a" : "#ffffff",
+        backgroundColor: isDark ? "#1e1e22" : "#ffffff",
         scale: 2,
       });
       const link = document.createElement("a");
@@ -161,7 +161,7 @@ export function ChartCard({
               disabled={downloading}
               title="Download as PNG"
               aria-label="Download chart as PNG"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             >
               <Download className="h-4 w-4" />
             </button>
@@ -170,7 +170,7 @@ export function ChartCard({
               onClick={() => setFullscreen(true)}
               title="View fullscreen"
               aria-label="View chart fullscreen"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             >
               <Maximize2 className="h-4 w-4" />
             </button>

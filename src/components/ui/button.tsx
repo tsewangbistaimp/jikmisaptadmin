@@ -4,23 +4,23 @@ import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-[background-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-px active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 disabled:hover:translate-y-0 disabled:active:scale-100",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,opacity,scale] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 dark:focus-visible:ring-brand-400 dark:focus-visible:ring-offset-slate-900 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100",
   {
     variants: {
       variant: {
-        default: "bg-brand-500 text-white shadow-sm hover:bg-brand-600 hover:shadow-md",
-        secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200 hover:shadow-sm dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
+        default: "bg-brand-500 text-white hover:bg-brand-600",
+        secondary: "bg-slate-900 text-white hover:opacity-88 dark:bg-slate-100 dark:text-navy-900",
         outline:
-          "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
-        ghost: "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-        destructive: "bg-red-500 text-white shadow-sm hover:bg-red-600 hover:shadow-md",
-        link: "text-brand-600 underline-offset-4 hover:underline hover:translate-y-0 dark:text-brand-400 active:scale-100",
+          "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
+        ghost: "text-slate-900 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800",
+        destructive: "bg-red-50 text-red-700 hover:bg-red-100",
+        link: "text-brand-600 underline underline-offset-4 dark:text-brand-400 active:scale-100",
       },
       size: {
-        default: "h-11 px-4 py-2 md:h-10",
-        sm: "h-9 px-3 text-xs md:h-8",
-        lg: "h-12 px-6 text-base",
-        icon: "h-11 w-11 md:h-10 md:w-10",
+        default: "h-13 px-6 md:h-12",
+        sm: "h-11 px-4 text-sm",
+        lg: "h-14 px-8 text-base",
+        icon: "h-12 w-12",
       },
     },
     defaultVariants: {

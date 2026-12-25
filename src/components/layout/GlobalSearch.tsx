@@ -58,13 +58,13 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Dialog open={open} onClose={onClose} className="max-w-xl">
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
         <Input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by guest name, phone, booking ID, room, or passport…"
-          className="pl-9 h-11"
+          className="pl-11"
         />
       </div>
 
@@ -81,7 +81,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
 
         {guests.length > 0 && (
           <div className="mb-2">
-            <p className="px-1 py-1 text-xs font-semibold uppercase text-slate-400 dark:text-slate-500">Guests</p>
+            <p className="px-1 py-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Guests</p>
             {guests.map((g) => (
               <motion.button
                 key={g.id}
@@ -90,7 +90,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
                   navigate(`/guests?highlight=${g.id}`);
                   onClose();
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:bg-slate-900"
+                className="flex w-full items-center gap-2 min-h-11 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <User className="h-4 w-4 text-slate-400 dark:text-slate-500" />
                 <span className="font-medium text-slate-800 dark:text-slate-200">{g.full_name}</span>
@@ -102,7 +102,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
 
         {bookings.length > 0 && (
           <div className="mb-2">
-            <p className="px-1 py-1 text-xs font-semibold uppercase text-slate-400 dark:text-slate-500">Bookings</p>
+            <p className="px-1 py-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Bookings</p>
             {bookings.map((b) => (
               <motion.button
                 key={b.id}
@@ -111,7 +111,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
                   navigate(`/bookings?highlight=${b.id}`);
                   onClose();
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:bg-slate-900"
+                className="flex w-full items-center gap-2 min-h-11 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ClipboardList className="h-4 w-4 text-slate-400 dark:text-slate-500" />
                 <span className="font-medium text-slate-800 dark:text-slate-200">{b.booking_number}</span>
@@ -122,7 +122,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
 
         {rooms.length > 0 && (
           <div>
-            <p className="px-1 py-1 text-xs font-semibold uppercase text-slate-400 dark:text-slate-500">Rooms</p>
+            <p className="px-1 py-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Rooms</p>
             {rooms.map((r) => (
               <motion.button
                 key={r.id}
@@ -131,7 +131,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
                   navigate(`/rooms?highlight=${r.id}`);
                   onClose();
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:bg-slate-900"
+                className="flex w-full items-center gap-2 min-h-11 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <DoorClosed className="h-4 w-4 text-slate-400 dark:text-slate-500" />
                 <span className="font-medium text-slate-800 dark:text-slate-200">Room {r.room_number}</span>

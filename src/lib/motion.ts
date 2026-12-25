@@ -5,21 +5,21 @@
 // stays consistent (same speed/feel) instead of hand-rolled one-off values.
 //
 // Timing scale (ms), per the app's animation spec:
-//   fast    120   — micro state changes (icon, tiny hover)
-//   normal  200   — default interactive transitions (buttons, badges)
-//   medium  250   — page/card entrances
-//   slow    350   — larger surfaces (modals, drawers, sheets)
+//   fast    160   — micro state changes (icon, tiny hover, press)
+//   normal  260   — default interactive transitions (buttons, badges)
+//   medium  260   — card and dialog entrances
+//   slow    400   — pages and larger surfaces (drawers, sheets)
 // ============================================================================
 
 export const DURATION = {
-  fast: 0.12,
-  normal: 0.2,
-  medium: 0.25,
-  slow: 0.35,
+  fast: 0.16,
+  normal: 0.26,
+  medium: 0.26,
+  slow: 0.4,
 } as const;
 
 // Framer Motion transition presets
-export const EASE_OUT = [0.16, 1, 0.3, 1] as const; // snappy, decisive ease-out
+export const EASE_OUT = [0.215, 0.61, 0.355, 1] as const; // calm ease-out, same as the guest website
 export const SPRING_SNAPPY = { type: "spring", stiffness: 420, damping: 32, mass: 0.7 } as const;
 export const SPRING_SOFT = { type: "spring", stiffness: 300, damping: 30, mass: 0.8 } as const;
 
@@ -27,8 +27,8 @@ export const SPRING_SOFT = { type: "spring", stiffness: 300, damping: 30, mass: 
 // Page transitions (AppLayout)
 // ---------------------------------------------------------------------------
 export const pageVariants = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.medium, ease: EASE_OUT } },
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0, transition: { duration: DURATION.slow, ease: EASE_OUT } },
   exit: { opacity: 0, y: -8, transition: { duration: DURATION.fast, ease: EASE_OUT } },
 };
 
@@ -36,7 +36,7 @@ export const pageVariants = {
 // Card / surface entrance (fade + slide up)
 // ---------------------------------------------------------------------------
 export const fadeUp = {
-  initial: { opacity: 0, y: 10 },
+  initial: { opacity: 0, y: 18 },
   animate: { opacity: 1, y: 0, transition: { duration: DURATION.medium, ease: EASE_OUT } },
 };
 

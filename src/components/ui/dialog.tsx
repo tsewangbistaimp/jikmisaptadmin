@@ -33,13 +33,13 @@ export function Dialog({ open, onClose, title, description, children, className 
         // whole tree mounted until its animated descendants (backdrop +
         // card) finish playing their exit animations, instead of the
         // dialog just vanishing instantly on close.
-        <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           <motion.div
             variants={backdropFade}
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50"
             onClick={onClose}
           />
           <motion.div
@@ -48,21 +48,21 @@ export function Dialog({ open, onClose, title, description, children, className 
             animate="animate"
             exit="exit"
             className={cn(
-              "relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900 dark:border dark:border-slate-800",
+              "relative z-10 max-h-[92dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-t-4xl bg-white p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:max-h-[90vh] sm:rounded-4xl sm:p-6 dark:border dark:border-slate-800 dark:bg-slate-900",
               className
             )}
           >
-            <div className="flex items-start justify-between mb-4">
+            <div className="mb-5 flex items-start justify-between gap-3">
               <div>
-                {title && <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{title}</h2>}
-                {description && <p className="text-sm text-slate-500 mt-0.5 dark:text-slate-400">{description}</p>}
+                {title && <h2 className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">{title}</h2>}
+                {description && <p className="text-sm text-slate-500 mt-1 dark:text-slate-400">{description}</p>}
               </div>
               <button
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 md:h-8 md:w-8 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+                className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-900 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
             {children}
@@ -94,10 +94,10 @@ export function ConfirmDialog({
 }) {
   return (
     <Dialog open={open} onClose={onClose} title={title} description={description} className="max-w-sm">
-      <div className="flex justify-end gap-2 mt-2">
+      <div className="mt-2 flex justify-end gap-2">
         <button
           onClick={onClose}
-          className="h-9 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="h-12 rounded-full border border-slate-200 px-5 text-[15px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
         >
           Cancel
         </button>
@@ -105,7 +105,7 @@ export function ConfirmDialog({
           onClick={onConfirm}
           disabled={loading}
           className={cn(
-            "h-9 rounded-xl px-4 text-sm font-medium text-white disabled:opacity-50",
+            "h-12 rounded-full px-5 text-[15px] font-semibold text-white transition-colors disabled:opacity-50",
             destructive ? "bg-red-500 hover:bg-red-600" : "bg-brand-500 hover:bg-brand-600"
           )}
         >

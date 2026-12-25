@@ -161,7 +161,7 @@ export default function ServiceRequests() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Service Requests</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Service Requests</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Guest requests like cleaning, towels, repairs or a taxi. Assign a staff member and update the status as it
             moves along.{!isAdmin && " Only admin can delete requests."}
@@ -203,10 +203,10 @@ export default function ServiceRequests() {
             <TBody>
               {rows.map((r) => (
                 <TR key={r.id}>
-                  <TD className="whitespace-nowrap text-slate-500">SR-{r.request_no}</TD>
+                  <TD className="whitespace-nowrap text-slate-500 dark:text-slate-400">SR-{r.request_no}</TD>
                   <TD>
                     <p className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
-                      {r.source === "ai" && <Bot className="h-3.5 w-3.5 text-violet-500" aria-label="Added by the AI" />}
+                      {r.source === "ai" && <Bot className="h-3.5 w-3.5 text-violet-500 dark:text-violet-400" aria-label="Added by the AI" />}
                       {r.title}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -231,7 +231,7 @@ export default function ServiceRequests() {
                       value={r.status}
                       onChange={(e) => setStatus(r, e.target.value as Status)}
                       aria-label="Status"
-                      className="h-8 min-w-32 text-xs"
+                      className="h-11 min-w-40"
                     >
                       {(Object.keys(STATUS) as Status[]).map((s) => (
                         <option key={s} value={s}>{STATUS[s].label}</option>
@@ -239,7 +239,7 @@ export default function ServiceRequests() {
                     </Select>
                   </TD>
                   <TD className="text-sm">{r.assignee?.full_name ?? "—"}</TD>
-                  <TD className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(r.created_at)}</TD>
+                  <TD className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{formatDateTime(r.created_at)}</TD>
                   <TD>
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="outline" onClick={() => setEditing(r)} aria-label="Edit">
@@ -247,7 +247,7 @@ export default function ServiceRequests() {
                       </Button>
                       {isAdmin && (
                         <Button size="sm" variant="outline" onClick={() => setDeleting(r)} aria-label="Delete">
-                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                          <Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
                         </Button>
                       )}
                     </div>

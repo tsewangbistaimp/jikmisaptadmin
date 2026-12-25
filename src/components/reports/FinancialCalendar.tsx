@@ -65,7 +65,7 @@ export function FinancialCalendar({
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{MONTH_LABEL.format(month)}</p>
+        <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">{MONTH_LABEL.format(month)}</p>
         <button
           onClick={() => onMonthChange(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
           aria-label="Next month"

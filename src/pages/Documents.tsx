@@ -137,7 +137,7 @@ export default function Documents() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             PDFs the AI assistant can share: house rules, welcome guide, menu and more. Guests only PDFs are private and
             go only to verified guests. Switched-off PDFs are never shared. The AI also answers questions from the text
@@ -204,7 +204,7 @@ export default function Documents() {
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(d)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
                       {isAdmin && (
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(d)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                        <Button size="sm" variant="outline" onClick={() => setDeleting(d)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></Button>
                       )}
                     </div>
                   </TD>
@@ -344,7 +344,7 @@ function DocumentForm({
             <option value="guests_only">Guests only: verified guests</option>
           </Select>
           {visibilityChanged && (
-            <p className="mt-1 text-xs text-amber-600">Changing this needs the PDF again: choose the file below.</p>
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Changing this needs the PDF again: choose the file below.</p>
           )}
         </div>
         <div>

@@ -74,13 +74,13 @@ export default function Guests() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Guests</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Guests</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">{guests.length} guests on record</p>
       </div>
 
       <Card className="p-4">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search guests…" className="pl-9" />
         </div>
       </Card>
@@ -108,7 +108,7 @@ export default function Guests() {
                     <TR key={g.id} className="cursor-pointer" onClick={() => setSelected(g)}>
                       <TD className="font-medium text-slate-900 dark:text-slate-100">
                         <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-navy-500 to-navy-700 text-xs font-semibold text-white dark:from-navy-400 dark:to-navy-600">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-xs font-semibold text-white">
                             {initials(g.full_name)}
                           </div>
                           {g.full_name}
@@ -131,7 +131,7 @@ export default function Guests() {
                   onClick={() => setSelected(g)}
                   className="flex w-full items-center gap-3 p-4 text-left active:bg-slate-50 dark:active:bg-slate-800/60"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-navy-500 to-navy-700 text-sm font-semibold text-white dark:from-navy-400 dark:to-navy-600">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-sm font-semibold text-white">
                     {initials(g.full_name)}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -342,7 +342,7 @@ function GuestProfileDialog({
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Guest Details (from booking)</p>
+          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Guest Details (from booking)</p>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Info label="Phone" value={guest.phone ?? "—"} />
             <Info label="Guests" value={String(guest.guest_count)} />
@@ -352,7 +352,7 @@ function GuestProfileDialog({
         </div>
 
         <div>
-          <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+          <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
             <IdCard className="h-3.5 w-3.5" /> Guest ID Photo
           </p>
           {idPhotoUrl ? (
@@ -368,13 +368,13 @@ function GuestProfileDialog({
 
         {guest.notes && (
           <div>
-            <p className="text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Notes</p>
+            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{guest.notes}</p>
           </div>
         )}
 
         <div>
-          <p className="mb-2 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Booking History &amp; Invoices</p>
+          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booking History &amp; Invoices</p>
           {loading ? (
             <PageLoader />
           ) : bookings.length === 0 ? (
@@ -382,7 +382,7 @@ function GuestProfileDialog({
           ) : (
             <ul className="max-h-64 space-y-2 overflow-y-auto scrollbar-thin">
               {bookings.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm">
+                <li key={b.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-slate-800 dark:text-slate-200">
                       {b.booking_number} · Room {b.room?.room_number}
@@ -410,13 +410,13 @@ function GuestProfileDialog({
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Payment History</p>
+          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payment History</p>
           {payments.length === 0 ? (
             <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
           ) : (
             <ul className="max-h-48 space-y-1.5 overflow-y-auto scrollbar-thin">
               {payments.map((t) => (
-                <li key={t.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm">
+                <li key={t.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
                   <div>
                     <p className="font-medium capitalize text-slate-800 dark:text-slate-200">
                       {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
@@ -432,7 +432,7 @@ function GuestProfileDialog({
 
         {refunds.length > 0 && (
           <div>
-            <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+            <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
               <Undo2 className="h-3.5 w-3.5" /> Refund History
             </p>
             <ul className="max-h-40 space-y-1.5 overflow-y-auto scrollbar-thin">
@@ -440,7 +440,7 @@ function GuestProfileDialog({
                 <li key={t.id} className="flex items-center justify-between rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-sm">
                   <div>
                     <p className="font-medium text-rose-700 dark:text-rose-400">{PAYMENT_METHOD_LABELS[t.payment_method]}</p>
-                    <p className="text-xs text-rose-400 dark:text-rose-500">{formatDateTime(t.created_at)}</p>
+                    <p className="text-xs text-rose-600 dark:text-rose-400">{formatDateTime(t.created_at)}</p>
                   </div>
                   <p className="font-semibold text-rose-600 dark:text-rose-400">−{formatCurrency(t.amount)}</p>
                 </li>
@@ -588,7 +588,7 @@ function GuestEditDialog({
               type="button"
               onClick={() => idFileInputRef.current?.click()}
               disabled={idPhotoUploading}
-              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-500 hover:border-brand-300 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/15"
+              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 hover:border-brand-300 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/15"
             >
               {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
               <span className="text-sm font-medium">{idPhotoUploading ? "Uploading…" : "Add guest ID photo"}</span>
@@ -673,12 +673,12 @@ function DoorPassword({ value }: { value: string | null }) {
 
   return (
     <div>
-      <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+      <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
         <KeyRound className="h-3.5 w-3.5" /> Door Password
       </p>
       {value ? (
         <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+          <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-slate-900 dark:bg-slate-800 dark:text-slate-100">
             {shown ? value : "•".repeat(Math.min(value.length, 8))}
           </span>
           <button
@@ -707,9 +707,9 @@ function DoorPassword({ value }: { value: string | null }) {
 
 function StatBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 dark:bg-slate-900 px-3 py-2.5">
+    <div className="rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2.5">
       <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
-      <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{value}</p>
+      <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{value}</p>
     </div>
   );
 }
