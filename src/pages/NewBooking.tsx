@@ -34,13 +34,14 @@ import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StayDatesField } from "@/components/bookings/StayDatesField";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { useBookingPrice } from "@/hooks/useBookingPrice";
 import { bookingFormSchema, type BookingFormValues } from "@/lib/schemas";
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, PRICING_METHOD_LABELS } from "@/lib/constants";
 import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
-import { formatCurrency, formatDate, nightsBetween, todayISO, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, nightsBetween, cn } from "@/lib/utils";
 import { paymentStatusTone } from "@/lib/badge-tones";
 import type { Guest, Room, Service } from "@/lib/database.types";
 
@@ -157,6 +158,7 @@ export default function NewBooking() {
   const [stepTried, setStepTried] = React.useState(false);
   // The booking is saved and the form is about to close.
   const [saved, setSaved] = React.useState(false);
+  const datesRef = React.useRef<HTMLButtonElement>(null);
   const roomsRef = React.useRef<HTMLFieldSetElement>(null);
   const pageRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -178,7 +180,8 @@ export default function NewBooking() {
     defaultValues: {
       room_id: "",
       guest_count: 1,
-      check_in: todayISO(),
+      check_in: "",
+      check_out: "",
       booking_source: "walk_in",
       total_amount: 0,
       advance_paid: 0,
@@ -581,7 +584,6 @@ export default function NewBooking() {
 
   // ---- steps ----
   const datesValid = !!checkIn && !!checkOut && checkOut > checkIn;
-  const checkOutError = errors.check_out?.message ?? (checkIn && checkOut && !datesValid ? "Check-out must be after check-in" : undefined);
   const stayReady = datesValid && !!roomId;
   const guestReady =
     !idDocUploading &&
@@ -642,7 +644,8 @@ export default function NewBooking() {
     if (step === STAY) {
       const ok = await trigger(["check_in", "check_out", "room_id"], { shouldFocus: true });
       if (!ok || !stayReady) {
-        if (datesValid && !roomId) roomsRef.current?.scrollIntoView({ block: "center" });
+        if (!datesValid) datesRef.current?.focus();
+        else if (!roomId) roomsRef.current?.scrollIntoView({ block: "center" });
         return;
       }
       if (checkingAvailability) {
@@ -733,26 +736,23 @@ export default function NewBooking() {
 
             {step === STAY && (
               <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="check_in">Check-in Date</Label>
-                  <IconField icon={CalendarDays}>
-                    <Input id="check_in" type="date" {...register("check_in")} error={errors.check_in?.message} />
-                  </IconField>
-                  <FieldError message={errors.check_in?.message} />
-                </div>
-                <div>
-                  <Label htmlFor="check_out">Check-out Date</Label>
-                  <IconField icon={CalendarDays}>
-                    <Input id="check_out" type="date" {...register("check_out")} error={checkOutError} />
-                  </IconField>
-                  <FieldError message={checkOutError} />
-                </div>
+                <StayDatesField
+                  ref={datesRef}
+                  className="sm:col-span-2"
+                  checkIn={checkIn}
+                  checkOut={checkOut}
+                  onChange={(from, to) => {
+                    setValue("check_in", from, { shouldValidate: true });
+                    setValue("check_out", to, { shouldValidate: true });
+                  }}
+                  error={errors.check_in || errors.check_out ? "Choose the check-in and check-out dates" : undefined}
+                />
 
                 <fieldset ref={roomsRef} className="min-w-0 sm:col-span-2">
                   <legend className="mb-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">Room</legend>
                   <p className="mb-2.5 text-xs text-slate-500 dark:text-slate-400">
                     {!datesValid
-                      ? "Pick check-in and check-out dates to see which rooms are free."
+                      ? "Choose the dates to see which rooms are free."
                       : checkingAvailability
                         ? "Checking which rooms are free…"
                         : `Availability for ${formatDate(checkIn)} – ${formatDate(checkOut)}.`}
