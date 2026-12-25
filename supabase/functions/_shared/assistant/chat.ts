@@ -265,8 +265,14 @@ export async function handleWebsiteMessage(
     return { status: "invalid", reply: null, error: "Invalid chat. Please refresh the page." };
   }
 
+  // Database requests that don't need each other's answers run together
+  // everywhere below, so the guest waits once instead of once per request.
+  const [settings, found] = await Promise.all([
+    repo.getSettings(),
+    isValidToken(input.token) ? hashToken(input.token).then((h) => repo.findWebsiteConversation(h)) : null,
+  ]);
+
   // 2. Is the AI switched ON (and set to a model we know the price of)?
-  const settings = await repo.getSettings();
   if (!settings || !settings.enabled) return { status: "off", reply: REPLIES.off };
   if (!isKnownModel(settings.model)) {
     console.error("assistant: ai_settings.model has no known price:", settings.model);
@@ -276,11 +282,8 @@ export async function handleWebsiteMessage(
   const hourAgo = new Date(now().getTime() - HOUR_MS).toISOString();
 
   // 3. Find the guest's chat, or start a new one.
-  let conversation: Conversation | null = null;
+  let conversation: Conversation | null = found;
   let newToken: string | undefined;
-  if (isValidToken(input.token)) {
-    conversation = await repo.findWebsiteConversation(await hashToken(input.token));
-  }
   if (!conversation) {
     if ((await repo.countNewConversationsSince(hourAgo)) >= MAX_NEW_CHATS_PER_HOUR) {
       return { status: "busy", reply: REPLIES.busy };
@@ -304,12 +307,15 @@ export async function handleWebsiteMessage(
   }
 
   // 5. Messages per chat per hour.
-  if ((await repo.countGuestMessagesSince(conversation.id, hourAgo)) >= MAX_GUEST_MESSAGES_PER_HOUR) {
+  const [guestMessages, spent] = await Promise.all([
+    repo.countGuestMessagesSince(conversation.id, hourAgo),
+    repo.spentUsdSince(nepalMonthStartIso(now())),
+  ]);
+  if (guestMessages >= MAX_GUEST_MESSAGES_PER_HOUR) {
     return withToken({ status: "limited", reply: REPLIES.tooMany });
   }
 
   // 6. Monthly budget.
-  const spent = await repo.spentUsdSince(nepalMonthStartIso(now()));
   if (spent >= settings.monthly_budget_usd) {
     await repo.saveMessage(conversation.id, "guest", message);
     await repo.touchConversation(conversation.id);
@@ -318,8 +324,11 @@ export async function handleWebsiteMessage(
 
   // 7. Save the guest message, then ask the AI with only the recent history.
   await repo.saveMessage(conversation.id, "guest", message);
-  await repo.touchConversation(conversation.id);
-  const out = await generateReply(conversation, message, settings, deps, "website");
+  const [context] = await Promise.all([
+    loadReplyContext(conversation, repo),
+    repo.touchConversation(conversation.id),
+  ]);
+  const out = await generateReply(conversation, message, settings, deps, "website", context);
   if (!out.reply) return withToken({ status: "error", reply: REPLIES.error });
   return withToken({
     status: "ok",
@@ -336,6 +345,40 @@ export const WHATSAPP_NOTE =
   "This chat is on WhatsApp. Keep replies short. Plain text only: for bold use *single asterisks*, never markdown. " +
   "Room videos and PDFs you choose are sent as separate WhatsApp messages right after your reply.";
 
+/** What the AI needs to know before it answers. */
+export interface ReplyContext {
+  recent: StoredMessage[];
+  knowledge: KnowledgeItem[];
+}
+
+/** Loads the recent messages and the apartment information together. Call it
+ *  after the newest guest message is saved. */
+export async function loadReplyContext(conversation: Conversation, repo: ChatRepo): Promise<ReplyContext> {
+  const [recent, knowledge] = await Promise.all([
+    repo.recentMessages(conversation.id, HISTORY_LIMIT),
+    loadKnowledge(conversation.verified_booking_id ?? null, repo),
+  ]);
+  return { recent, knowledge };
+}
+
+// The apartment information. If it can't be loaded, answer with the
+// basic rules only (the AI then sends questions to reception).
+// A guest who passed the booking check (Step 6) with an active booking also
+// gets the "Guests only" items.
+async function loadKnowledge(verifiedBookingId: string | null, repo: ChatRepo): Promise<KnowledgeItem[]> {
+  const noted = (err: unknown): KnowledgeItem[] => {
+    console.error("assistant: could not load AI Knowledge:", err instanceof Error ? err.message : err);
+    return [];
+  };
+  const guestsOnly = async (): Promise<KnowledgeItem[]> => {
+    if (!verifiedBookingId) return [];
+    const booking = await repo.bookingSummary(verifiedBookingId);
+    return unlocksGuestInfo(booking?.booking_status) ? await repo.guestsOnlyKnowledge() : [];
+  };
+  const [everyone, guests] = await Promise.all([repo.publicKnowledge().catch(noted), guestsOnly().catch(noted)]);
+  return [...everyone, ...guests];
+}
+
 /**
  * Asks the AI for a reply to a chat whose newest guest message is already
  * saved (website and WhatsApp share this). Saves the tokens and cost, and
@@ -348,33 +391,20 @@ export async function generateReply(
   settings: AiSettings,
   deps: ChatDeps,
   channel: Channel,
+  context: ReplyContext,
 ): Promise<{ reply: string | null; media: MediaAttachment[] }> {
   const now = deps.now ?? (() => new Date());
   const { repo, ai } = deps;
-  const history = toChatTurns(await repo.recentMessages(conversation.id, HISTORY_LIMIT));
+  const history = toChatTurns(context.recent);
   if (history.length === 0) history.push({ role: "user", content: message });
 
-  // The apartment information. If it can't be loaded, answer with the
-  // basic rules only (the AI then sends questions to reception).
-  // A guest who passed the booking check (Step 6) with an active booking also
-  // gets the "Guests only" items.
   const bookingCtx: BookingContext = {
     conversationId: conversation.id,
     verifiedBookingId: conversation.verified_booking_id ?? null,
   };
   const mediaCtx: MediaContext = { attachments: [] };
   const docCtx: DocumentContext = { attachments: [] };
-  let knowledge: KnowledgeItem[] = [];
-  try {
-    knowledge = await repo.publicKnowledge();
-    if (bookingCtx.verifiedBookingId) {
-      const booking = await repo.bookingSummary(bookingCtx.verifiedBookingId);
-      if (unlocksGuestInfo(booking?.booking_status)) knowledge = [...knowledge, ...(await repo.guestsOnlyKnowledge())];
-    }
-  } catch (err) {
-    console.error("assistant: could not load AI Knowledge:", err instanceof Error ? err.message : err);
-  }
-  const { prompt, skipped } = buildSystemPrompt(knowledge);
+  const { prompt, skipped } = buildSystemPrompt(context.knowledge);
   if (skipped > 0) console.warn(`assistant: ${skipped} AI Knowledge item(s) left out (size limit)`);
 
   // Today's date goes in a short system note after the guest's message (not
@@ -438,7 +468,8 @@ export async function generateReply(
     console.error("assistant: AI call failed:", err instanceof Error ? err.message : err);
   }
 
-  if (used.calls > 0) {
+  const saveUsage = async () => {
+    if (used.calls === 0) return;
     await repo.saveUsage({
       conversation_id: conversation.id,
       model: settings.model,
@@ -447,12 +478,19 @@ export async function generateReply(
       output_tokens: used.output,
       cost_usd: Math.round(used.cost * 1_000_000) / 1_000_000,
     });
+  };
+
+  if (!replyText) {
+    await saveUsage();
+    return { reply: null, media: [] };
   }
 
-  if (!replyText) return { reply: null, media: [] };
-
-  await repo.saveMessage(conversation.id, "assistant", replyText);
-  await repo.touchConversation(conversation.id);
+  await Promise.all([
+    // The guest still gets the answer if only its cost could not be saved.
+    saveUsage().catch((err) => console.error("assistant:", err instanceof Error ? err.message : err)),
+    repo.saveMessage(conversation.id, "assistant", replyText),
+    repo.touchConversation(conversation.id),
+  ]);
   return { reply: replyText, media: [...mediaCtx.attachments, ...docCtx.attachments] };
 }
 
