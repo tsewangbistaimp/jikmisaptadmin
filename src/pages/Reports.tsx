@@ -53,8 +53,9 @@ import {
   growthPct,
   type DateRangePreset,
 } from "@/lib/report-helpers";
-import { amountToCollect, isLive, isStay, unpaidAfterCheckout } from "@/lib/money";
+import { amountToCollect, isStay, unpaidAfterCheckout } from "@/lib/money";
 import { addDaysISO, addMonthsISO, calendarDate, calendarDateISO, monthStartISO, nepalDay } from "@/lib/nepal-time";
+import { occupiedRoomIds } from "@/lib/stays";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Room } from "@/lib/database.types";
 
@@ -235,9 +236,7 @@ export default function Reports() {
   const expensesYear = expenseTotal(yearRange.from, yearRange.to);
 
   const today = todayRange.from;
-  const occupiedTodayRoomIds = new Set(
-    bookings.filter((b) => isLive(b) && b.check_in <= today && b.check_out > today).map((b) => b.room_id)
-  );
+  const occupiedTodayRoomIds = occupiedRoomIds(bookings, today);
   const underMaintenanceRooms = rooms.filter((r) => r.status === "maintenance").length;
   const occupiedRooms = rooms.filter((r) => occupiedTodayRoomIds.has(r.id)).length;
   const occupancyRate = rooms.length > 0 ? Math.round((occupiedRooms / rooms.length) * 100) : 0;
@@ -602,9 +601,7 @@ export default function Reports() {
     .reduce((s, t) => s + netTransactionAmount(t), 0);
   const closingCheckIns = bookings.filter((b) => b.check_in === closingDate && isStay(b));
   const closingCheckOuts = bookings.filter((b) => b.check_out === closingDate && isStay(b));
-  const closingOccupiedRoomIds = new Set(
-    bookings.filter((b) => isLive(b) && b.check_in <= closingDate && b.check_out > closingDate).map((b) => b.room_id)
-  );
+  const closingOccupiedRoomIds = occupiedRoomIds(bookings, closingDate);
   const closingOccupancyRate = rooms.length > 0 ? Math.round((rooms.filter((r) => closingOccupiedRoomIds.has(r.id)).length / rooms.length) * 100) : 0;
 
   const exportClosingExcel = async () => {

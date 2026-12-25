@@ -39,8 +39,9 @@ import {
 import { MiniCalendar, type CalendarEvent } from "@/components/dashboard/MiniCalendar";
 import { useChartExport, ChartToolbarButtons, ChartFullscreenDialog } from "@/components/ui/chart-card";
 import { countByDay, countByWeek, countByMonth, sumByDay, sumByMonth, monthOverMonthChange, daysAgoISO } from "@/lib/dashboard-helpers";
-import { amountToCollect, isCalledOff, isLive, isStay, LIVE_STATUSES, netIncome, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
+import { amountToCollect, isCalledOff, isStay, LIVE_STATUSES, netIncome, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
 import { addMonthsISO, monthStartISO, nepalDayStart, nepalMonth } from "@/lib/nepal-time";
+import { leavesToday, occupiedRoomIds } from "@/lib/stays";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Room } from "@/lib/database.types";
 
@@ -221,17 +222,16 @@ export default function Dashboard() {
 
   const checkInsToday = stays.filter((b) => b.check_in === today).length;
   const checkInsYesterday = stays.filter((b) => b.check_in === yesterday).length;
-  const checkOutsToday = bookings.filter((b) => b.check_out === today && b.booking_status === "checked_in").length;
+  const checkOutsToday = bookings.filter((b) => leavesToday(b, today)).length;
   const checkOutsYesterday = stays.filter((b) => b.check_out === yesterday).length;
 
   // Occupancy is calculated live from booking dates (a room is "occupied
   // today" if a confirmed/checked-in booking's date range covers today),
   // never from a stored room.status flag — that field can only mean
   // "available" / "cleaning" / "maintenance" now, all independent of dates.
-  const occupiedTodayRoomIds = new Set(
-    bookings.filter((b) => isLive(b) && b.check_in <= today && b.check_out > today).map((b) => b.room_id)
-  );
-  const underMaintenanceRooms = rooms.filter((r) => r.status === "maintenance").length;
+  const occupiedTodayRoomIds = occupiedRoomIds(bookings, today);
+  // A room with a guest in it counts as occupied, not as under maintenance too.
+  const underMaintenanceRooms = rooms.filter((r) => r.status === "maintenance" && !occupiedTodayRoomIds.has(r.id)).length;
   const occupiedRooms = rooms.filter((r) => occupiedTodayRoomIds.has(r.id)).length;
   const availableRooms = Math.max(rooms.length - occupiedRooms - underMaintenanceRooms, 0);
 
@@ -304,7 +304,7 @@ export default function Dashboard() {
   );
 
   const arrivalsToday = stays.filter((b) => b.check_in === today);
-  const departuresToday = bookings.filter((b) => b.check_out === today && b.booking_status === "checked_in");
+  const departuresToday = bookings.filter((b) => leavesToday(b, today));
 
   const checkInOutTotal = checkInsToday + checkOutsToday;
   const checkInPct = checkInOutTotal > 0 ? Math.round((checkInsToday / checkInOutTotal) * 100) : 0;
