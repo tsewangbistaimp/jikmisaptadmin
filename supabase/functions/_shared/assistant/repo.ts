@@ -398,10 +398,21 @@ export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
       return count ?? 0;
     },
 
-    async saveWhatsAppGuestMessage(conversationId: string, content: string, whatsappMessageId: string): Promise<boolean> {
+    async saveWhatsAppGuestMessage(
+      conversationId: string,
+      content: string,
+      whatsappMessageId: string,
+      isAudio: boolean,
+    ): Promise<boolean> {
       const { error } = await db
         .from("ai_messages")
-        .insert({ conversation_id: conversationId, sender: "guest", content, whatsapp_message_id: whatsappMessageId });
+        .insert({
+          conversation_id: conversationId,
+          sender: "guest",
+          content,
+          whatsapp_message_id: whatsappMessageId,
+          ...(isAudio ? { audio_status: "saving" } : {}),
+        });
       if (!error) return true;
       if (error.code === "23505") return false; // Meta sent the same message again
       throw new Error("Could not save the message");

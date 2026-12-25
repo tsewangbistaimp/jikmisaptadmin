@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { AlertCircle, ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, Send, UserRound } from "lucide-react";
+import { VoiceMessage } from "@/components/chats/VoiceMessage";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,8 @@ import { cn, formatDateTime } from "@/lib/utils";
 // New messages and changes show up by themselves (useLiveChats).
 // Messages we send on WhatsApp show Sending, Sent, Delivered, Read or
 // "Not delivered" (DeliveryTick). While the WhatsApp AI is switched off,
-// guest messages are still saved here and wait for staff.
+// guest messages are still saved here and wait for staff. Guests' voice
+// messages can be played (VoiceMessage).
 
 interface ChatRow {
   id: string;
@@ -45,6 +47,10 @@ interface MessageRow {
   /** Only for messages sent on WhatsApp since the ticks were added. */
   delivery_status: "sending" | "sent" | "delivered" | "read" | "failed" | null;
   delivery_error: string | null;
+  /** Only for guests' WhatsApp voice messages since recordings are kept. */
+  audio_status: "saving" | "ready" | "failed" | null;
+  audio_path: string | null;
+  audio_seconds: number | null;
 }
 
 /** How often to check for changes while there is no live connection. */
@@ -260,7 +266,7 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
     const no = ++loadNo.current;
     const { data, error } = await supabase
       .from("ai_messages")
-      .select("id, sender, content, created_at, delivery_status, delivery_error, author:profiles!ai_messages_staff_id_fkey(full_name)")
+      .select("id, sender, content, created_at, delivery_status, delivery_error, audio_status, audio_path, audio_seconds, author:profiles!ai_messages_staff_id_fkey(full_name)")
       .eq("conversation_id", chat.id)
       .order("created_at", { ascending: false })
       .limit(200);
@@ -416,7 +422,11 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
                     m.sender === "staff" && "rounded-br-md bg-[#1c1e2b] text-white",
                   )}
                 >
-                  {m.content}
+                  {m.audio_status ? (
+                    <VoiceMessage status={m.audio_status} path={m.audio_path} seconds={m.audio_seconds} createdAt={m.created_at} />
+                  ) : (
+                    m.content
+                  )}
                 </div>
                 {m.sender !== "guest" && <DeliveryTick message={m} />}
               </div>

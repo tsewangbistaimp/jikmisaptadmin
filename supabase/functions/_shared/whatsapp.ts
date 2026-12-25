@@ -253,6 +253,8 @@ export type UploadResult =
   | { ok: false; error: WhatsAppError };
 
 export const REQUEST_TIMEOUT_MS = 15_000;
+/** Fetching a recording can take longer than a normal request. */
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 /** How long to wait before trying a refused message once more. */
 export const RETRY_AFTER_MS = 1_000;
 /** Short problems on WhatsApp's side, where trying again soon can help. */
@@ -262,18 +264,36 @@ const RETRY_CODES = new Set([1, 2, 130429, 131000, 131016]);
 interface MetaBody {
   id?: unknown;
   messages?: { id?: unknown }[];
+  url?: unknown;
+  mime_type?: unknown;
+  file_size?: unknown;
 }
+
+export type MediaResult =
+  | { ok: true; bytes: Uint8Array; type: string }
+  | { ok: false; error: WhatsAppError };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Is this address one of Meta's own file servers? */
+export function isMetaFileUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && /(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLike = fetch, retryAfterMs = RETRY_AFTER_MS) {
-  const base = `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}`;
+  const root = `https://graph.facebook.com/${config.apiVersion}`;
+  const base = `${root}/${config.phoneNumberId}`;
   const auth = { Authorization: `Bearer ${config.accessToken}` };
 
-  async function call(path: string, init: RequestInit): Promise<{ ok: true; body: MetaBody } | { ok: false; error: WhatsAppError }> {
+  async function call(path: string, init: RequestInit, from = base): Promise<{ ok: true; body: MetaBody } | { ok: false; error: WhatsAppError }> {
     let res: Response;
     try {
-      res = await fetchImpl(`${base}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      res = await fetchImpl(`${from}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch (e) {
       const timedOut = e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError");
       return {
@@ -372,6 +392,35 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
     /** Sends a PDF from a link. Meta downloads it, so a short-lived link works. */
     async sendDocumentLink(to: string, link: string, filename: string, caption: string): Promise<SendResult> {
       return await sendFreeForm(to, { type: "document", document: { link, filename, caption } });
+    },
+
+    /** Fetches a file a guest sent: first its address (valid for 5 minutes),
+     *  then the file itself.
+     *  https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media */
+    async downloadMedia(mediaId: string, maxBytes: number): Promise<MediaResult> {
+      const fail = (message: string, retryable: boolean): MediaResult => ({ ok: false, error: { code: 0, message, retryable } });
+      if (!/^[A-Za-z0-9_-]{1,200}$/.test(mediaId)) return fail("WhatsApp sent a wrong file id.", false);
+      const r = await call(`/${mediaId}?phone_number_id=${config.phoneNumberId}`, { headers: auth }, root);
+      if (!r.ok) return r;
+      const { url, mime_type: type, file_size: size } = r.body;
+      // Our access token goes with the request, so only ever to Meta.
+      if (typeof url !== "string" || typeof type !== "string" || !isMetaFileUrl(url)) {
+        return fail("WhatsApp returned no usable address for the file.", false);
+      }
+      if (Number(size) > maxBytes) return fail("The file is too big.", false);
+      try {
+        const res = await fetchImpl(url, { headers: auth, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+        if (!res.ok) {
+          await res.body?.cancel();
+          return fail(`WhatsApp did not give the file (HTTP ${res.status}).`, true);
+        }
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.length === 0) return fail("The file is empty.", true);
+        if (bytes.length > maxBytes) return fail("The file is too big.", false);
+        return { ok: true, bytes, type };
+      } catch {
+        return fail("Could not fetch the file from WhatsApp.", true);
+      }
     },
 
     /** Marks a guest's message as read (blue ticks) and shows "typing…" until

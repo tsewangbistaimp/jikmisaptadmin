@@ -34,6 +34,7 @@ function fakeRepo(opts: {
   const needsHuman: string[] = [];
   const usage: unknown[] = [];
   const replies: string[] = [];
+  const audio: string[] = [];
   const repo: WhatsAppChatRepo = {
     getSettings: () => Promise.resolve(opts.settings === undefined ? ON : opts.settings),
     findWhatsAppConversation: (phone) =>
@@ -45,9 +46,10 @@ function fakeRepo(opts: {
       return Promise.resolve({ id: "wa-new", mode: "ai" });
     },
     countNewWhatsAppConversationsSince: () => Promise.resolve(opts.newChats ?? 0),
-    saveWhatsAppGuestMessage: (conversation_id, content, wa) => {
+    saveWhatsAppGuestMessage: (conversation_id, content, wa, isAudio) => {
       if (messages.some((m) => m.wa === wa)) return Promise.resolve(false);
       messages.push({ conversation_id, sender: "guest", content, wa });
+      if (isAudio) audio.push(wa);
       return Promise.resolve(true);
     },
     saveWhatsAppReply: (conversation_id, content) => {
@@ -98,7 +100,7 @@ function fakeRepo(opts: {
     },
     staffMessagesSince: () => Promise.resolve([]),
   };
-  return { repo, messages, created, needsHuman, usage };
+  return { repo, messages, created, needsHuman, usage, audio };
 }
 
 function fakeAi(fail = false) {
@@ -187,13 +189,18 @@ Deno.test("an old message (late retry from Meta) is not answered by the AI", asy
   assertEquals(calls.length, 0);
 });
 
-Deno.test("a photo or voice note gets the fixed text-only reply", async () => {
+Deno.test("a photo gets the text-only reply; a voice message is for reception", async () => {
   const db = fakeRepo();
   const { ai, calls } = fakeAi();
   const r = await run(msg({ type: "audio", text: undefined }), db.repo, ai);
   assertEquals(r.status, "unsupported");
-  assertEquals(r.reply, WHATSAPP_REPLIES.unsupported);
+  assertEquals(r.reply, WHATSAPP_REPLIES.voice);
   assert(db.messages[0].content.includes("voice message"));
+  assertEquals(db.audio, ["wamid.1"]);
+  assertEquals(db.needsHuman.length, 1);
+  const photo = fakeRepo();
+  assertEquals((await run(msg({ type: "image", text: undefined }), photo.repo, ai)).reply, WHATSAPP_REPLIES.unsupported);
+  assertEquals(photo.audio.length + photo.needsHuman.length, 0);
   assertEquals(calls.length, 0);
 });
 
