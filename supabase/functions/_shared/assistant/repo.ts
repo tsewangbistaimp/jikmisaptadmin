@@ -5,7 +5,7 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AiSettings, Conversation, StoredMessage } from "./chat.ts";
-import type { WhatsAppChatRepo } from "./whatsapp_chat.ts";
+import { UNREADABLE_PREFIX, type WhatsAppChatRepo } from "./whatsapp_chat.ts";
 import type { KnowledgeItem } from "./prompt.ts";
 import type { Room, StayPrice } from "./tools.ts";
 import type { RoomVideo } from "./media.ts";
@@ -405,6 +405,31 @@ export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
       if (!error) return true;
       if (error.code === "23505") return false; // Meta sent the same message again
       throw new Error("Could not save the message");
+    },
+
+    async saveWhatsAppReply(conversationId: string, content: string): Promise<string> {
+      const { data, error } = await db
+        .from("ai_messages")
+        .insert({ conversation_id: conversationId, sender: "assistant", content, delivery_status: "sending" })
+        .select("id")
+        .single();
+      if (error || !data) throw new Error("Could not save the reply");
+      return data.id;
+    },
+
+    async isNewestGuestText(conversationId: string, whatsappMessageId: string): Promise<boolean> {
+      const { data, error } = await db
+        .from("ai_messages")
+        .select("whatsapp_message_id")
+        .eq("conversation_id", conversationId)
+        .eq("sender", "guest")
+        .not("content", "like", `${UNREADABLE_PREFIX}%`)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error("Could not load messages");
+      return !data || data.whatsapp_message_id === whatsappMessageId;
     },
 
     // ---- Reception takes over (Step 13) ----

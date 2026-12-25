@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Bot, Hand, Send, UserRound, ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, Send, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,9 @@ import { cn, formatDateTime } from "@/lib/utils";
 // WhatsApp chats (Step 16): replies go through the whatsapp-staff-reply
 // function, which saves them the same way and sends them on WhatsApp.
 // New messages and changes show up by themselves (useLiveChats).
+// Messages we send on WhatsApp show Sending, Sent, Delivered, Read or
+// "Not delivered" (DeliveryTick). While the WhatsApp AI is switched off,
+// guest messages are still saved here and wait for staff.
 
 interface ChatRow {
   id: string;
@@ -39,10 +42,47 @@ interface MessageRow {
   content: string;
   created_at: string;
   author: { full_name: string } | null;
+  /** Only for messages sent on WhatsApp since the ticks were added. */
+  delivery_status: "sending" | "sent" | "delivered" | "read" | "failed" | null;
+  delivery_error: string | null;
 }
 
 /** How often to check for changes while there is no live connection. */
 const OFFLINE_REFRESH_MS = 5000;
+/** A message still "sending" after this long probably lost its result. */
+const SENDING_TOO_LONG_MS = 2 * 60 * 1000;
+
+/** What happened to a message we sent on WhatsApp. */
+function DeliveryTick({ message: m }: { message: MessageRow }) {
+  if (!m.delivery_status) return null;
+  const line = "mt-0.5 flex items-center gap-1 text-[11px]";
+  if (m.delivery_status === "failed") {
+    return (
+      <span className={cn(line, "max-w-[85%] text-red-600 dark:text-red-400")}>
+        <AlertCircle className="h-3 w-3 shrink-0" /> Not delivered{m.delivery_error ? `: ${m.delivery_error}` : ""}
+      </span>
+    );
+  }
+  if (m.delivery_status === "sending" && Date.now() - new Date(m.created_at).getTime() > SENDING_TOO_LONG_MS) {
+    return (
+      <span className={cn(line, "text-amber-700 dark:text-amber-400")}>
+        <AlertCircle className="h-3 w-3 shrink-0" /> Not sure if it was sent
+      </span>
+    );
+  }
+  const [Icon, label] = {
+    sending: [Clock, "Sending"] as const,
+    sent: [Check, "Sent"] as const,
+    delivered: [CheckCheck, "Delivered"] as const,
+    read: [CheckCheck, "Read"] as const,
+  }[m.delivery_status];
+  return (
+    <span className={cn(line, m.delivery_status === "read" ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500")}>
+      <Icon className="h-3 w-3" /> {label}
+    </span>
+  );
+}
+
 /** The name shown for a chat: the verified guest, else where they wrote from. */
 function chatName(c: ChatRow): string {
   if (c.booking?.guests?.full_name) return c.booking.guests.full_name;
@@ -72,6 +112,7 @@ export default function AiChats() {
   const [loading, setLoading] = React.useState(true);
   const [filter, setFilter] = React.useState<"all" | "needs" | "human">("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [whatsappAiOn, setWhatsappAiOn] = React.useState(true);
 
   // Only the newest load may update the list, so a slow older one can't undo it.
   const loadNo = React.useRef(0);
@@ -90,8 +131,12 @@ export default function AiChats() {
       .limit(100);
     if (filter === "needs") q = q.eq("needs_human", true);
     if (filter === "human") q = q.eq("mode", "human");
-    const { data, error } = await q;
+    const [{ data, error }, settings] = await Promise.all([
+      q,
+      supabase.from("ai_settings").select("whatsapp_enabled").maybeSingle(),
+    ]);
     if (no !== loadNo.current) return;
+    if (settings.data) setWhatsappAiOn(settings.data.whatsapp_enabled === true);
     if (error) {
       toast.error(error.message);
     } else {
@@ -114,6 +159,7 @@ export default function AiChats() {
   useLiveChats(loadChats, OFFLINE_REFRESH_MS * 2);
 
   const selected = chats.find((c) => c.id === selectedId) ?? null;
+  const aiOff = (c: ChatRow) => c.channel === "whatsapp" && !whatsappAiOn;
 
   return (
     <div className="space-y-5">
@@ -162,6 +208,8 @@ export default function AiChats() {
                       {c.needs_human && <Badge tone="red">Needs you</Badge>}
                       {c.mode === "human" ? (
                         <Badge tone="amber">{c.handler?.full_name ?? "Staff"} answering</Badge>
+                      ) : c.mode === "ai" && aiOff(c) ? (
+                        <Badge tone="slate">AI off</Badge>
                       ) : c.mode === "ai" ? (
                         <Badge tone="violet">AI answering</Badge>
                       ) : (
@@ -178,7 +226,7 @@ export default function AiChats() {
         </Card>
 
         {selected ? (
-          <ChatView key={selected.id} chat={selected} onBack={() => setSelectedId(null)} onChanged={loadChats} />
+          <ChatView key={selected.id} chat={selected} aiOff={aiOff(selected)} onBack={() => setSelectedId(null)} onChanged={loadChats} />
         ) : (
           <Card className="hidden items-center justify-center p-10 text-sm text-slate-500 dark:text-slate-400 lg:flex">
             Pick a chat on the left to read it.
@@ -189,7 +237,13 @@ export default function AiChats() {
   );
 }
 
-function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => void; onChanged: () => void }) {
+function ChatView({ chat, aiOff, onBack, onChanged }: {
+  chat: ChatRow;
+  /** The WhatsApp AI is switched off, so only staff can answer this chat. */
+  aiOff: boolean;
+  onBack: () => void;
+  onChanged: () => void;
+}) {
   const [messages, setMessages] = React.useState<MessageRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [draft, setDraft] = React.useState("");
@@ -198,12 +252,15 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
   const loadNo = React.useRef(0);
   // True from the moment a reply is sent, so a second Enter can't send it again.
   const sending = React.useRef(false);
+  // The key of the reply being sent. Trying the same text again uses the same
+  // key, so the server never sends it to the guest twice.
+  const replyKey = React.useRef<{ text: string; id: string } | null>(null);
 
   const load = React.useCallback(async () => {
     const no = ++loadNo.current;
     const { data, error } = await supabase
       .from("ai_messages")
-      .select("id, sender, content, created_at, author:profiles!ai_messages_staff_id_fkey(full_name)")
+      .select("id, sender, content, created_at, delivery_status, delivery_error, author:profiles!ai_messages_staff_id_fkey(full_name)")
       .eq("conversation_id", chat.id)
       .order("created_at", { ascending: false })
       .limit(200);
@@ -255,17 +312,23 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
       return;
     }
     // WhatsApp: saved and sent by the server (only within 24 hours of the guest's last message).
+    if (replyKey.current?.text !== text) replyKey.current = { text, id: crypto.randomUUID() };
     setBusy(true);
     const { error } = await supabase.functions.invoke("whatsapp-staff-reply", {
-      body: { conversation_id: chat.id, text },
+      body: { conversation_id: chat.id, text, client_id: replyKey.current.id },
     });
     setBusy(false);
     if (error) {
       const message = await functionError(error);
       toast.error(message);
-      // "Saved, but not delivered": the reply is in the chat, so clear the box.
-      if (message.startsWith("Saved,")) setDraft("");
+      // "Saved, but not delivered" or "already being sent": the reply is in
+      // the chat with its status, so clear the box.
+      if (message.startsWith("Saved,") || message.startsWith("This reply is already")) {
+        replyKey.current = null;
+        setDraft("");
+      }
     } else {
+      replyKey.current = null;
       setDraft("");
     }
     await load();
@@ -291,7 +354,9 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
               {chat.mode === "human"
                 ? `Reception is answering${chat.handler ? ` (${chat.handler.full_name})` : ""}. The AI is quiet.`
                 : chat.mode === "ai"
-                ? "The AI is answering."
+                ? aiOff
+                  ? "The WhatsApp AI is off. Only staff can answer."
+                  : "The AI is answering."
                 : "This chat is closed."}
             </p>
           </div>
@@ -310,7 +375,7 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
             size="sm"
             variant="outline"
             loading={busy}
-            onClick={() => call("staff_hand_back_chat", { p_conversation_id: chat.id }, "The AI has the chat again")}
+            onClick={() => call("staff_hand_back_chat", { p_conversation_id: chat.id }, aiOff ? "Handed back. The WhatsApp AI is off, so it will not answer." : "The AI has the chat again")}
           >
             <Bot className="h-4 w-4" /> Hand back to AI
           </Button>
@@ -353,6 +418,7 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
                 >
                   {m.content}
                 </div>
+                {m.sender !== "guest" && <DeliveryTick message={m} />}
               </div>
             ),
           )
@@ -380,7 +446,7 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
         </div>
       ) : chat.mode === "ai" ? (
         <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:text-slate-400 dark:border-slate-800">
-          Press Take over to reply yourself.
+          {aiOff ? "The AI is off, so this guest is waiting for you. Press Take over to reply." : "Press Take over to reply yourself."}
         </p>
       ) : null}
     </Card>

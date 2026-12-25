@@ -392,7 +392,14 @@ export async function generateReply(
   deps: ChatDeps,
   channel: Channel,
   context: ReplyContext,
-): Promise<{ reply: string | null; media: MediaAttachment[] }> {
+  options: {
+    /** Saves the reply (WhatsApp also keeps its delivery status). */
+    save?: (reply: string) => Promise<void>;
+    /** Asked when the reply is ready. If false, a newer message is being
+     *  answered instead, so this reply is dropped. */
+    stillWanted?: () => Promise<boolean>;
+  } = {},
+): Promise<{ reply: string | null; media: MediaAttachment[]; superseded?: boolean }> {
   const now = deps.now ?? (() => new Date());
   const { repo, ai } = deps;
   const history = toChatTurns(context.recent);
@@ -425,6 +432,8 @@ export async function generateReply(
   // once, even if the reply turns out unusable (it was still billed).
   let replyText: string | null = null;
   const used = { input: 0, cached: 0, output: 0, cost: 0, calls: 0 };
+  // The guest must hear about a request that was made for them.
+  let requestMade = false;
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const result = await ai.reply({ model: settings.model, system: prompt, messages, tools: ALL_TOOLS });
@@ -451,6 +460,7 @@ export async function generateReply(
             : HANDOVER_TOOL_NAMES.has(name)
             ? withNightNote(await runHandoverTool(name, block.input, repo, conversation.id), nightToolNote(hours))
             : await runTool(name, block.input, repo, now());
+          if (name === "create_service_request" && !r.isError) requestMade = true;
           toolResults.push({ type: "tool_result", tool_use_id: block.id, content: r.content, is_error: r.isError });
         }
         if (toolResults.length === 0) break;
@@ -480,15 +490,21 @@ export async function generateReply(
     });
   };
 
+  // The guest still gets the answer if only its cost could not be saved.
+  const usageSaved = saveUsage().catch((err) => console.error("assistant:", err instanceof Error ? err.message : err));
+
+  if (options.stillWanted && !requestMade && !(await options.stillWanted())) {
+    await usageSaved;
+    return { reply: null, media: [], superseded: true };
+  }
   if (!replyText) {
-    await saveUsage();
+    await usageSaved;
     return { reply: null, media: [] };
   }
 
   await Promise.all([
-    // The guest still gets the answer if only its cost could not be saved.
-    saveUsage().catch((err) => console.error("assistant:", err instanceof Error ? err.message : err)),
-    repo.saveMessage(conversation.id, "assistant", replyText),
+    usageSaved,
+    options.save ? options.save(replyText) : repo.saveMessage(conversation.id, "assistant", replyText),
     repo.touchConversation(conversation.id),
   ]);
   return { reply: replyText, media: [...mediaCtx.attachments, ...docCtx.attachments] };

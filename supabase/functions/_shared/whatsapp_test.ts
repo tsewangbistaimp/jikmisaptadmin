@@ -260,3 +260,19 @@ Deno.test("showTyping marks the guest's message as read and shows typing", async
   });
   assertEquals((await client.showTyping("wamid.G")).ok, false);
 });
+
+Deno.test("a refused message is tried once more, but only for a short problem at WhatsApp", async () => {
+  const busy = () => json({ error: { code: 131016 } }, 500);
+  const sent = () => json({ messages: [{ id: "wamid.2" }] });
+  const attempt = async (answers: (Response | Error)[]) => {
+    const fake = fakeFetch(answers);
+    const r = await createWhatsAppClient(CONFIG, fake.impl, 0).sendText("977", "hi");
+    return [r.ok, fake.calls.length];
+  };
+  assertEquals(await attempt([busy(), sent()]), [true, 2]);
+  assertEquals(await attempt([busy(), busy(), sent()]), [false, 2]);
+  assertEquals(await attempt([json({ error: { code: 131026 } }, 400), sent()]), [false, 1]);
+  // It may have been sent, so trying again could send it twice.
+  assertEquals(await attempt([new DOMException("timed out", "TimeoutError"), sent()]), [false, 1]);
+  assertEquals(await attempt([new TypeError("connection reset"), sent()]), [false, 1]);
+});
