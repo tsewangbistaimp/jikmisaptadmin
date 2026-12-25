@@ -39,7 +39,7 @@ export function Dialog({ open, onClose, title, description, children, className 
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute inset-0 bg-black/60 md:backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50 md:backdrop-blur-sm"
             onClick={onClose}
           />
           <motion.div
@@ -48,7 +48,7 @@ export function Dialog({ open, onClose, title, description, children, className 
             animate="animate"
             exit="exit"
             className={cn(
-              "relative z-10 max-h-[92dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden surface rounded-t-4xl border bg-white p-5 shadow-2xl pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:max-h-[90vh] sm:rounded-4xl sm:p-6 dark:bg-slate-900",
+              "relative z-10 max-h-[92dvh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-t-4xl bg-white p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:max-h-[90vh] sm:rounded-4xl sm:p-6 dark:border dark:border-slate-800 dark:bg-slate-900",
               className
             )}
           >
@@ -97,7 +97,7 @@ export function ConfirmDialog({
       <div className="mt-2 flex justify-end gap-2">
         <button
           onClick={onClose}
-          className="h-12 rounded-full border border-slate-200 px-5 text-[15px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 dark:border-white/12 dark:bg-white/4 dark:text-slate-100 dark:hover:bg-white/8"
+          className="h-12 rounded-full border border-slate-200 px-5 text-[15px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
         >
           Cancel
         </button>
@@ -106,7 +106,7 @@ export function ConfirmDialog({
           disabled={loading}
           className={cn(
             "h-12 rounded-full px-5 text-[15px] font-semibold text-white transition-colors disabled:opacity-50",
-            destructive ? "bg-red-500 hover:bg-red-600" : "brand-fill"
+            destructive ? "bg-red-500 hover:bg-red-600" : "bg-brand-500 hover:bg-brand-600"
           )}
         >
           {loading ? "Please wait…" : confirmLabel}

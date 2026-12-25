@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 import { DURATION, EASE_OUT, fadeUp } from "@/lib/motion";
 
 /**
- * Every Card in the app fades/slides in on mount. Its finish (line, light
- * and shadow) is the .surface class in index.css. Only a card that opens
+ * Every Card in the app fades/slides in on mount. Its finish (line and
+ * shadow) is the .surface class in index.css. Only a card that opens
  * something lifts on hover. Entrance only plays once per mount (stable
  * `key`s mean it won't replay on every re-render), and the hover lift is a
  * pure `transform` (GPU).
@@ -20,7 +20,6 @@ export function Card({ className, ...props }: HTMLMotionProps<"div">) {
       transition={{ duration: DURATION.fast, ease: EASE_OUT }}
       className={cn(
         "app-card surface rounded-3xl border bg-white dark:bg-slate-900",
-        props.onClick && "surface-link",
         className
       )}
       {...props}

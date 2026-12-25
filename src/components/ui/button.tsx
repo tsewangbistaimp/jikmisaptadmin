@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,border-color,opacity,scale] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 dark:focus-visible:ring-brand-400 dark:focus-visible:ring-offset-slate-900 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,opacity,scale] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 dark:focus-visible:ring-brand-400 dark:focus-visible:ring-offset-slate-900 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100",
   {
     variants: {
       variant: {
-        default: "brand-fill text-white",
+        default: "bg-brand-500 text-white hover:bg-brand-600",
         secondary: "bg-slate-900 text-white hover:opacity-88 dark:bg-slate-100 dark:text-navy-900",
         outline:
-          "border border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50 dark:border-white/12 dark:bg-white/4 dark:text-slate-100 dark:hover:border-white/20 dark:hover:bg-white/8",
+          "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
         ghost: "text-slate-900 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800",
         destructive: "bg-red-50 text-red-700 hover:bg-red-100",
         link: "text-brand-600 underline underline-offset-4 dark:text-brand-400 active:scale-100",

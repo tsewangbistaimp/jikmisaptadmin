@@ -68,7 +68,7 @@ export function StatCard({
         <p className="min-w-0 text-2xl font-bold leading-none tracking-[-0.035em] text-slate-900 dark:text-slate-100 sm:text-[28px]">
           {numeric !== undefined ? <AnimatedNumber value={numeric} format={format} /> : value}
         </p>
-        <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl inset-ring inset-ring-current/10", colors.ring)}>{icon}</div>
+        <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", colors.ring)}>{icon}</div>
       </div>
       <p className="mt-2 text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
       {subtext && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtext}</p>}

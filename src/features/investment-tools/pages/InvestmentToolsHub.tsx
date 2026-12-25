@@ -51,7 +51,7 @@ export default function InvestmentToolsHub() {
           <Link
             key={to}
             to={to}
-            className="flex min-h-[72px] items-center gap-3.5 surface surface-link rounded-2xl border bg-white px-4 py-3 dark:bg-slate-900"
+            className="flex min-h-[72px] items-center gap-3.5 surface rounded-2xl border bg-white px-4 py-3 transition-colors hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"
           >
             <span className="flex h-11 w-11 shrink-0 items-center justify-center icon-tile rounded-xl">
               <Icon className="h-5 w-5" />

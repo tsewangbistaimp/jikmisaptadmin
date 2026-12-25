@@ -9,7 +9,7 @@ export default function NotFound() {
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 px-4 text-center dark:bg-slate-950">
 
       <motion.div variants={fadeUp} initial="initial" animate="animate" className="relative flex flex-col items-center gap-3">
-        <div className="mb-2 flex h-[72px] w-[72px] items-center justify-center icon-tile rounded-3xl">
+        <div className="mb-2 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-brand-600/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-400">
           <Compass className="h-8 w-8" strokeWidth={1.75} />
         </div>
         <p className="text-6xl font-bold tracking-[-0.035em] text-slate-900 dark:text-slate-100">

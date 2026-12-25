@@ -49,7 +49,7 @@ export default function Login() {
       </button>
 
       {/* Brand panel — desktop only */}
-      <div className="relative m-4 mr-0 hidden w-[46%] shrink-0 overflow-hidden rounded-4xl brand-header lg:flex lg:flex-col lg:justify-between">
+      <div className="relative m-4 mr-0 hidden w-[46%] shrink-0 overflow-hidden rounded-4xl bg-gradient-to-br from-brand-500 to-brand-600 lg:flex lg:flex-col lg:justify-between">
         <div className="relative flex flex-1 flex-col justify-center px-14 py-16">
           <motion.div
             initial={{ opacity: 0, scale: 0.85, rotate: -6 }}
@@ -105,7 +105,7 @@ export default function Login() {
       <div className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         <motion.div variants={fadeUp} initial="initial" animate="animate" className="w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center brand-fill rounded-2xl text-white">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500 text-white">
               <Building2 className="h-6 w-6" />
             </div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Jikmis Apartment</h1>
