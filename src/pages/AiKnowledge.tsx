@@ -3,10 +3,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, BookOpen } from "lucide-react";
+import { Plus, BookOpen } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ChoiceButtons } from "@/components/ui/choice";
+import { RowActions } from "@/components/ui/row-menu";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
@@ -87,30 +89,13 @@ export default function AiKnowledge() {
   }, [load]);
 
   const actions = (item: KnowledgeItem) => (
-    <div className="flex justify-end gap-1">
-      <button
-        title="Edit"
-        onClick={() => setEditing(item)}
-        className="rounded-full p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 md:p-1.5"
-      >
-        <Pencil className="h-4 w-4" />
-      </button>
-      {isAdmin && (
-        <button
-          title="Delete"
-          onClick={() => setDeleting(item)}
-          className="rounded-full p-2 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 md:p-1.5"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      )}
-    </div>
+    <RowActions onEdit={() => setEditing(item)} onDelete={isAdmin ? () => setDeleting(item) : undefined} />
   );
 
   const badges = (item: KnowledgeItem) => (
     <>
       <Badge tone={item.visibility === "public" ? "blue" : "violet"}>
-        {item.visibility === "public" ? "Public" : "Guests only"}
+        {item.visibility === "public" ? "Everyone" : "Guests only"}
       </Badge>
       <Badge tone={item.is_active ? "green" : "slate"}>{item.is_active ? "On" : "Off"}</Badge>
     </>
@@ -122,8 +107,7 @@ export default function AiKnowledge() {
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Knowledge</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Facts Jikmis Assistant may tell guests: rules, check-in times, Wi-Fi, directions and FAQs. Prices and free rooms
-            are not written here; the assistant always checks those live.
+            Facts the AI may tell guests, like check-in time and Wi-Fi
           </p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")} className="shrink-0">
@@ -142,7 +126,7 @@ export default function AiKnowledge() {
           />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <Table>
                 <THead>
                   <TR>
@@ -170,7 +154,7 @@ export default function AiKnowledge() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
               {items.map((item) => (
                 <div key={item.id} className="flex items-start justify-between gap-3 p-4">
                   <div className="min-w-0 space-y-1">
@@ -230,6 +214,7 @@ function KnowledgeFormDialog({
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: EMPTY });
@@ -280,24 +265,15 @@ function KnowledgeFormDialog({
           <Input {...register("title")} placeholder="Check-in time, Wi-Fi, Parking…" error={errors.title?.message} />
           <FieldError message={errors.title?.message} />
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <Label>Category</Label>
-            <Select {...register("category")}>
-              {CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label>Who can see it</Label>
-            <Select {...register("visibility")}>
-              <option value="public">Public (anyone)</option>
-              <option value="guests_only">Guests only (verified booking)</option>
-            </Select>
-          </div>
+        <div>
+          <Label>Topic</Label>
+          <Select {...register("category")}>
+            {CATEGORIES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
         </div>
         <div>
           <Label>Information</Label>
@@ -314,13 +290,18 @@ function KnowledgeFormDialog({
             </span>
           </div>
         </div>
-        <div>
-          <Label>Status</Label>
-          <Select {...register("is_active")}>
-            <option value="on">On (the assistant may use it)</option>
-            <option value="off">Off (hidden from the assistant)</option>
-          </Select>
-        </div>
+        <ChoiceButtons
+          legend="Who can the AI tell?"
+          options={{ public: "Everyone", guests_only: "Only guests with a booking" }}
+          value={watch("visibility")}
+          onChange={(v) => setValue("visibility", v)}
+        />
+        <ChoiceButtons
+          legend="May the AI use it now?"
+          options={{ on: "Yes", off: "No, hide it" }}
+          value={watch("is_active")}
+          onChange={(v) => setValue("is_active", v)}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel

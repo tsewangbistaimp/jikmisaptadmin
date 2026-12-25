@@ -3,12 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, DoorClosed, ImagePlus, Loader2, X, BedDouble, Wallet } from "lucide-react";
+import { Plus, DoorClosed, ImagePlus, Loader2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ChoiceButtons } from "@/components/ui/choice";
+import { RowActions } from "@/components/ui/row-menu";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
-import { Input, Label, Select, FieldError } from "@/components/ui/input";
+import { Input, Label, FieldError } from "@/components/ui/input";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { RoomCalendar } from "@/components/rooms/RoomCalendar";
 import { supabase } from "@/lib/supabase";
@@ -99,11 +101,11 @@ export default function Rooms() {
               key={r.id}
               onClick={() => setViewing(r)}
               className={cn(
-                "group cursor-pointer overflow-hidden p-2.5",
+                "group flex cursor-pointer gap-3 p-3 sm:block sm:p-2.5",
                 highlightId === r.id && "ring-2 ring-brand-400"
               )}
             >
-              <div className="relative h-44 w-full overflow-hidden rounded-2xl">
+              <div className="h-28 w-24 shrink-0 overflow-hidden rounded-2xl sm:h-40 sm:w-full">
                 {r.image_url ? (
                   <img
                     src={r.image_url}
@@ -115,46 +117,27 @@ export default function Rooms() {
                     <DoorClosed className="h-9 w-9" />
                   </div>
                 )}
-                <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
-                  <RoomStatusBadges saved={r.status} occupied={occupied.has(r.id)} />
-                </div>
               </div>
 
-              <div className="px-2 pb-2 pt-4">
-                <p className="text-[17px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100">Room {r.room_number}</p>
-                <p className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
-                  <BedDouble className="h-3.5 w-3.5 shrink-0" /> {r.room_type}
-                </p>
-                <p className="mt-3 flex w-fit items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-2 text-[15px] font-bold text-slate-900 dark:bg-slate-800 dark:text-slate-100">
-                  <Wallet className="h-3.5 w-3.5 shrink-0" /> {formatCurrency(r.price)}{" "}
-                  <span className="text-[13px] font-normal text-slate-500 dark:text-slate-400">/ night</span>
-                </p>
-
-                {isAdmin && (
-                  <div className="mt-4 flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditing(r);
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleting(r);
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
-                    </Button>
-                  </div>
-                )}
+              <div className="min-w-0 flex-1 sm:px-2 sm:pb-2 sm:pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="text-[17px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100">Room {r.room_number}</p>
+                  <span className="flex flex-wrap gap-1.5">
+                    <RoomStatusBadges saved={r.status} occupied={occupied.has(r.id)} />
+                  </span>
+                </div>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{r.room_type}</p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                    {formatCurrency(r.price)} <span className="text-[13px] font-normal text-slate-500 dark:text-slate-400">a night</span>
+                  </p>
+                  {isAdmin && (
+                    // The card itself opens the room, so its buttons must not.
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <RowActions onEdit={() => setEditing(r)} onDelete={() => setDeleting(r)} />
+                    </div>
+                  )}
+                </div>
               </div>
             </Card>
           ))}
@@ -241,19 +224,13 @@ function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () =>
   return (
     <Dialog open={!!room} onClose={onClose} title={`Room ${room.room_number}`} description={room.room_type} className="max-w-md">
       <div className="space-y-5">
-        <div className="relative h-40 w-full overflow-hidden rounded-xl">
-          {room.image_url ? (
-            <img src={room.image_url} alt={`Room ${room.room_number}`} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-slate-50 text-slate-300 dark:bg-slate-800 dark:text-slate-700">
-              <DoorClosed className="h-10 w-10" />
-            </div>
-          )}
-        </div>
+        {room.image_url && (
+          <img src={room.image_url} alt={`Room ${room.room_number}`} className="h-40 w-full rounded-xl object-cover" />
+        )}
 
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-slate-400 dark:text-slate-500">Nightly Rate</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">Price a night</p>
             <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(room.price)}</p>
           </div>
           {!loading && !failed && (
@@ -265,13 +242,13 @@ function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () =>
 
         {!loading && !failed && status === "occupied" && (
           <div className="rounded-2xl bg-slate-100 px-4 py-3 dark:bg-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Available From</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Free from</p>
             <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{formatDate(freeFrom)}</p>
           </div>
         )}
 
         <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booking Calendar</p>
+          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booked days</p>
           {loading ? <PageLoader rows={3} /> : failed ? <EmptyState title="Couldn't load the bookings of this room" description="Close this and try again." /> : <RoomCalendar bookedRanges={bookings} />}
         </div>
       </div>
@@ -294,6 +271,8 @@ function RoomFormDialog({
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RoomFormValues>({
     resolver: zodResolver(roomFormSchema),
@@ -358,7 +337,7 @@ function RoomFormDialog({
     <Dialog open={open} onClose={onClose} title={room ? `Edit Room ${room.room_number}` : "Add Room"} className="max-w-sm">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
-          <Label>Room Photo</Label>
+          <Label>Photo</Label>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
           {imageUrl ? (
             <div className="relative h-32 w-full overflow-hidden rounded-xl">
@@ -380,7 +359,7 @@ function RoomFormDialog({
               className="flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 text-slate-400 hover:border-brand-300 hover:text-brand-600 dark:border-slate-700 dark:text-slate-500 dark:hover:border-brand-500 dark:hover:text-brand-400"
             >
               {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-              <span className="text-xs font-medium">{uploading ? "Uploading…" : "Click to upload a photo"}</span>
+              <span className="text-xs font-medium">{uploading ? "Uploading…" : "Add a photo"}</span>
             </button>
           )}
           {imageUrl && !uploading && (
@@ -394,32 +373,28 @@ function RoomFormDialog({
           )}
         </div>
         <div>
-          <Label>Room Number</Label>
+          <Label>Room number</Label>
           <Input {...register("room_number")} error={errors.room_number?.message} />
           <FieldError message={errors.room_number?.message} />
         </div>
         <div>
-          <Label>Room Type</Label>
+          <Label>Room type</Label>
           <Input {...register("room_type")} placeholder="Standard, Deluxe, Suite…" error={errors.room_type?.message} />
           <FieldError message={errors.room_type?.message} />
         </div>
         <div>
-          <Label>Price / Night</Label>
+          <Label>Price a night</Label>
           <Input type="number" min={0} {...register("price", { valueAsNumber: true })} error={errors.price?.message} />
           <FieldError message={errors.price?.message} />
         </div>
         <div>
-          <Label>Status</Label>
-          <Select {...register("status")}>
-            {Object.entries(ADMIN_ROOM_STATUS_OPTIONS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-            "Occupied" isn't listed here — whether a room is booked is always calculated from booking dates.
-          </p>
+          <ChoiceButtons
+            legend="Is the room ready?"
+            options={ADMIN_ROOM_STATUS_OPTIONS as Record<RoomFormValues["status"], string>}
+            value={watch("status")}
+            onChange={(v) => setValue("status", v)}
+          />
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">"Occupied" shows by itself when a guest is staying.</p>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>

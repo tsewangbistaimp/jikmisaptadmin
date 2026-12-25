@@ -1,30 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import {
-  Wallet,
-  Receipt,
-  PiggyBank,
-  DoorOpen,
-  ClipboardList,
-  Users,
-  AlertCircle,
-  TrendingUp,
-  TrendingDown,
-  LayoutGrid,
-  CalendarDays,
-  ListTree,
-  LineChart as LineChartIcon,
-  BedDouble,
-  Award,
-  Percent,
-  CalendarCheck,
-  LogIn,
-  LogOut,
-  Landmark,
-  Banknote,
-  CreditCard,
-  Building2,
-} from "lucide-react";
+import { Wallet, CalendarDays, ListTree, LineChart as LineChartIcon, BedDouble, CalendarCheck, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -32,8 +8,10 @@ import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import { ExportMenu } from "@/components/ui/export-menu";
-import { StatCard, RevenueBarChart, ExpenseTrendChart, IncomeVsExpenseChart, ExpenseCategoryDonut } from "@/components/dashboard/DashboardWidgets";
-import { ProfitTrendChart, TrendLineChart, DateRangeFilterBar, AdvancedFiltersBar, GranularityToggle } from "@/components/reports/ReportWidgets";
+import { FactList, FactRow } from "@/components/ui/fact-row";
+import { FilterChips, MoreSection, SectionTiles } from "@/components/ui/choice";
+import { RevenueBarChart, ExpenseTrendChart, IncomeVsExpenseChart, ExpenseCategoryDonut } from "@/components/dashboard/DashboardWidgets";
+import { ProfitTrendChart, TrendLineChart, DateRangeFilterBar, AdvancedFiltersBar } from "@/components/reports/ReportWidgets";
 import { FinancialCalendar } from "@/components/reports/FinancialCalendar";
 import { DayDetailDialog } from "@/components/reports/DayDetailDialog";
 import RoomRevenueReport from "@/components/reports/RoomRevenueReport";
@@ -102,6 +80,13 @@ interface ReportExpense {
 type PLGranularity = "daily" | "weekly" | "monthly" | "yearly";
 type Tab = "overview" | "analytics" | "roomRevenue" | "calendar" | "ledger" | "closing";
 
+const PERIODS = [
+  { value: "today", label: "Today" },
+  { value: "month", label: "This month" },
+  { value: "year", label: "This year" },
+] as const;
+const H2 = "mb-1 text-[17px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100";
+
 const PL_WINDOW: Record<PLGranularity, number> = { daily: 30, weekly: 12, monthly: 12, yearly: 5 };
 
 export default function Reports() {
@@ -112,6 +97,9 @@ export default function Reports() {
   const [expenses, setExpenses] = React.useState<ReportExpense[]>([]);
 
   const [tab, setTab] = React.useState<Tab>("overview");
+  const [period, setPeriod] = React.useState<"today" | "month" | "year">("month");
+  const [chart, setChart] = React.useState<"in" | "out" | "profit">("in");
+  const [compare, setCompare] = React.useState<"month" | "year">("month");
   const [plGranularity, setPlGranularity] = React.useState<PLGranularity>("monthly");
 
   const [preset, setPreset] = React.useState<DateRangePreset>("month");
@@ -142,11 +130,11 @@ export default function Reports() {
           supabase
             .from("bookings")
             .select(
-              "id, room_id, guest_id, check_in, check_out, booking_status, total_amount, advance_paid, remaining_balance, created_at, payment_status, guest:guests(full_name)"
+              "id, room_id, guest_id, check_in, check_out, booking_status, total_amount, advance_paid, remaining_balance, created_at, payment_status, guest:guests(full_name)",
             )
             .order("created_at", { ascending: true })
             .order("id")
-            .range(from, to)
+            .range(from, to),
         ),
         fetchAll<ReportTransaction>((from, to) =>
           supabase
@@ -154,7 +142,7 @@ export default function Reports() {
             .select("id, booking_id, amount, created_at, payment_method, transaction_type, booking:bookings(booking_number), guest:guests(full_name)")
             .order("created_at", { ascending: true })
             .order("id")
-            .range(from, to)
+            .range(from, to),
         ),
         fetchAll<ReportExpense>((from, to) =>
           supabase
@@ -162,7 +150,7 @@ export default function Reports() {
             .select("id, title, amount, date, payment_method, category:expense_categories(name)")
             .order("date", { ascending: true })
             .order("id")
-            .range(from, to)
+            .range(from, to),
         ),
       ]);
       if (roomsRes.error) throw new Error(roomsRes.error.message);
@@ -226,7 +214,14 @@ export default function Reports() {
   const yearRange = getPresetRange("year");
 
   const revenue = (from: string, to: string) => sumInRange(transactions, (t) => t.created_at, netTransactionAmount, from, to);
-  const expenseTotal = (from: string, to: string) => sumInRange(expenses, (e) => e.date, (e) => Number(e.amount), from, to);
+  const expenseTotal = (from: string, to: string) =>
+    sumInRange(
+      expenses,
+      (e) => e.date,
+      (e) => Number(e.amount),
+      from,
+      to,
+    );
 
   const revenueToday = revenue(todayRange.from, todayRange.to);
   const expensesToday = expenseTotal(todayRange.from, todayRange.to);
@@ -254,18 +249,38 @@ export default function Reports() {
     plGranularity === "daily"
       ? sumByDay(transactions, (t) => t.created_at, netTransactionAmount, n)
       : plGranularity === "weekly"
-      ? sumByWeek(transactions, (t) => t.created_at, netTransactionAmount, n)
-      : plGranularity === "monthly"
-      ? sumByMonth(transactions, (t) => t.created_at, netTransactionAmount, n)
-      : sumByYear(transactions, (t) => t.created_at, netTransactionAmount, n);
+        ? sumByWeek(transactions, (t) => t.created_at, netTransactionAmount, n)
+        : plGranularity === "monthly"
+          ? sumByMonth(transactions, (t) => t.created_at, netTransactionAmount, n)
+          : sumByYear(transactions, (t) => t.created_at, netTransactionAmount, n);
   const expenseSeries =
     plGranularity === "daily"
-      ? sumByDay(expenses, (e) => e.date, (e) => Number(e.amount), n)
+      ? sumByDay(
+          expenses,
+          (e) => e.date,
+          (e) => Number(e.amount),
+          n,
+        )
       : plGranularity === "weekly"
-      ? sumByWeek(expenses, (e) => e.date, (e) => Number(e.amount), n)
-      : plGranularity === "monthly"
-      ? sumByMonth(expenses, (e) => e.date, (e) => Number(e.amount), n)
-      : sumByYear(expenses, (e) => e.date, (e) => Number(e.amount), n);
+        ? sumByWeek(
+            expenses,
+            (e) => e.date,
+            (e) => Number(e.amount),
+            n,
+          )
+        : plGranularity === "monthly"
+          ? sumByMonth(
+              expenses,
+              (e) => e.date,
+              (e) => Number(e.amount),
+              n,
+            )
+          : sumByYear(
+              expenses,
+              (e) => e.date,
+              (e) => Number(e.amount),
+              n,
+            );
   const profitSeries = incomeSeries.map((d, i) => ({ label: d.label, total: d.total - (expenseSeries[i]?.total ?? 0) }));
 
   // ---- Monthly & Yearly Analytics ----
@@ -298,7 +313,12 @@ export default function Reports() {
   const profitGrowthPct = growthPct(revenueYear - expensesYear, revenueLastYear - expensesLastYear);
 
   const yearlyIncomeSeries = sumByYear(transactions, (t) => t.created_at, netTransactionAmount, 5);
-  const yearlyExpenseSeries = sumByYear(expenses, (e) => e.date, (e) => Number(e.amount), 5);
+  const yearlyExpenseSeries = sumByYear(
+    expenses,
+    (e) => e.date,
+    (e) => Number(e.amount),
+    5,
+  );
   const yearlyCombinedSeries = yearlyIncomeSeries.map((y, i) => ({ label: y.label, income: y.total, expenses: yearlyExpenseSeries[i]?.total ?? 0 }));
   const yearlyProfitSeries = yearlyIncomeSeries.map((y, i) => ({ label: y.label, total: y.total - (yearlyExpenseSeries[i]?.total ?? 0) }));
 
@@ -331,7 +351,7 @@ export default function Reports() {
     (e) => e.date,
     (e) => Number(e.amount),
     monthStart,
-    monthEnd
+    monthEnd,
   );
   const dayTransactions = selectedDay ? transactions.filter((t) => nepalDay(t.created_at) === selectedDay) : [];
   const dayExpenses = selectedDay ? expenses.filter((e) => e.date === selectedDay) : [];
@@ -461,16 +481,29 @@ export default function Reports() {
   const exportFullExcel = async () => {
     const { downloadExcelWorkbook } = await import("@/lib/export-excel");
     const monthlyIncome = sumByMonth(transactions, (t) => t.created_at, netTransactionAmount, 12);
-    const monthlyExpense = sumByMonth(expenses, (e) => e.date, (e) => Number(e.amount), 12);
+    const monthlyExpense = sumByMonth(
+      expenses,
+      (e) => e.date,
+      (e) => Number(e.amount),
+      12,
+    );
     const yearlyIncome = sumByYear(transactions, (t) => t.created_at, netTransactionAmount, 5);
-    const yearlyExpense = sumByYear(expenses, (e) => e.date, (e) => Number(e.amount), 5);
+    const yearlyExpense = sumByYear(
+      expenses,
+      (e) => e.date,
+      (e) => Number(e.amount),
+      5,
+    );
     const allTimeRevenue = transactions.reduce((s, t) => s + netTransactionAmount(t), 0);
     const allTimeExpense = expenses.reduce((s, e) => s + Number(e.amount), 0);
 
     downloadExcelWorkbook(`jikmis-apartment-report-${todayRange.from}.xlsx`, [
       {
         name: "Totals",
-        columns: [{ header: "Metric", key: "metric" }, { header: "Value", key: "value" }],
+        columns: [
+          { header: "Metric", key: "metric" },
+          { header: "Value", key: "value" },
+        ],
         rows: [
           { metric: "Total Revenue (All Time)", value: allTimeRevenue },
           { metric: "Total Expenses (All Time)", value: allTimeExpense },
@@ -487,7 +520,12 @@ export default function Reports() {
       },
       {
         name: "Profit and Loss",
-        columns: [{ header: "Period", key: "period" }, { header: "Revenue", key: "revenue", numeric: true }, { header: "Expenses", key: "expenses", numeric: true }, { header: "Net Profit", key: "profit", numeric: true }],
+        columns: [
+          { header: "Period", key: "period" },
+          { header: "Revenue", key: "revenue", numeric: true },
+          { header: "Expenses", key: "expenses", numeric: true },
+          { header: "Net Profit", key: "profit", numeric: true },
+        ],
         rows: [
           { period: "Today", revenue: revenueToday, expenses: expensesToday, profit: revenueToday - expensesToday },
           { period: "This Month", revenue: revenueMonth, expenses: expensesMonth, profit: revenueMonth - expensesMonth },
@@ -496,13 +534,33 @@ export default function Reports() {
       },
       {
         name: "Monthly Summary",
-        columns: [{ header: "Month", key: "month" }, { header: "Revenue", key: "revenue", numeric: true }, { header: "Expenses", key: "expenses", numeric: true }, { header: "Net Profit", key: "profit", numeric: true }],
-        rows: monthlyIncome.map((m, i) => ({ month: m.label, revenue: m.total, expenses: monthlyExpense[i]?.total ?? 0, profit: m.total - (monthlyExpense[i]?.total ?? 0) })),
+        columns: [
+          { header: "Month", key: "month" },
+          { header: "Revenue", key: "revenue", numeric: true },
+          { header: "Expenses", key: "expenses", numeric: true },
+          { header: "Net Profit", key: "profit", numeric: true },
+        ],
+        rows: monthlyIncome.map((m, i) => ({
+          month: m.label,
+          revenue: m.total,
+          expenses: monthlyExpense[i]?.total ?? 0,
+          profit: m.total - (monthlyExpense[i]?.total ?? 0),
+        })),
       },
       {
         name: "Yearly Summary",
-        columns: [{ header: "Year", key: "year" }, { header: "Revenue", key: "revenue", numeric: true }, { header: "Expenses", key: "expenses", numeric: true }, { header: "Net Profit", key: "profit", numeric: true }],
-        rows: yearlyIncome.map((y, i) => ({ year: y.label, revenue: y.total, expenses: yearlyExpense[i]?.total ?? 0, profit: y.total - (yearlyExpense[i]?.total ?? 0) })),
+        columns: [
+          { header: "Year", key: "year" },
+          { header: "Revenue", key: "revenue", numeric: true },
+          { header: "Expenses", key: "expenses", numeric: true },
+          { header: "Net Profit", key: "profit", numeric: true },
+        ],
+        rows: yearlyIncome.map((y, i) => ({
+          year: y.label,
+          revenue: y.total,
+          expenses: yearlyExpense[i]?.total ?? 0,
+          profit: y.total - (yearlyExpense[i]?.total ?? 0),
+        })),
       },
       {
         name: "Transactions",
@@ -546,9 +604,19 @@ export default function Reports() {
   const exportFullPdf = async () => {
     const { downloadPdfReport } = await import("@/lib/export-pdf");
     const monthlyIncome = sumByMonth(transactions, (t) => t.created_at, netTransactionAmount, 12);
-    const monthlyExpense = sumByMonth(expenses, (e) => e.date, (e) => Number(e.amount), 12);
+    const monthlyExpense = sumByMonth(
+      expenses,
+      (e) => e.date,
+      (e) => Number(e.amount),
+      12,
+    );
     const yearlyIncome = sumByYear(transactions, (t) => t.created_at, netTransactionAmount, 5);
-    const yearlyExpense = sumByYear(expenses, (e) => e.date, (e) => Number(e.amount), 5);
+    const yearlyExpense = sumByYear(
+      expenses,
+      (e) => e.date,
+      (e) => Number(e.amount),
+      5,
+    );
 
     downloadPdfReport({
       title: "Financial Report",
@@ -572,12 +640,22 @@ export default function Reports() {
         {
           title: "Monthly Trend (Last 12 Months)",
           columns: ["Month", "Revenue", "Expenses", "Net Profit"],
-          rows: monthlyIncome.map((m, i) => [m.label, formatCurrency(m.total), formatCurrency(monthlyExpense[i]?.total ?? 0), formatCurrency(m.total - (monthlyExpense[i]?.total ?? 0))]),
+          rows: monthlyIncome.map((m, i) => [
+            m.label,
+            formatCurrency(m.total),
+            formatCurrency(monthlyExpense[i]?.total ?? 0),
+            formatCurrency(m.total - (monthlyExpense[i]?.total ?? 0)),
+          ]),
         },
         {
           title: "Yearly Trend",
           columns: ["Year", "Revenue", "Expenses", "Net Profit"],
-          rows: yearlyIncome.map((y, i) => [y.label, formatCurrency(y.total), formatCurrency(yearlyExpense[i]?.total ?? 0), formatCurrency(y.total - (yearlyExpense[i]?.total ?? 0))]),
+          rows: yearlyIncome.map((y, i) => [
+            y.label,
+            formatCurrency(y.total),
+            formatCurrency(yearlyExpense[i]?.total ?? 0),
+            formatCurrency(y.total - (yearlyExpense[i]?.total ?? 0)),
+          ]),
         },
       ],
       filename: `jikmis-apartment-report-${todayRange.from}.pdf`,
@@ -609,7 +687,10 @@ export default function Reports() {
     downloadExcelWorkbook(`daily-closing-${closingDate}.xlsx`, [
       {
         name: "Daily Closing",
-        columns: [{ header: "Metric", key: "metric" }, { header: "Value", key: "value" }],
+        columns: [
+          { header: "Metric", key: "metric" },
+          { header: "Value", key: "value" },
+        ],
         rows: [
           { metric: "Date", value: closingDate },
           { metric: "Revenue", value: closingRevenue },
@@ -677,15 +758,17 @@ export default function Reports() {
         {
           title: "Cash Flow Split",
           columns: ["Cash", "Bank Transfer", "Online (eSewa/Khalti)", "Pending Payments", "Unpaid After Check-out", "Check-ins", "Check-outs"],
-          rows: [[
-            formatCurrency(closingCash),
-            formatCurrency(closingBank),
-            formatCurrency(closingOnline),
-            formatCurrency(pendingAmount),
-            formatCurrency(unpaidLeftAmount),
-            String(closingCheckIns.length),
-            String(closingCheckOuts.length),
-          ]],
+          rows: [
+            [
+              formatCurrency(closingCash),
+              formatCurrency(closingBank),
+              formatCurrency(closingOnline),
+              formatCurrency(pendingAmount),
+              formatCurrency(unpaidLeftAmount),
+              String(closingCheckIns.length),
+              String(closingCheckOuts.length),
+            ],
+          ],
         },
         {
           title: "Transactions",
@@ -709,197 +792,191 @@ export default function Reports() {
     });
   };
 
+  const money = {
+    today: { in: revenueToday, out: expensesToday },
+    month: { in: revenueMonth, out: expensesMonth },
+    year: { in: revenueYear, out: expensesYear },
+  }[period];
+  const activeFilters = [roomFilter, guestFilter, methodFilter, categoryFilter].filter((v) => v !== "all").length;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Reports</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Revenue, expenses, and profit across your whole operation</p>
         </div>
-        <div className="shrink-0 self-start sm:self-auto">
-          <ExportMenu label="Export Report" onExcel={exportFullExcel} onPdf={exportFullPdf} />
+        <div className="shrink-0">
+          <ExportMenu label="Download" onExcel={exportFullExcel} onPdf={exportFullPdf} />
         </div>
       </div>
 
-      {/* Horizontally scrollable on mobile — 5 pill tabs don't fit a phone
-          width, so this row scrolls by touch instead of wrapping/clipping.
-          The -mx-4 px-4 bleed matches AppLayout's mobile page padding so the
-          strip reaches the screen edges for a natural swipe area. */}
-      <div className="-mx-4 overflow-x-auto scrollbar-none px-4 sm:mx-0 lg:overflow-visible sm:px-0">
-        <div className="flex w-max gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
-          <TabButton active={tab === "overview"} onClick={() => setTab("overview")} icon={<LayoutGrid className="h-4 w-4" />} label="Overview" />
-          <TabButton active={tab === "analytics"} onClick={() => setTab("analytics")} icon={<LineChartIcon className="h-4 w-4" />} label="Analytics" />
-          <TabButton active={tab === "roomRevenue"} onClick={() => setTab("roomRevenue")} icon={<Building2 className="h-4 w-4" />} label="Room Revenue" />
-          <TabButton active={tab === "calendar"} onClick={() => setTab("calendar")} icon={<CalendarDays className="h-4 w-4" />} label="Calendar" />
-          <TabButton active={tab === "ledger"} onClick={() => setTab("ledger")} icon={<ListTree className="h-4 w-4" />} label="Ledger" />
-          <TabButton active={tab === "closing"} onClick={() => setTab("closing")} icon={<CalendarCheck className="h-4 w-4" />} label="Daily Closing" />
-        </div>
-      </div>
+      <SectionTiles
+        label="Which report"
+        value={tab}
+        onChange={setTab}
+        tiles={[
+          { value: "overview", label: "Money", icon: Wallet },
+          { value: "analytics", label: "Compare", icon: LineChartIcon },
+          { value: "roomRevenue", label: "Rooms", icon: BedDouble },
+          { value: "calendar", label: "Calendar", icon: CalendarDays },
+          { value: "ledger", label: "Full list", icon: ListTree },
+          { value: "closing", label: "End of day", icon: CalendarCheck },
+        ]}
+      />
 
       {tab === "overview" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            <StatCard label="Today's Revenue" value={formatCurrency(revenueToday)} numeric={revenueToday} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" />
-            <StatCard label="Today's Expenses" value={formatCurrency(expensesToday)} numeric={expensesToday} format={formatCurrency} icon={<Receipt className="h-5 w-5" />} tone="rose" />
-            <StatCard
-              label="Today's Profit"
-              value={formatCurrency(revenueToday - expensesToday)}
-              numeric={revenueToday - expensesToday}
-              format={formatCurrency}
-              icon={<PiggyBank className="h-5 w-5" />}
-              tone={revenueToday - expensesToday >= 0 ? "brand" : "rose"}
-            />
-            <StatCard label="Monthly Revenue" value={formatCurrency(revenueMonth)} numeric={revenueMonth} format={formatCurrency} icon={<TrendingUp className="h-5 w-5" />} tone="green" subtext="This month" />
-            <StatCard label="Monthly Expenses" value={formatCurrency(expensesMonth)} numeric={expensesMonth} format={formatCurrency} icon={<TrendingDown className="h-5 w-5" />} tone="rose" subtext="This month" />
-            <StatCard
-              label="Monthly Profit"
-              value={formatCurrency(revenueMonth - expensesMonth)}
-              numeric={revenueMonth - expensesMonth}
-              format={formatCurrency}
-              icon={<PiggyBank className="h-5 w-5" />}
-              tone={revenueMonth - expensesMonth >= 0 ? "brand" : "rose"}
-              subtext="This month"
-            />
-            <StatCard label="Yearly Revenue" value={formatCurrency(revenueYear)} numeric={revenueYear} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="sky" subtext="This year" />
-            <StatCard label="Yearly Expenses" value={formatCurrency(expensesYear)} numeric={expensesYear} format={formatCurrency} icon={<Receipt className="h-5 w-5" />} tone="amber" subtext="This year" />
-            <StatCard
-              label="Yearly Profit"
-              value={formatCurrency(revenueYear - expensesYear)}
-              numeric={revenueYear - expensesYear}
-              format={formatCurrency}
-              icon={<PiggyBank className="h-5 w-5" />}
-              tone={revenueYear - expensesYear >= 0 ? "brand" : "rose"}
-              subtext="This year"
-            />
-            <StatCard label="Occupancy Rate" value={`${occupancyRate}%`} icon={<DoorOpen className="h-5 w-5" />} tone="brand" subtext={`${occupiedRooms} of ${rooms.length} rooms · ${underMaintenanceRooms} in maintenance`} />
-            <StatCard label="Total Bookings" value={totalBookings} numeric={totalBookings} icon={<ClipboardList className="h-5 w-5" />} tone="brand" subtext="All time" />
-            <StatCard label="Active Guests" value={activeGuests} numeric={activeGuests} icon={<Users className="h-5 w-5" />} tone="green" subtext="Currently checked in" />
-            <StatCard
-              label="Pending Payments"
-              value={pendingBookings.length}
-              numeric={pendingBookings.length}
-              icon={<AlertCircle className="h-5 w-5" />}
-              tone="amber"
-              subtext={`${formatCurrency(pendingAmount)} to collect`}
-            />
-            {unpaidLeftAmount > 0 && (
-              <StatCard
-                label="Unpaid after check-out"
-                value={formatCurrency(unpaidLeftAmount)}
-                numeric={unpaidLeftAmount}
-                format={formatCurrency}
-                icon={<AlertCircle className="h-5 w-5" />}
-                tone="rose"
-                subtext={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}`}
+        <div className="space-y-5">
+          <FilterChips label="Which period" options={PERIODS} value={period} onChange={setPeriod} />
+          <Card className="px-5 py-2">
+            <FactList>
+              <FactRow label="Money in" value={formatCurrency(money.in)} tone="good" />
+              <FactRow label="Money out" value={formatCurrency(money.out)} tone="bad" />
+              <FactRow
+                label="Profit"
+                hint="Money in minus money out"
+                value={formatCurrency(money.in - money.out)}
+                strong
+                tone={money.in - money.out >= 0 ? undefined : "bad"}
               />
-            )}
-          </div>
+            </FactList>
+          </Card>
 
-          <Card className="p-5 sm:p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Profit &amp; Loss</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500">Revenue − Expenses = Net Profit</p>
-              </div>
-              <GranularityToggle value={plGranularity} options={["daily", "weekly", "monthly", "yearly"] as const} onChange={setPlGranularity} />
-            </div>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue</p>
-                <RevenueBarChart data={incomeSeries} />
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Expenses</p>
-                <ExpenseTrendChart data={expenseSeries} />
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Profit Trend</p>
-                <ProfitTrendChart data={profitSeries} />
-              </div>
-            </div>
+          <Card className="px-5 pb-2 pt-5">
+            <h2 className={H2}>Right now</h2>
+            <FactList>
+              <FactRow
+                label="Rooms in use"
+                hint={`${occupiedRooms} of ${rooms.length} rooms${underMaintenanceRooms > 0 ? `, ${underMaintenanceRooms} in maintenance` : ""}`}
+                value={`${occupancyRate}%`}
+              />
+              <FactRow label="Guests staying" value={activeGuests} />
+              <FactRow
+                label="Still to collect"
+                hint={`${pendingBookings.length} booking${pendingBookings.length === 1 ? "" : "s"}`}
+                value={formatCurrency(pendingAmount)}
+              />
+              {unpaidLeftAmount > 0 && (
+                <FactRow
+                  label="Left without paying all"
+                  hint={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}, already checked out`}
+                  value={formatCurrency(unpaidLeftAmount)}
+                  tone="bad"
+                />
+              )}
+              <FactRow label="All bookings so far" value={totalBookings} />
+            </FactList>
+          </Card>
+
+          <Card className="space-y-4 p-5">
+            <h2 className={H2}>Chart</h2>
+            <FilterChips
+              inset
+              label="What the chart shows"
+              value={chart}
+              onChange={setChart}
+              options={[
+                { value: "in", label: "Money in" },
+                { value: "out", label: "Money out" },
+                { value: "profit", label: "Profit" },
+              ]}
+            />
+            {chart === "in" ? (
+              <RevenueBarChart data={incomeSeries} />
+            ) : chart === "out" ? (
+              <ExpenseTrendChart data={expenseSeries} />
+            ) : (
+              <ProfitTrendChart data={profitSeries} />
+            )}
+            <FilterChips
+              inset
+              label="Each bar is"
+              value={plGranularity}
+              onChange={setPlGranularity}
+              options={[
+                { value: "daily", label: "Days" },
+                { value: "weekly", label: "Weeks" },
+                { value: "monthly", label: "Months" },
+                { value: "yearly", label: "Years" },
+              ]}
+            />
           </Card>
         </div>
       )}
 
       {tab === "analytics" && (
-        <div className="space-y-6">
-          <Card className="p-5 sm:p-6">
-            <p className="mb-1 text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Monthly Analytics</p>
-            <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">This month, compared with last month</p>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              <StatCard label="Revenue" value={formatCurrency(revenueMonth)} numeric={revenueMonth} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" trend={momRevenueChange} trendLabel="vs last month" />
-              <StatCard label="Expenses" value={formatCurrency(expensesMonth)} numeric={expensesMonth} format={formatCurrency} icon={<Receipt className="h-5 w-5" />} tone="rose" trend={momExpenseChange} trendLabel="vs last month" />
-              <StatCard
-                label="Profit"
-                value={formatCurrency(revenueMonth - expensesMonth)}
-                numeric={revenueMonth - expensesMonth}
-                format={formatCurrency}
-                icon={<PiggyBank className="h-5 w-5" />}
-                tone={revenueMonth - expensesMonth >= 0 ? "brand" : "rose"}
-                trend={momProfitChange}
-                trendLabel="vs last month"
-              />
-              <StatCard label="Occupancy Rate" value={`${occupancyRate}%`} icon={<DoorOpen className="h-5 w-5" />} tone="brand" />
-              <StatCard
-                label="Average Daily Revenue"
-                value={formatCurrency(adrMonth)}
-                numeric={adrMonth}
-                format={formatCurrency}
-                icon={<Percent className="h-5 w-5" />}
-                tone="sky"
-                subtext="Per occupied room-night"
-              />
-              <StatCard label="Average Stay" value={`${avgStayMonth.toFixed(1)} nights`} icon={<BedDouble className="h-5 w-5" />} tone="amber" />
-              <StatCard
-                label="Best Performing Room"
-                value={bestRoom?.room?.room_number ?? "—"}
-                icon={<Award className="h-5 w-5" />}
-                tone="brand"
-                subtext={bestRoom ? formatCurrency(bestRoom.revenue) : undefined}
-              />
-              <StatCard
-                label="Most Booked Room"
-                value={mostBookedRoom?.room?.room_number ?? "—"}
-                icon={<ClipboardList className="h-5 w-5" />}
-                tone="green"
-                subtext={mostBookedRoom ? `${mostBookedRoom.count} booking${mostBookedRoom.count === 1 ? "" : "s"}` : undefined}
-              />
-            </div>
-          </Card>
-
-          <Card className="p-5 sm:p-6">
-            <p className="mb-1 text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Yearly Analytics</p>
-            <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">This year vs. last year</p>
-            <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <StatCard label="Revenue" value={formatCurrency(revenueYear)} numeric={revenueYear} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" trend={revenueGrowthPct} trendLabel="vs last year" />
-              <StatCard label="Expenses" value={formatCurrency(expensesYear)} numeric={expensesYear} format={formatCurrency} icon={<Receipt className="h-5 w-5" />} tone="rose" />
-              <StatCard
-                label="Profit"
-                value={formatCurrency(revenueYear - expensesYear)}
-                numeric={revenueYear - expensesYear}
-                format={formatCurrency}
-                icon={<PiggyBank className="h-5 w-5" />}
-                tone={revenueYear - expensesYear >= 0 ? "brand" : "rose"}
-                trend={profitGrowthPct}
-                trendLabel="vs last year"
-              />
-              <StatCard label="Last Year Revenue" value={formatCurrency(revenueLastYear)} numeric={revenueLastYear} format={formatCurrency} icon={<TrendingUp className="h-5 w-5" />} tone="sky" />
-            </div>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue vs Expenses (5 Years)</p>
-                <IncomeVsExpenseChart data={yearlyCombinedSeries} height="h-56" showLegend={false} />
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Profit Trend (5 Years)</p>
-                <TrendLineChart data={yearlyProfitSeries} />
-              </div>
-              <div>
-                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue by Room (All Time)</p>
-                {roomRevenueShare.length === 0 ? <EmptyState title="No bookings yet" /> : <ExpenseCategoryDonut data={roomRevenueShare} />}
-              </div>
-            </div>
-          </Card>
+        <div className="space-y-5">
+          <FilterChips
+            label="What to compare"
+            value={compare}
+            onChange={setCompare}
+            options={[
+              { value: "month", label: "This month" },
+              { value: "year", label: "This year" },
+            ]}
+          />
+          {compare === "month" ? (
+            <>
+              <Card className="px-5 py-2">
+                <FactList>
+                  <FactRow label="Money in" hint={changeText(momRevenueChange, "last month")} value={formatCurrency(revenueMonth)} />
+                  <FactRow label="Money out" hint={changeText(momExpenseChange, "last month")} value={formatCurrency(expensesMonth)} />
+                  <FactRow
+                    label="Profit"
+                    hint={changeText(momProfitChange, "last month")}
+                    value={formatCurrency(revenueMonth - expensesMonth)}
+                    strong
+                    tone={revenueMonth - expensesMonth >= 0 ? undefined : "bad"}
+                  />
+                </FactList>
+              </Card>
+              <Card className="px-5 pb-2 pt-5">
+                <h2 className={H2}>Rooms</h2>
+                <FactList>
+                  <FactRow label="Earned most" hint={bestRoom?.room?.room_number ?? "Nothing yet"} value={bestRoom ? formatCurrency(bestRoom.revenue) : "—"} />
+                  <FactRow
+                    label="Booked most"
+                    hint={mostBookedRoom?.room?.room_number ?? "Nothing yet"}
+                    value={mostBookedRoom ? `${mostBookedRoom.count} booking${mostBookedRoom.count === 1 ? "" : "s"}` : "—"}
+                  />
+                  <FactRow label="Average for one night" hint="For each room with a guest" value={formatCurrency(adrMonth)} />
+                  <FactRow label="Average stay" value={`${avgStayMonth.toFixed(1)} nights`} />
+                  <FactRow label="Rooms in use now" value={`${occupancyRate}%`} />
+                </FactList>
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="px-5 py-2">
+                <FactList>
+                  <FactRow label="Money in" hint={changeText(revenueGrowthPct, "last year")} value={formatCurrency(revenueYear)} />
+                  <FactRow label="Money out" value={formatCurrency(expensesYear)} />
+                  <FactRow
+                    label="Profit"
+                    hint={changeText(profitGrowthPct, "last year")}
+                    value={formatCurrency(revenueYear - expensesYear)}
+                    strong
+                    tone={revenueYear - expensesYear >= 0 ? undefined : "bad"}
+                  />
+                  <FactRow label="Money in last year" value={formatCurrency(revenueLastYear)} />
+                </FactList>
+              </Card>
+              <Card>
+                <MoreSection lazy title="Money in and out" hint="Chart, last 5 years" className="border-0">
+                  <IncomeVsExpenseChart data={yearlyCombinedSeries} height="h-56" />
+                </MoreSection>
+              </Card>
+              <Card>
+                <MoreSection lazy title="Profit" hint="Chart, last 5 years" className="border-0">
+                  <TrendLineChart data={yearlyProfitSeries} />
+                </MoreSection>
+              </Card>
+              <Card>
+                <MoreSection lazy title="Money from each room" hint="Chart, all time" className="border-0">
+                  {roomRevenueShare.length === 0 ? <EmptyState title="No bookings yet" /> : <ExpenseCategoryDonut data={roomRevenueShare} />}
+                </MoreSection>
+              </Card>
+            </>
+          )}
         </div>
       )}
 
@@ -913,187 +990,221 @@ export default function Reports() {
 
       {tab === "ledger" && (
         <div className="space-y-4">
-          <Card className="space-y-3 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <DateRangeFilterBar preset={preset} onPresetChange={setPreset} customFrom={customFrom} customTo={customTo} onCustomChange={(f, t) => { setCustomFrom(f); setCustomTo(t); }} />
-              <div className="shrink-0">
+          <DateRangeFilterBar
+            preset={preset}
+            onPresetChange={setPreset}
+            customFrom={customFrom}
+            customTo={customTo}
+            onCustomChange={(f, t) => {
+              setCustomFrom(f);
+              setCustomTo(t);
+            }}
+          />
+          <Card>
+            <MoreSection
+              title="Filter and download"
+              hint={activeFilters > 0 ? `${activeFilters} filter${activeFilters === 1 ? "" : "s"} on` : "Room, guest, payment or category"}
+              icon={SlidersHorizontal}
+              className="border-0"
+            >
+              <div className="space-y-4">
+                <AdvancedFiltersBar
+                  rooms={roomOptions}
+                  guests={guestOptions}
+                  methods={methodOptions}
+                  categories={categoryOptions}
+                  roomFilter={roomFilter}
+                  guestFilter={guestFilter}
+                  methodFilter={methodFilter}
+                  categoryFilter={categoryFilter}
+                  onChange={(next) => {
+                    if (next.room !== undefined) setRoomFilter(next.room);
+                    if (next.guest !== undefined) setGuestFilter(next.guest);
+                    if (next.method !== undefined) setMethodFilter(next.method);
+                    if (next.category !== undefined) setCategoryFilter(next.category);
+                  }}
+                />
                 <ExportMenu onCsv={exportLedgerCsv} onExcel={exportLedgerExcel} onPdf={exportLedgerPdf} />
               </div>
-            </div>
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
-              <AdvancedFiltersBar
-                rooms={roomOptions}
-                guests={guestOptions}
-                methods={methodOptions}
-                categories={categoryOptions}
-                roomFilter={roomFilter}
-                guestFilter={guestFilter}
-                methodFilter={methodFilter}
-                categoryFilter={categoryFilter}
-                onChange={(next) => {
-                  if (next.room !== undefined) setRoomFilter(next.room);
-                  if (next.guest !== undefined) setGuestFilter(next.guest);
-                  if (next.method !== undefined) setMethodFilter(next.method);
-                  if (next.category !== undefined) setCategoryFilter(next.category);
-                }}
-              />
-            </div>
+            </MoreSection>
           </Card>
 
           <Card className="overflow-hidden">
             {ledger.length === 0 ? (
               <EmptyState title="No activity in this range" description="Try a wider date range." />
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <THead>
-                    <TR>
-                      <TH>Date</TH>
-                      <TH>Type</TH>
-                      <TH>Description</TH>
-                      <TH>Income</TH>
-                      <TH>Expense</TH>
-                      <TH>Running Balance</TH>
-                      <TH>Method</TH>
-                      <TH>Reference</TH>
-                      <TH>Guest</TH>
-                      <TH>Booking</TH>
-                    </TR>
-                  </THead>
-                  <TBody>
-                    {ledger.map((r) => (
-                      <TR key={r.id}>
-                        <TD>{r.date}</TD>
-                        <TD>
-                          <Badge tone={r.type === "income" ? "green" : "red"}>{r.type}</Badge>
-                        </TD>
-                        <TD>{r.description}</TD>
-                        <TD className={r.income > 0 ? "text-emerald-600 dark:text-emerald-400 font-medium" : r.income < 0 ? "text-rose-600 dark:text-rose-400 font-medium" : ""}>{r.income ? formatCurrency(r.income) : "—"}</TD>
-                        <TD className={r.expense ? "text-rose-600 dark:text-rose-400 font-medium" : ""}>{r.expense ? formatCurrency(r.expense) : "—"}</TD>
-                        <TD className={cn("font-semibold", r.runningBalance >= 0 ? "text-slate-800 dark:text-slate-200" : "text-rose-600 dark:text-rose-400")}>{formatCurrency(r.runningBalance)}</TD>
-                        <TD>{PAYMENT_METHOD_LABELS[r.paymentMethod] ?? r.paymentMethod}</TD>
-                        <TD>{r.reference}</TD>
-                        <TD>{r.guest || "—"}</TD>
-                        <TD>{r.booking || "—"}</TD>
+              <>
+                <ul className="divide-y divide-slate-100 md:hidden dark:divide-slate-800">
+                  {ledger.map((r) => (
+                    <li key={r.id} className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 font-medium text-slate-900 dark:text-slate-100">{r.guest || r.description}</p>
+                        <p
+                          className={cn(
+                            "shrink-0 font-semibold",
+                            r.type === "income" && r.income >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400",
+                          )}
+                        >
+                          {r.type === "income" ? formatCurrency(r.income) : `-${formatCurrency(r.expense)}`}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
+                        {[
+                          formatDate(r.date),
+                          (r.type === "income" ? PAYMENT_METHOD_LABELS : EXPENSE_PAYMENT_METHOD_LABELS)[r.paymentMethod] ?? r.paymentMethod,
+                          r.guest && r.description,
+                          r.booking,
+                          r.reference !== r.booking && r.reference,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      <p className="text-[13px] text-slate-500 dark:text-slate-400">Total after this: {formatCurrency(r.runningBalance)}</p>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden overflow-x-auto md:block">
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>Date</TH>
+                        <TH>Type</TH>
+                        <TH>Description</TH>
+                        <TH>Money in</TH>
+                        <TH>Money out</TH>
+                        <TH>Total after this</TH>
+                        <TH>Method</TH>
+                        <TH>Reference</TH>
+                        <TH>Guest</TH>
+                        <TH>Booking</TH>
                       </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+                    </THead>
+                    <TBody>
+                      {ledger.map((r) => (
+                        <TR key={r.id}>
+                          <TD>{formatDate(r.date)}</TD>
+                          <TD>
+                            <Badge tone={r.type === "income" ? "green" : "red"}>{r.type}</Badge>
+                          </TD>
+                          <TD>{r.description}</TD>
+                          <TD
+                            className={
+                              r.income > 0
+                                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                                : r.income < 0
+                                  ? "text-rose-600 dark:text-rose-400 font-medium"
+                                  : ""
+                            }
+                          >
+                            {r.income ? formatCurrency(r.income) : "—"}
+                          </TD>
+                          <TD className={r.expense ? "text-rose-600 dark:text-rose-400 font-medium" : ""}>{r.expense ? formatCurrency(r.expense) : "—"}</TD>
+                          <TD
+                            className={cn("font-semibold", r.runningBalance >= 0 ? "text-slate-800 dark:text-slate-200" : "text-rose-600 dark:text-rose-400")}
+                          >
+                            {formatCurrency(r.runningBalance)}
+                          </TD>
+                          <TD>{(r.type === "income" ? PAYMENT_METHOD_LABELS : EXPENSE_PAYMENT_METHOD_LABELS)[r.paymentMethod] ?? r.paymentMethod}</TD>
+                          <TD>{r.reference}</TD>
+                          <TD>{r.guest || "—"}</TD>
+                          <TD>{r.booking || "—"}</TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
+              </>
             )}
           </Card>
         </div>
       )}
 
       {tab === "closing" && (
-        <div className="space-y-6">
-          <Card className="p-5 sm:p-6">
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-              <div>
-                <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Daily Closing Report</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500">One-click end-of-day summary for a chosen date</p>
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <div>
-                  <Label className="mb-1">Date</Label>
-                  <Input type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)} className="h-11 w-full md:h-11" />
-                </div>
-                <ExportMenu label="Export Closing" onExcel={exportClosingExcel} onPdf={exportClosingPdf} />
-              </div>
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <Label htmlFor="closing-date">Which day?</Label>
+              <Input id="closing-date" type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)} className="w-48" />
             </div>
+            <ExportMenu label="Download this day" onExcel={exportClosingExcel} onPdf={exportClosingPdf} />
+          </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              <StatCard label="Revenue" value={formatCurrency(closingRevenue)} numeric={closingRevenue} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" />
-              <StatCard label="Expenses" value={formatCurrency(closingExpenseTotal)} numeric={closingExpenseTotal} format={formatCurrency} icon={<Receipt className="h-5 w-5" />} tone="rose" />
-              <StatCard
-                label="Net Profit"
-                value={formatCurrency(closingProfit)}
-                numeric={closingProfit}
-                format={formatCurrency}
-                icon={<PiggyBank className="h-5 w-5" />}
-                tone={closingProfit >= 0 ? "brand" : "rose"}
+          <Card className="px-5 py-2">
+            <FactList>
+              <FactRow label="Money in" value={formatCurrency(closingRevenue)} strong />
+              <FactRow label="Cash" value={formatCurrency(closingCash)} />
+              <FactRow label="Bank transfer" value={formatCurrency(closingBank)} />
+              <FactRow label="Online" hint="eSewa or Khalti" value={formatCurrency(closingOnline)} />
+            </FactList>
+          </Card>
+          <Card className="px-5 py-2">
+            <FactList>
+              <FactRow label="Money out" value={formatCurrency(closingExpenseTotal)} />
+              <FactRow label="Profit" value={formatCurrency(closingProfit)} strong tone={closingProfit >= 0 ? undefined : "bad"} />
+            </FactList>
+          </Card>
+          <Card className="px-5 py-2">
+            <FactList>
+              <FactRow label="Checked in" value={closingCheckIns.length} />
+              <FactRow label="Checked out" value={closingCheckOuts.length} />
+              <FactRow label="Rooms in use" value={`${closingOccupancyRate}%`} />
+              <FactRow
+                label="Still to collect"
+                hint={`${pendingBookings.length} booking${pendingBookings.length === 1 ? "" : "s"}, as of now`}
+                value={formatCurrency(pendingAmount)}
               />
-              <StatCard label="Occupancy" value={`${closingOccupancyRate}%`} icon={<DoorOpen className="h-5 w-5" />} tone="sky" />
-              <StatCard label="Cash" value={formatCurrency(closingCash)} numeric={closingCash} format={formatCurrency} icon={<Banknote className="h-5 w-5" />} tone="green" />
-              <StatCard label="Bank Transfer" value={formatCurrency(closingBank)} numeric={closingBank} format={formatCurrency} icon={<Landmark className="h-5 w-5" />} tone="brand" />
-              <StatCard label="Online" value={formatCurrency(closingOnline)} numeric={closingOnline} format={formatCurrency} icon={<CreditCard className="h-5 w-5" />} tone="amber" subtext="eSewa / Khalti" />
-              <StatCard label="Pending Payments" value={formatCurrency(pendingAmount)} numeric={pendingAmount} format={formatCurrency} icon={<AlertCircle className="h-5 w-5" />} tone="rose" subtext={`${pendingBookings.length} bookings`} />
               {unpaidLeftAmount > 0 && (
-                <StatCard label="Unpaid after check-out" value={formatCurrency(unpaidLeftAmount)} numeric={unpaidLeftAmount} format={formatCurrency} icon={<AlertCircle className="h-5 w-5" />} tone="rose" subtext={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}`} />
+                <FactRow
+                  label="Left without paying all"
+                  hint={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}, as of now`}
+                  value={formatCurrency(unpaidLeftAmount)}
+                  tone="bad"
+                />
               )}
-              <StatCard label="Check-ins" value={closingCheckIns.length} numeric={closingCheckIns.length} icon={<LogIn className="h-5 w-5" />} tone="green" />
-              <StatCard label="Check-outs" value={closingCheckOuts.length} numeric={closingCheckOuts.length} icon={<LogOut className="h-5 w-5" />} tone="rose" />
-            </div>
+            </FactList>
           </Card>
 
-          <Card className="overflow-hidden">
-            <div className="border-b border-slate-100 dark:border-slate-800 p-4">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Transactions on {formatDate(closingDate)}</p>
-            </div>
+          <Card className="px-5 pb-2 pt-5">
+            <h2 className={H2}>Payments on {formatDate(closingDate)}</h2>
             {closingTransactions.length === 0 ? (
-              <EmptyState title="No transactions on this date" />
+              <p className="py-3 text-sm text-slate-500 dark:text-slate-400">No payments on this day.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <THead>
-                    <TR>
-                      <TH>Time</TH>
-                      <TH>Guest</TH>
-                      <TH>Booking</TH>
-                      <TH>Method</TH>
-                      <TH>Type</TH>
-                      <TH>Amount</TH>
-                    </TR>
-                  </THead>
-                  <TBody>
-                    {closingTransactions.map((t) => (
-                      <TR key={t.id}>
-                        <TD>{formatDateTime(t.created_at)}</TD>
-                        <TD>{t.guest?.full_name ?? "—"}</TD>
-                        <TD>{t.booking?.booking_number ?? "—"}</TD>
-                        <TD>{PAYMENT_METHOD_LABELS[t.payment_method] ?? t.payment_method}</TD>
-                        <TD className="capitalize">{t.transaction_type}</TD>
-                        <TD className={t.transaction_type === "refund" ? "font-medium text-rose-600 dark:text-rose-400" : "font-medium text-slate-800 dark:text-slate-200"}>
-                          {t.transaction_type === "refund" ? "-" : ""}
-                          {formatCurrency(t.amount)}
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+              <FactList>
+                {closingTransactions.map((t) => (
+                  <FactRow
+                    key={t.id}
+                    label={t.guest?.full_name ?? "No guest name"}
+                    hint={[
+                      formatDateTime(t.created_at),
+                      PAYMENT_METHOD_LABELS[t.payment_method] ?? t.payment_method,
+                      t.booking?.booking_number,
+                      t.transaction_type === "refund" && "Refund",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    value={`${t.transaction_type === "refund" ? "-" : ""}${formatCurrency(t.amount)}`}
+                    tone={t.transaction_type === "refund" ? "bad" : undefined}
+                  />
+                ))}
+              </FactList>
             )}
           </Card>
 
-          <Card className="overflow-hidden">
-            <div className="border-b border-slate-100 dark:border-slate-800 p-4">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Expenses on {formatDate(closingDate)}</p>
-            </div>
+          <Card className="px-5 pb-2 pt-5">
+            <h2 className={H2}>Expenses on {formatDate(closingDate)}</h2>
             {closingExpenses.length === 0 ? (
-              <EmptyState title="No expenses on this date" />
+              <p className="py-3 text-sm text-slate-500 dark:text-slate-400">No expenses on this day.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <THead>
-                    <TR>
-                      <TH>Title</TH>
-                      <TH>Category</TH>
-                      <TH>Method</TH>
-                      <TH>Amount</TH>
-                    </TR>
-                  </THead>
-                  <TBody>
-                    {closingExpenses.map((e) => (
-                      <TR key={e.id}>
-                        <TD>{e.title}</TD>
-                        <TD>{e.category?.name ?? "—"}</TD>
-                        <TD>{EXPENSE_PAYMENT_METHOD_LABELS[e.payment_method] ?? e.payment_method}</TD>
-                        <TD className="font-medium text-rose-600 dark:text-rose-400">{formatCurrency(Number(e.amount))}</TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
+              <FactList>
+                {closingExpenses.map((e) => (
+                  <FactRow
+                    key={e.id}
+                    label={e.title}
+                    hint={[e.category?.name, EXPENSE_PAYMENT_METHOD_LABELS[e.payment_method] ?? e.payment_method].filter(Boolean).join(" · ")}
+                    value={formatCurrency(Number(e.amount))}
+                  />
+                ))}
+              </FactList>
             )}
           </Card>
         </div>
@@ -1104,17 +1215,8 @@ export default function Reports() {
   );
 }
 
-function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2.5 text-sm font-medium transition-colors",
-        active ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+/** For example "12% more than last month". */
+function changeText(pct: number, than: string) {
+  if (pct === 0) return `Same as ${than}`;
+  return `${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than ${than}`;
 }

@@ -1,16 +1,16 @@
 import * as React from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { NumberField, ToolHeader, ResultGrid, SectionCard } from "../components/shared";
+import { FactRow } from "@/components/ui/fact-row";
+import { FilterChips } from "@/components/ui/choice";
+import { NumberField, ToolHeader, Results, SectionCard, FIELD_GRID } from "../components/shared";
 import { AppreciationLineChart } from "../components/charts";
 import { type AppreciationInputs, calcAppreciation } from "../lib/calculations";
 import { formatNPR, formatNPRShort, formatPercent } from "../lib/format";
-import { cn } from "@/lib/utils";
 import { GenerateReportButton } from "../reports/GenerateReportButton";
 import { buildAppreciationReportContent } from "../reports/content/appreciationReport";
 
 const PERIOD_OPTIONS = ["1", "5", "10", "15", "20", "custom"] as const;
 type PeriodOption = (typeof PERIOD_OPTIONS)[number];
-const PERIOD_LABELS: Record<PeriodOption, string> = { "1": "1 Year", "5": "5 Years", "10": "10 Years", "15": "15 Years", "20": "20 Years", custom: "Custom" };
+const PERIOD_LABELS: Record<PeriodOption, string> = { "1": "1 year", "5": "5 years", "10": "10 years", "15": "15 years", "20": "20 years", custom: "Other" };
 
 const DEFAULT_INPUTS: Omit<AppreciationInputs, "years"> = {
   currentValue: 15_000_000,
@@ -28,22 +28,22 @@ export default function AppreciationCalculator() {
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="Property Appreciation Calculator"
-        description="Estimate how much a property could be worth in the future."
+        title="Future price"
+        description="What a property could be worth later."
         actions={<GenerateReportButton buildContent={() => buildAppreciationReportContent(base.currentValue, base.annualAppreciationPct, years)} />}
       />
 
-      <SectionCard title="Inputs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <SectionCard title="Property">
+        <div className={FIELD_GRID}>
           <NumberField
-            label="Current Property Value"
+            label="Price today"
             value={base.currentValue}
             min={0}
             onChange={(v) => setBase((p) => ({ ...p, currentValue: v }))}
             hint={formatNPR(base.currentValue)}
           />
           <NumberField
-            label="Annual Appreciation Rate"
+            label="Growth a year"
             value={base.annualAppreciationPct}
             step="0.1"
             onChange={(v) => setBase((p) => ({ ...p, annualAppreciationPct: v }))}
@@ -51,28 +51,19 @@ export default function AppreciationCalculator() {
           />
         </div>
         <div className="mt-4">
-          <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Number of Years</p>
+          <p className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">After how many years?</p>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setPeriod(opt)}
-                  className={cn(
-                    "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    period === opt
-                      ? "bg-brand-500 text-white"
-                      : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
-                  )}
-                >
-                  {PERIOD_LABELS[opt]}
-                </button>
-              ))}
-            </div>
+            <FilterChips
+              inset
+              label="How many years"
+              options={PERIOD_OPTIONS.map((value) => ({ value, label: PERIOD_LABELS[value] }))}
+              value={period}
+              onChange={setPeriod}
+            />
             {period === "custom" && (
               <input
                 type="number"
+                aria-label="Years"
                 min={0}
                 max={100}
                 value={customYears}
@@ -84,12 +75,11 @@ export default function AppreciationCalculator() {
         </div>
       </SectionCard>
 
-      <ResultGrid cols={4}>
-        <StatCard label="Current Value" value={formatNPRShort(results.currentValue)} />
-        <StatCard label="Future Value" value={formatNPRShort(results.futureValue)} tone="brand" hint={`In ${years} ${years === 1 ? "year" : "years"}`} />
-        <StatCard label="Total Increase" value={formatNPRShort(results.totalIncrease)} tone="green" />
-        <StatCard label="Percentage Increase" value={formatPercent(results.percentIncrease)} tone="green" />
-      </ResultGrid>
+      <Results>
+        <FactRow label="Future price" value={formatNPRShort(results.futureValue)} hint={`After ${years} ${years === 1 ? "year" : "years"}`} strong />
+        <FactRow label="Price today" value={formatNPRShort(results.currentValue)} />
+        <FactRow label="Growth" value={formatNPRShort(results.totalIncrease)} hint={formatPercent(results.percentIncrease)} tone="good" />
+      </Results>
 
       <AppreciationLineChart series={results.series} />
     </div>

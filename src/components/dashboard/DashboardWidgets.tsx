@@ -21,7 +21,7 @@ import {
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { AnimatedNumber, DelayedFadeIn } from "@/components/ui/animated-number";
 import { cn, formatCurrency } from "@/lib/utils";
-import { DURATION, EASE_OUT, fadeUp, staggerContainer, staggerItem } from "@/lib/motion";
+import { fadeUp, staggerContainer, staggerItem } from "@/lib/motion";
 
 // ---------------------------------------------------------------------------
 // Stat card with optional trend + sparkline — card with a tinted
@@ -95,58 +95,6 @@ export function StatCard({
           </ResponsiveContainer>
         </div>
       )}
-    </motion.div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Solid "wallet card" stat — for headline money figures (e.g.
-// spend today / this month / this year), matching the reference dashboard's
-// Main Balance cards.
-// ---------------------------------------------------------------------------
-const GRADIENT_TONE_CLASS = {
-  green: "gradient-card-green",
-  blue: "gradient-card-blue",
-  purple: "gradient-card-purple",
-  orange: "gradient-card-orange",
-} as const;
-
-export function GradientStatCard({
-  label,
-  value,
-  numeric,
-  format,
-  icon,
-  tone,
-  subtext,
-}: {
-  label: string;
-  value: React.ReactNode;
-  numeric?: number;
-  format?: (n: number) => string;
-  icon: React.ReactNode;
-  tone: keyof typeof GRADIENT_TONE_CLASS;
-  subtext?: string;
-}) {
-  return (
-    <motion.div
-      variants={fadeUp}
-      initial="initial"
-      animate="animate"
-      whileHover={{ y: -2 }}
-      transition={{ duration: DURATION.fast, ease: EASE_OUT }}
-      className={cn("gradient-card rounded-3xl p-5", GRADIENT_TONE_CLASS[tone])}
-    >
-      <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-white">{label}</p>
-          <p className="mt-1 truncate text-[28px] font-bold tracking-[-0.035em] text-white">
-            {numeric !== undefined ? <AnimatedNumber value={numeric} format={format} /> : value}
-          </p>
-          {subtext && <p className="mt-1 text-xs text-white">{subtext}</p>}
-        </div>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-white">{icon}</div>
-      </div>
     </motion.div>
   );
 }
@@ -277,28 +225,6 @@ export function OccupancyGauge({ occupied, total }: { occupied: number; total: n
           <p className="text-xs text-slate-400 dark:text-slate-500">Available Rooms</p>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Small side-by-side percentage donuts (e.g. today's Check In vs Check Out split)
-// ---------------------------------------------------------------------------
-export function MiniPercentDonut({ label, pct, color }: { label: string; pct: number; color: string }) {
-  const data = [{ name: label, value: pct, fill: color }];
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="relative h-24 w-24">
-        <ResponsiveContainer width="100%" height="100%">
-          <RadialBarChart cx="50%" cy="50%" innerRadius="72%" outerRadius="100%" barSize={9} data={data} startAngle={90} endAngle={-270}>
-            <RadialBar dataKey="value" cornerRadius={20} background={{ fill: "#eaeaed" }} animationDuration={800} animationEasing="ease-out" />
-          </RadialBarChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{pct}%</p>
-        </div>
-      </div>
-      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
     </div>
   );
 }

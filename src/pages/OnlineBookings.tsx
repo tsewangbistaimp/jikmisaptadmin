@@ -1,17 +1,18 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Search, Eye, CheckCircle2, XCircle, Pencil, ArrowUpDown, Globe, TrendingDown, RotateCw, Wallet } from "lucide-react";
+import { Search, CheckCircle2, XCircle, Pencil, ArrowUpDown, RotateCw, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { IconButton } from "@/components/ui/icon-button";
+import { FilterChips } from "@/components/ui/choice";
+import { RowMenu } from "@/components/ui/row-menu";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
-import { cn, formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import { bookingStatusTone } from "@/lib/badge-tones";
-import { PRICING_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
+import { BOOKING_STATUS_LABELS } from "@/lib/constants";
 import { useLinkedBooking } from "@/hooks/useLinkedBooking";
 import { useOnlineBookings, useNotificationLog } from "@/hooks/useOnlineBookings";
 import { retryNotification } from "@/lib/notifications/NotificationService";
@@ -30,12 +31,12 @@ type Tab = "pending_approval" | "payment_under_review" | "confirmed" | "rejected
 type SortKey = "created_at" | "check_in" | "total_amount";
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: "pending_approval", label: "Pending" },
-  { value: "payment_under_review", label: "Payment Review" },
-  { value: "confirmed", label: "Approved" },
+  { value: "pending_approval", label: "New" },
+  { value: "payment_under_review", label: "Check payment" },
+  { value: "confirmed", label: "Confirmed" },
   { value: "rejected", label: "Rejected" },
   { value: "all", label: "All" },
-  { value: "notifications", label: "Notifications" },
+  { value: "notifications", label: "Messages" },
 ];
 
 export default function OnlineBookings() {
@@ -109,64 +110,72 @@ export default function OnlineBookings() {
     setter(b);
   };
 
+  // The next step is a clear button; the rest is under "More".
+  const actions = (b: BookingWithRelations) => (
+    <>
+      {b.booking_status === "pending_approval" && (
+        <Button size="sm" onClick={() => setApproving(b)}>
+          <CheckCircle2 className="h-4 w-4" /> Approve
+        </Button>
+      )}
+      {b.booking_status === "payment_under_review" && (
+        <Button size="sm" onClick={() => setReviewingPayment(b)}>
+          <Wallet className="h-4 w-4" /> Check payment
+        </Button>
+      )}
+      <Button size="sm" variant="outline" onClick={() => setViewing(b)}>
+        View
+      </Button>
+      {b.booking_status === "pending_approval" && (
+        <RowMenu
+          items={[
+            { label: "Change room or dates", icon: Pencil, onClick: () => setModifying(b) },
+            { label: "Reject", icon: XCircle, onClick: () => setRejecting(b), destructive: true },
+          ]}
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
-            <Globe className="h-5 w-5 text-brand-600 dark:text-brand-400" /> Online Booking Requests
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
+            Online Bookings
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {pendingCount > 0 ? `${pendingCount} awaiting your review` : "Guest website requests, reviewed here before confirmation"}
+            {pendingCount > 0 ? `${pendingCount} new ${pendingCount === 1 ? "request" : "requests"} from the website` : "Booking requests from the website"}
           </p>
         </div>
       </div>
 
-      <Card className="p-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {TABS.map((t) => {
-              const count =
-                t.value === "all"
-                  ? bookings.length
-                  : t.value === "notifications"
-                    ? notifications.filter((n) => n.status === "failed").length
-                    : bookings.filter((b) => b.booking_status === t.value).length;
-              return (
-                <button
-                  key={t.value}
-                  onClick={() => setTab(t.value)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-                    tab === t.value
-                      ? "bg-brand-500 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  )}
-                >
-                  {t.label}
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 text-xs",
-                      tab === t.value ? "bg-black/18" : "bg-white text-slate-500 dark:text-slate-400 dark:bg-slate-900"
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search guest, phone, booking ID or room…"
-              className="pl-9"
-            />
-          </div>
+      <div className="space-y-3">
+        <FilterChips
+          label="Show requests"
+          options={TABS.map((t) => {
+            const count =
+              t.value === "all"
+                ? bookings.length
+                : t.value === "notifications"
+                  ? notifications.filter((n) => n.status === "failed").length
+                  : bookings.filter((b) => b.booking_status === t.value).length;
+            return { value: t.value, label: `${t.label} (${count})` };
+          })}
+          value={tab}
+          onChange={setTab}
+        />
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Name, phone, booking or room"
+            aria-label="Search requests"
+            className="pl-10"
+          />
         </div>
-      </Card>
+      </div>
 
       {tab === "notifications" ? (
         <NotificationsPanel notifications={notifications} loading={notificationsLoading} bookings={bookings} onReload={reloadNotifications} />
@@ -181,16 +190,12 @@ export default function OnlineBookings() {
           />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <Table>
                 <THead>
                   <TR>
-                    <TH>Booking ID</TH>
                     <TH>Guest</TH>
-                    <TH>Room</TH>
-                    <SortableTH label="Check-in" onClick={() => toggleSort("check_in")} />
-                    <TH>Nights</TH>
-                    <TH>Pricing</TH>
+                    <SortableTH label="Room and dates" onClick={() => toggleSort("check_in")} />
                     <SortableTH label="Total" onClick={() => toggleSort("total_amount")} />
                     <TH>Status</TH>
                     <TH className="text-right">Actions</TH>
@@ -199,25 +204,20 @@ export default function OnlineBookings() {
                 <TBody>
                   {paginated.map((b) => (
                     <TR key={b.id}>
-                      <TD className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</TD>
                       <TD>
-                        <p className="text-slate-700 dark:text-slate-300">{b.guest?.full_name}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">{b.guest?.phone}</p>
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {b.booking_number}
+                          {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
+                        </p>
                       </TD>
                       <TD>
-                        {b.room?.room_number} <span className="text-xs text-slate-400 dark:text-slate-500">· {b.room?.room_type}</span>
-                      </TD>
-                      <TD>
-                        {formatDate(b.check_in)} <span className="text-xs text-slate-400 dark:text-slate-500">→ {formatDate(b.check_out)}</span>
-                      </TD>
-                      <TD>{b.nights}</TD>
-                      <TD>
-                        {b.pricing_method && (
-                          <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                            {b.pricing_method === "monthly" && <TrendingDown className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
-                            {PRICING_METHOD_LABELS[b.pricing_method]}
-                          </span>
-                        )}
+                        <p className="font-medium text-slate-800 dark:text-slate-200">
+                          Room {b.room?.room_number ?? "—"} · {b.nights} {b.nights === 1 ? "night" : "nights"}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                        </p>
                       </TD>
                       <TD className="font-medium text-slate-800 dark:text-slate-200">{formatCurrency(b.total_amount)}</TD>
                       <TD>
@@ -226,29 +226,7 @@ export default function OnlineBookings() {
                         </Badge>
                       </TD>
                       <TD>
-                        <div className="flex justify-end gap-1">
-                          <IconButton title="View" onClick={() => setViewing(b)}>
-                            <Eye className="h-4 w-4" />
-                          </IconButton>
-                          {b.booking_status === "pending_approval" && (
-                            <>
-                              <IconButton title="Modify" onClick={() => setModifying(b)}>
-                                <Pencil className="h-4 w-4" />
-                              </IconButton>
-                              <IconButton title="Reject" onClick={() => setRejecting(b)} destructive>
-                                <XCircle className="h-4 w-4" />
-                              </IconButton>
-                              <IconButton title="Approve" onClick={() => setApproving(b)}>
-                                <CheckCircle2 className="h-4 w-4" />
-                              </IconButton>
-                            </>
-                          )}
-                          {b.booking_status === "payment_under_review" && (
-                            <IconButton title="Review Payment" onClick={() => setReviewingPayment(b)}>
-                              <Wallet className="h-4 w-4" />
-                            </IconButton>
-                          )}
-                        </div>
+                        <div className="flex items-center justify-end gap-2">{actions(b)}</div>
                       </TD>
                     </TR>
                   ))}
@@ -256,62 +234,30 @@ export default function OnlineBookings() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
               {paginated.map((b) => (
-                <div key={b.id} className="p-4">
+                <div key={b.id} className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</p>
-                      <p className="truncate text-sm text-slate-600 dark:text-slate-400">{b.guest?.full_name}</p>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">{b.guest?.phone}</p>
+                      <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {b.booking_number}
+                        {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
+                      </p>
                     </div>
                     <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit shrink-0">
                       {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
                     </Badge>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Room</p>
-                      <p className="text-slate-700 dark:text-slate-300">{b.room?.room_number ?? "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Check-in / out</p>
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {formatDate(b.check_in)} – {formatDate(b.check_out)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Pricing</p>
-                      <p className="text-slate-700 dark:text-slate-300">{b.pricing_method ? PRICING_METHOD_LABELS[b.pricing_method] : "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(b.total_amount)}</p>
-                    </div>
+                  <div className="flex items-end justify-between gap-3 text-sm text-slate-600 dark:text-slate-400">
+                    <p>
+                      Room {b.room?.room_number ?? "—"} · {b.nights} {b.nights === 1 ? "night" : "nights"}
+                      <br />
+                      {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                    </p>
+                    <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(b.total_amount)}</p>
                   </div>
-                  <div className="mt-3 flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <IconButton title="View" onClick={() => setViewing(b)}>
-                      <Eye className="h-4 w-4" />
-                    </IconButton>
-                    {b.booking_status === "pending_approval" && (
-                      <>
-                        <IconButton title="Modify" onClick={() => setModifying(b)}>
-                          <Pencil className="h-4 w-4" />
-                        </IconButton>
-                        <IconButton title="Reject" onClick={() => setRejecting(b)} destructive>
-                          <XCircle className="h-4 w-4" />
-                        </IconButton>
-                        <IconButton title="Approve" onClick={() => setApproving(b)}>
-                          <CheckCircle2 className="h-4 w-4" />
-                        </IconButton>
-                      </>
-                    )}
-                    {b.booking_status === "payment_under_review" && (
-                      <IconButton title="Review Payment" onClick={() => setReviewingPayment(b)}>
-                        <Wallet className="h-4 w-4" />
-                      </IconButton>
-                    )}
-                  </div>
+                  <div className="flex items-center gap-2 [&>button:first-child]:flex-1">{actions(b)}</div>
                 </div>
               ))}
             </div>
@@ -321,20 +267,12 @@ export default function OnlineBookings() {
                 Page {page} of {totalPages}
               </span>
               <div className="flex gap-2">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="rounded-full border border-slate-200 px-4 py-2.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
-                >
+                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                   Previous
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="rounded-full border border-slate-200 px-4 py-2.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
-                >
+                </Button>
+                <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
                   Next
-                </button>
+                </Button>
               </div>
             </div>
           </>
@@ -393,7 +331,7 @@ function NotificationsPanel({
       {loading ? (
         <PageLoader />
       ) : notifications.length === 0 ? (
-        <EmptyState title="No notifications yet" description="Guest notifications queue up here as soon as a booking is approved or rejected." />
+        <EmptyState title="No messages yet" description="Messages to guests show here after you approve or reject a booking." />
       ) : (
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
           {notifications.map((n) => {
@@ -418,7 +356,7 @@ function NotificationsPanel({
                 </div>
                 {n.status === "failed" && (
                   <Button size="sm" variant="outline" onClick={() => handleRetry(n)} loading={retryingId === n.id} className="shrink-0">
-                    <RotateCw className="h-3.5 w-3.5" /> Retry
+                    <RotateCw className="h-3.5 w-3.5" /> Send again
                   </Button>
                 )}
               </div>

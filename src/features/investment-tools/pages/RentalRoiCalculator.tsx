@@ -1,6 +1,6 @@
 import * as React from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { NumberField, ToolHeader, ResultGrid, SectionCard, Callout } from "../components/shared";
+import { FactRow } from "@/components/ui/fact-row";
+import { NumberField, ToolHeader, Results, SectionCard, MoreInputs, FIELD_GRID, Callout } from "../components/shared";
 import { type RentalRoiInputs, calcRentalRoi } from "../lib/calculations";
 import { formatNPR, formatNPRShort, formatPercent } from "../lib/format";
 import { GenerateReportButton } from "../reports/GenerateReportButton";
@@ -30,55 +30,73 @@ export default function RentalRoiCalculator() {
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="Rental ROI Calculator"
-        description="Estimate how profitable a rental property may be, after every cost."
+        title="Rental profit"
+        description="How much a rental property can earn you, after every cost."
         actions={<GenerateReportButton buildContent={() => buildRentalRoiReportContent(inputs, results)} />}
       />
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <SectionCard title="Property & Loan">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <NumberField label="Property Price" value={inputs.propertyPrice} min={0} onChange={(v) => set("propertyPrice", v)} hint={formatNPR(inputs.propertyPrice)} />
-            </div>
-            <NumberField label="Down Payment" value={inputs.downPayment} min={0} onChange={(v) => set("downPayment", v)} hint={formatNPR(inputs.downPayment)} />
-            <NumberField label="Interest Rate" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
-            <NumberField label="Loan Term" value={inputs.loanTermYears} min={1} max={40} onChange={(v) => set("loanTermYears", v)} suffix="yrs" />
-            <NumberField label="Annual Appreciation" value={inputs.annualAppreciationPct} step="0.1" onChange={(v) => set("annualAppreciationPct", v)} suffix="%" />
+      <SectionCard title="Property and rent">
+        <div className={FIELD_GRID}>
+          <div className="col-span-2">
+            <NumberField
+              label="Property price"
+              value={inputs.propertyPrice}
+              min={0}
+              onChange={(v) => set("propertyPrice", v)}
+              hint={formatNPR(inputs.propertyPrice)}
+            />
           </div>
-        </SectionCard>
-
-        <SectionCard title="Rent & Expenses">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <NumberField label="Monthly Rent" value={inputs.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(inputs.monthlyRent)} />
-            <NumberField label="Vacancy Rate" value={inputs.vacancyRatePct} min={0} max={100} onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
-            <NumberField label="Monthly Expenses" value={inputs.monthlyExpenses} min={0} onChange={(v) => set("monthlyExpenses", v)} hint={formatNPR(inputs.monthlyExpenses)} />
-            <NumberField label="Management Fee" value={inputs.managementFeePct} min={0} max={100} onChange={(v) => set("managementFeePct", v)} suffix="% of rent" />
-            <NumberField label="Annual Maintenance" value={inputs.annualMaintenance} min={0} onChange={(v) => set("annualMaintenance", v)} hint={formatNPR(inputs.annualMaintenance)} />
-            <NumberField label="Annual Property Tax" value={inputs.propertyTaxAnnual} min={0} onChange={(v) => set("propertyTaxAnnual", v)} hint={formatNPR(inputs.propertyTaxAnnual)} />
-            <NumberField label="Annual Insurance" value={inputs.insuranceAnnual} min={0} onChange={(v) => set("insuranceAnnual", v)} hint={formatNPR(inputs.insuranceAnnual)} />
-          </div>
-        </SectionCard>
-      </div>
-
-      <ResultGrid cols={4}>
-        <StatCard label="Annual Rental Income" value={formatNPRShort(results.effectiveAnnualRent)} tone="green" hint="After vacancy" />
-        <StatCard label="Annual Expenses" value={formatNPRShort(results.annualExpenses)} hint="Excludes loan payment" />
-        <StatCard label="Net Rental Income" value={formatNPRShort(results.netOperatingIncome)} hint="Rent minus expenses" />
-        <StatCard label="Annual Cash Flow" value={formatNPRShort(results.annualCashFlow)} tone={results.annualCashFlow >= 0 ? "green" : "red"} hint="After loan payment" />
-        <StatCard label="Rental ROI" value={formatPercent(results.rentalROIPct)} tone="brand" hint="Cash flow + appreciation, vs cash invested" />
-        <StatCard label="Cash-on-Cash Return" value={formatPercent(results.cashOnCashReturnPct)} hint="Cash flow only, vs cash invested" />
-        <StatCard label="Monthly EMI" value={formatNPR(results.monthlyEMI)} tone="amber" />
-        <StatCard label="Estimated Value (1 Yr)" value={formatNPRShort(results.estimatedPropertyValueYear1)} />
-      </ResultGrid>
-
-      <Callout title="In plain terms">
-        This property is estimated to bring in {formatNPRShort(results.effectiveAnnualRent)} a year after vacancy, against{" "}
-        {formatNPRShort(results.annualExpenses + results.annualDebtService)} in expenses and loan payments — leaving{" "}
-        <strong>{formatNPRShort(results.annualCashFlow)}</strong> per year in your pocket
-        {results.annualCashFlow >= 0 ? "." : ", meaning this property would need extra cash to cover its costs."} Cash-on-cash return only
-        counts that cash flow; Rental ROI also adds in the property's estimated yearly appreciation.
-      </Callout>
+          <NumberField label="Down payment" value={inputs.downPayment} min={0} onChange={(v) => set("downPayment", v)} hint={formatNPR(inputs.downPayment)} />
+          <NumberField label="Interest a year" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
+          <NumberField label="Loan years" value={inputs.loanTermYears} min={1} max={40} onChange={(v) => set("loanTermYears", v)} suffix="yrs" />
+          <NumberField
+            label="Rent each month"
+            value={inputs.monthlyRent}
+            min={0}
+            onChange={(v) => set("monthlyRent", v)}
+            hint={formatNPR(inputs.monthlyRent)}
+          />
+          <NumberField label="Costs each month" value={inputs.monthlyExpenses} min={0} onChange={(v) => set("monthlyExpenses", v)} />
+        </div>
+        <MoreInputs>
+          <NumberField
+            label="Price growth a year"
+            value={inputs.annualAppreciationPct}
+            step="0.1"
+            onChange={(v) => set("annualAppreciationPct", v)}
+            suffix="%"
+          />
+          <NumberField label="Time empty" value={inputs.vacancyRatePct} min={0} max={100} step="0.1" onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
+          <NumberField
+            label="Manager fee"
+            value={inputs.managementFeePct}
+            min={0}
+            max={100}
+            step="0.1"
+            onChange={(v) => set("managementFeePct", v)}
+            suffix="% of rent"
+          />
+          <NumberField label="Repairs a year" value={inputs.annualMaintenance} min={0} onChange={(v) => set("annualMaintenance", v)} />
+          <NumberField label="Property tax a year" value={inputs.propertyTaxAnnual} min={0} onChange={(v) => set("propertyTaxAnnual", v)} />
+          <NumberField label="Insurance a year" value={inputs.insuranceAnnual} min={0} onChange={(v) => set("insuranceAnnual", v)} />
+        </MoreInputs>
+      </SectionCard>
+      <Results>
+        <FactRow
+          label="Money left each year"
+          value={formatNPRShort(results.annualCashFlow)}
+          hint="After costs and loan payments"
+          strong
+          tone={results.annualCashFlow >= 0 ? "good" : "bad"}
+        />
+        <FactRow label="Total return a year" value={formatPercent(results.rentalROIPct)} hint="Money left plus price growth (ROI)" />
+        <FactRow label="Cash return a year" value={formatPercent(results.cashOnCashReturnPct)} hint="Money left, compared with your down payment" />
+        <FactRow label="Rent each year" value={formatNPRShort(results.effectiveAnnualRent)} hint="Without the empty time" />
+        <FactRow label="Costs each year" value={formatNPRShort(results.annualExpenses)} hint="Without the loan" />
+        <FactRow label="Rent minus costs" value={formatNPRShort(results.netOperatingIncome)} />
+        <FactRow label="Loan payment each month" value={formatNPR(results.monthlyEMI)} hint="EMI" />
+        <FactRow label="Property value after 1 year" value={formatNPRShort(results.estimatedPropertyValueYear1)} />
+      </Results>
+      {results.annualCashFlow < 0 && <Callout tone="warning">You would need to add your own money each year to cover the costs.</Callout>}
     </div>
   );
 }
