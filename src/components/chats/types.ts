@@ -8,7 +8,7 @@ export interface ChatRow {
   needs_human: boolean;
   last_message_at: string;
   handler: { full_name: string } | null;
-  booking: { booking_number: string; guests: { full_name: string } | null } | null;
+  booking: { booking_number: string; guests: { full_name: string; phone: string | null } | null } | null;
   /** The newest message, for the line under the name. */
   last: Pick<MessageRow, "sender" | "content" | "audio_status" | "delivery_status"> | null;
 }
@@ -37,6 +37,21 @@ export function chatName(c: Pick<ChatRow, "id" | "channel" | "whatsapp_phone" | 
   return `Visitor ${c.id.slice(0, 4).toUpperCase()}`;
 }
 
+/** The guest's number, ready to dial, or null if we don't have one. Website
+ *  visitors only have one after they show their booking to the AI. */
+export function phoneToCall(c: Pick<ChatRow, "whatsapp_phone" | "booking">): string | null {
+  if (c.whatsapp_phone) return `+${c.whatsapp_phone}`;
+  const typed = c.booking?.guests?.phone?.trim() ?? "";
+  const digits = typed.replace(/\D/g, "");
+  if (digits.length < 7) return null;
+  if (typed.startsWith("+")) return `+${digits}`;
+  if (digits.startsWith("00")) return `+${digits.slice(2)}`;
+  // Without a country code it is a number in Nepal.
+  if (digits.startsWith("0")) return `+977${digits.slice(1)}`;
+  if (digits.length === 10) return `+977${digits}`;
+  return digits.length > 10 ? `+${digits}` : digits;
+}
+
 /** The newest message on one line, like "AI: Hi, welcome to…". */
 export function lastMessageText(last: ChatRow["last"]): string {
   if (!last) return "No messages yet";
@@ -48,6 +63,6 @@ export function lastMessageText(last: ChatRow["last"]): string {
 export function matchesSearch(c: ChatRow, search: string): boolean {
   const words = search.trim().toLowerCase();
   if (!words) return true;
-  const text = [chatName(c), c.whatsapp_phone && `+${c.whatsapp_phone}`, c.booking?.booking_number, lastMessageText(c.last)];
+  const text = [chatName(c), phoneToCall(c), c.booking?.booking_number, lastMessageText(c.last)];
   return text.some((t) => t?.toLowerCase().includes(words));
 }

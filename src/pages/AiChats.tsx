@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Bot, Hand, MessagesSquare, Search, Send } from "lucide-react";
+import { CallButton } from "@/components/chats/CallButton";
 import { ChatAvatar, ChatList } from "@/components/chats/ChatList";
 import { MessageList } from "@/components/chats/MessageList";
-import { chatName, matchesSearch, type ChatRow, type MessageRow } from "@/components/chats/types";
+import { chatName, matchesSearch, phoneToCall, type ChatRow, type MessageRow } from "@/components/chats/types";
 import { VoiceRecorder, type VoiceRecording } from "@/components/chats/VoiceRecorder";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,8 @@ import { cn } from "@/lib/utils";
 // (VoiceRecorder).
 //
 // On a computer the list and the open chat sit side by side and fill the
-// screen. On a phone the open chat covers the whole screen. The open chat is
+// screen. Call uses the staff member's own phone (CallButton), not WhatsApp.
+// On a phone the open chat covers the whole screen. The open chat is
 // in the address (?chat=...), so the phone's back button returns to the list.
 
 /** How often to check for changes while there is no live connection. */
@@ -84,7 +86,7 @@ export default function AiChats() {
       .select(
         "id, channel, whatsapp_phone, mode, needs_human, last_message_at, " +
           "handler:profiles!ai_conversations_handled_by_fkey(full_name), " +
-          "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name)), " +
+          "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name, phone)), " +
           "last:ai_messages(sender, content, audio_status, delivery_status)",
       )
       .order("needs_human", { ascending: false })
@@ -337,23 +339,25 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
       ? "The WhatsApp AI is off"
       : "The AI is answering";
   const name = chatName(chat);
-  const details = [chat.booking?.booking_number, chat.whatsapp_phone && `+${chat.whatsapp_phone}`].filter((d) => d && d !== name);
+  const phone = phoneToCall(chat);
+  const details = [chat.booking?.booking_number, phone].filter((d) => d && d !== name);
   // The microphone and Send share one place, like in WhatsApp.
   const canRecord = chat.channel === "whatsapp" && !draft.trim();
 
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-3 md:px-4 dark:border-slate-800">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-3 sm:gap-3 md:px-4 dark:border-slate-800">
         {onBack && (
           <Button size="icon" variant="ghost" onClick={onBack} className="-mr-2 h-11 w-11 shrink-0" aria-label="Back to chats">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         )}
-        <ChatAvatar chat={chat} className="h-11 w-11" />
+        <ChatAvatar chat={chat} className="hidden h-11 w-11 sm:flex" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-bold text-slate-900 dark:text-slate-100">{name}</p>
           <p className="truncate text-xs text-slate-500 dark:text-slate-400">{[status, ...details].join(" · ")}</p>
         </div>
+        {phone && <CallButton phone={phone} name={name} onPhone={!!onBack} />}
         {chat.mode === "ai" && (
           <Button
             size="sm"
