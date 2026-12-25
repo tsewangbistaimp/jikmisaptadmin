@@ -50,7 +50,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Management",
     items: [
       { to: "/bookings/new", label: "New Booking", icon: PlusCircle },
-      { to: "/bookings", label: "Bookings", icon: ClipboardList },
+      { to: "/bookings", label: "Bookings", icon: ClipboardList, end: true },
       { to: "/online-bookings", label: "Online Bookings", icon: Globe, badgeKey: "online-bookings" },
       { to: "/rooms", label: "Rooms", icon: DoorClosed },
       { to: "/guests", label: "Guests", icon: Users },
