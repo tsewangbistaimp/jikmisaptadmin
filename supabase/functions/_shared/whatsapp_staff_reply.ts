@@ -50,7 +50,8 @@ export interface StaffReplyRepo {
   saveOutcome(messageId: string, outcome: SendOutcome): Promise<void>;
 }
 
-export type StaffSend = (to: string, body: string) => Promise<SendOutcome>;
+/** messageId is the saved reply (ai_messages.id). */
+export type StaffSend = (to: string, body: string, messageId: string) => Promise<SendOutcome>;
 
 export interface StaffReplyResult {
   status: number;
@@ -99,7 +100,7 @@ export async function handleStaffWhatsAppReply(
     return { status: 200 };
   }
 
-  const sent = await send(chat.whatsapp_phone, text);
+  const sent = await send(chat.whatsapp_phone, text, reply.messageId);
   await repo.saveOutcome(reply.messageId, sent).catch((err) =>
     console.error("whatsapp-staff-reply: could not save the status:", err instanceof Error ? err.message : err)
   );

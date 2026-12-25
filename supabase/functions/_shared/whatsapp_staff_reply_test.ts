@@ -25,7 +25,8 @@ function setup(opts: { chat?: StaffChatInfo | null; lastGuest?: string | null; s
       return Promise.resolve();
     },
   };
-  const send = (to: string, body: string) => {
+  const send = (to: string, body: string, messageId: string) => {
+    assertEquals(messageId, "m1");
     sent.push(`${to}:${body}`);
     return Promise.resolve(opts.sendError ? { ok: false as const, error: opts.sendError } : { ok: true as const, messageId: "wamid.1" });
   };

@@ -304,3 +304,15 @@ Deno.test("downloadMedia asks for the address, then fetches the file with our to
   assertEquals(await attempt("M", [info(), new Response("", { status: 404 })]), [false, true, 2]);
   assertEquals(await attempt("M", [info(), new TypeError("reset")]), [false, true, 2]);
 });
+
+Deno.test("a recording is uploaded, then sent as a voice note or an audio file", async () => {
+  const sent = () => json({ messages: [{ id: "wamid.A" }] });
+  const fake = fakeFetch([json({ id: "MEDIA-2" }), sent(), sent()]);
+  const client = createWhatsAppClient(CONFIG, fake.impl);
+  assertEquals(await client.uploadAudio(new Uint8Array([1]), "audio/ogg", "v.ogg"), { ok: true, mediaId: "MEDIA-2" });
+  assertEquals((fake.calls[0].init?.body as FormData).get("type"), "audio/ogg");
+  assertEquals((await client.sendAudio("977", "MEDIA-2", true)).ok, true);
+  assertEquals((await client.sendAudio("977", "MEDIA-2", false)).ok, true);
+  const audio = (i: number) => JSON.parse(String(fake.calls[i].init?.body)).audio;
+  assertEquals([audio(1), audio(2)], [{ id: "MEDIA-2", voice: true }, { id: "MEDIA-2" }]);
+});

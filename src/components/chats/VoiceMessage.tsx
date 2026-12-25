@@ -1,9 +1,11 @@
 import * as React from "react";
 import { AlertCircle, Loader2, Pause, Play } from "lucide-react";
+import { clock } from "@/components/chats/clock";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 
-// A guest's WhatsApp voice message (chat upgrade, Phase 4): play, pause and
-// progress. The recording is in the private "chat-audio" folder, so the
+// A WhatsApp voice message from a guest or from staff (chat upgrade, Phases 4
+// and 6): play, pause and progress. The recording is in the private "chat-audio" folder, so the
 // browser gets a link that only staff can ask for and that expires.
 
 const LINK_SECONDS = 60 * 60;
@@ -13,21 +15,18 @@ const SAVING_TOO_LONG_MS = 2 * 60 * 1000;
 /** Only one recording plays at a time. */
 let nowPlaying: HTMLAudioElement | null = null;
 
-function clock(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 export interface VoiceMessageProps {
   status: "saving" | "ready" | "failed";
   path: string | null;
   /** The length, if the server could read it. */
   seconds: number | null;
   createdAt: string;
+  /** On the dark bubble of a staff message. */
+  onDark?: boolean;
 }
 
-export function VoiceMessage({ status, path, seconds, createdAt }: VoiceMessageProps) {
-  if (status === "ready" && path) return <Player path={path} seconds={seconds} />;
+export function VoiceMessage({ status, path, seconds, createdAt, onDark }: VoiceMessageProps) {
+  if (status === "ready" && path) return <Player path={path} seconds={seconds} onDark={onDark} />;
   const lost = status !== "saving" || Date.now() - new Date(createdAt).getTime() > SAVING_TOO_LONG_MS;
   return lost ? (
     <span className="flex items-start gap-2 text-sm">
@@ -41,7 +40,7 @@ export function VoiceMessage({ status, path, seconds, createdAt }: VoiceMessageP
   );
 }
 
-function Player({ path, seconds }: { path: string; seconds: number | null }) {
+function Player({ path, seconds, onDark }: { path: string; seconds: number | null; onDark?: boolean }) {
   const audio = React.useRef<HTMLAudioElement>(null);
   const [url, setUrl] = React.useState<string | null>(null);
   const [playing, setPlaying] = React.useState(false);
@@ -100,7 +99,12 @@ function Player({ path, seconds }: { path: string; seconds: number | null }) {
           type="button"
           onClick={toggle}
           aria-label={playing ? "Pause voice message" : "Play voice message"}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+            onDark
+              ? "bg-white text-slate-900 hover:bg-slate-200"
+              : "bg-slate-900 text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300",
+          )}
         >
           {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
         </button>
@@ -117,15 +121,15 @@ function Player({ path, seconds }: { path: string; seconds: number | null }) {
               if (audio.current) audio.current.currentTime = to;
               setAt(to);
             }}
-            className="block h-4 w-full cursor-pointer accent-slate-900 dark:accent-slate-100"
+            className={cn("block h-4 w-full cursor-pointer", onDark ? "accent-white" : "accent-slate-900 dark:accent-slate-100")}
           />
-          <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <span className={cn("text-[11px] tabular-nums", onDark ? "text-slate-300" : "text-slate-500 dark:text-slate-400")}>
             {clock(at)}{length > 0 ? ` / ${clock(length)}` : ""}
           </span>
         </div>
       </div>
       {problem && (
-        <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+        <p className={cn("mt-1.5 text-xs", onDark ? "text-red-300" : "text-red-600 dark:text-red-400")}>
           Could not play it here. Press play to try again
           {url && (
             <>

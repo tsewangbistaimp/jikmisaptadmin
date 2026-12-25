@@ -2,6 +2,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { AlertCircle, ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, Send, UserRound } from "lucide-react";
 import { VoiceMessage } from "@/components/chats/VoiceMessage";
+import { VoiceRecorder, type VoiceRecording } from "@/components/chats/VoiceRecorder";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,8 +23,9 @@ import { cn, formatDateTime } from "@/lib/utils";
 // New messages and changes show up by themselves (useLiveChats).
 // Messages we send on WhatsApp show Sending, Sent, Delivered, Read or
 // "Not delivered" (DeliveryTick). While the WhatsApp AI is switched off,
-// guest messages are still saved here and wait for staff. Guests' voice
-// messages can be played (VoiceMessage).
+// guest messages are still saved here and wait for staff. Voice messages can
+// be played (VoiceMessage), and staff can record one for WhatsApp guests
+// (VoiceRecorder).
 
 interface ChatRow {
   id: string;
@@ -47,7 +49,7 @@ interface MessageRow {
   /** Only for messages sent on WhatsApp since the ticks were added. */
   delivery_status: "sending" | "sent" | "delivered" | "read" | "failed" | null;
   delivery_error: string | null;
-  /** Only for guests' WhatsApp voice messages since recordings are kept. */
+  /** Only for WhatsApp voice messages since recordings are kept. */
   audio_status: "saving" | "ready" | "failed" | null;
   audio_path: string | null;
   audio_seconds: number | null;
@@ -254,6 +256,7 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
   const [loading, setLoading] = React.useState(true);
   const [draft, setDraft] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [recording, setRecording] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
   const loadNo = React.useRef(0);
   // True from the moment a reply is sent, so a second Enter can't send it again.
@@ -319,26 +322,36 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
     }
     // WhatsApp: saved and sent by the server (only within 24 hours of the guest's last message).
     if (replyKey.current?.text !== text) replyKey.current = { text, id: crypto.randomUUID() };
+    if (await sendOnWhatsApp({ conversation_id: chat.id, text, client_id: replyKey.current.id })) {
+      replyKey.current = null;
+      setDraft("");
+    }
+  };
+
+  const sendVoice = async (recording: VoiceRecording) => {
+    const form = new FormData();
+    form.append("conversation_id", chat.id);
+    form.append("client_id", recording.id);
+    form.append("voice", recording.file, "voice");
+    return await sendOnWhatsApp(form);
+  };
+
+  /** true when the reply is in the chat (sent or not), so it can be cleared. */
+  const sendOnWhatsApp = async (body: FormData | Record<string, string>): Promise<boolean> => {
+    let inChat = true;
     setBusy(true);
-    const { error } = await supabase.functions.invoke("whatsapp-staff-reply", {
-      body: { conversation_id: chat.id, text, client_id: replyKey.current.id },
-    });
+    const { error } = await supabase.functions.invoke("whatsapp-staff-reply", { body });
     setBusy(false);
     if (error) {
       const message = await functionError(error);
       toast.error(message);
       // "Saved, but not delivered" or "already being sent": the reply is in
-      // the chat with its status, so clear the box.
-      if (message.startsWith("Saved,") || message.startsWith("This reply is already")) {
-        replyKey.current = null;
-        setDraft("");
-      }
-    } else {
-      replyKey.current = null;
-      setDraft("");
+      // the chat with its status.
+      inChat = message.startsWith("Saved,") || message.startsWith("This reply is already");
     }
     await load();
     onChanged();
+    return inChat;
   };
 
   return (
@@ -423,7 +436,7 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
                   )}
                 >
                   {m.audio_status ? (
-                    <VoiceMessage status={m.audio_status} path={m.audio_path} seconds={m.audio_seconds} createdAt={m.created_at} />
+                    <VoiceMessage status={m.audio_status} path={m.audio_path} seconds={m.audio_seconds} createdAt={m.created_at} onDark={m.sender === "staff"} />
                   ) : (
                     m.content
                   )}
@@ -438,6 +451,7 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
       {chat.mode === "human" ? (
         <div className="flex items-end gap-2 border-t border-slate-100 p-3 dark:border-slate-800">
           <Textarea
+            className={cn(recording && "hidden")}
             value={draft}
             maxLength={2000}
             rows={2}
@@ -450,9 +464,12 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
               }
             }}
           />
-          <Button onClick={send} loading={busy} disabled={!draft.trim()}>
-            <Send className="h-4 w-4" /> Send
-          </Button>
+          {chat.channel === "whatsapp" && <VoiceRecorder onSend={sendVoice} onActive={setRecording} disabled={busy} />}
+          {!recording && (
+            <Button onClick={send} loading={busy} disabled={!draft.trim()}>
+              <Send className="h-4 w-4" /> Send
+            </Button>
+          )}
         </div>
       ) : chat.mode === "ai" ? (
         <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:text-slate-400 dark:border-slate-800">

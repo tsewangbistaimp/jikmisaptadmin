@@ -4,6 +4,8 @@
 // Chats page. The admin panel calls it with the staff member's login:
 //   { "conversation_id": "...", "text": "Your taxi is booked for 9 AM.",
 //     "client_id": "<a new key for each reply>" }
+// Or a form with conversation_id, client_id and the recording as "voice"
+// (../_shared/whatsapp_staff_voice.ts).
 // The rules live in ../_shared/whatsapp_staff_reply.ts. Reading the chat and
 // saving the reply run AS the staff member (so the database's own staff
 // checks apply); only sending to WhatsApp and saving the delivery status use
@@ -18,6 +20,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
 import { saveSendOutcome } from "../_shared/whatsapp_delivery.ts";
+import { readStaffVoice, sendStaffVoice, STAFF_VOICE_TEXT, type StaffVoice } from "../_shared/whatsapp_staff_voice.ts";
 import { handleStaffWhatsAppReply, type StaffReplyRepo } from "../_shared/whatsapp_staff_reply.ts";
 
 const corsHeaders = {
@@ -46,8 +49,20 @@ Deno.serve(async (req: Request) => {
     }
 
     let body: { conversation_id?: unknown; text?: unknown; client_id?: unknown };
+    let voice: StaffVoice | null = null;
     try {
-      body = await req.json();
+      if (req.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+        const form = await req.formData();
+        const file = form.get("voice");
+        if (!(file instanceof File)) return json({ error: "Invalid request" }, 400);
+        const read = readStaffVoice(new Uint8Array(await file.arrayBuffer()));
+        if ("error" in read) return json({ error: read.error }, 400);
+        voice = read;
+        // Without a key a second try could send it twice.
+        body = { conversation_id: form.get("conversation_id"), client_id: form.get("client_id"), text: STAFF_VOICE_TEXT };
+      } else {
+        body = await req.json();
+      }
     } catch {
       return json({ error: "Invalid request" }, 400);
     }
@@ -96,7 +111,21 @@ Deno.serve(async (req: Request) => {
     };
 
     const client = createWhatsAppClient(config);
-    const result = await handleStaffWhatsAppReply(body ?? {}, repo, async (to, text) => {
+    const result = await handleStaffWhatsAppReply(body ?? {}, repo, async (to, text, messageId) => {
+      if (voice) {
+        return await sendStaffVoice(to, voice, { conversationId: String(body.conversation_id), messageId }, {
+          store: async (path, bytes, type) => {
+            const { error } = await server.storage.from("chat-audio").upload(path, bytes, { contentType: type });
+            if (error) throw new Error("could not store the recording");
+          },
+          saveAudio: async (id, record) => {
+            const { error } = await server.from("ai_messages").update(record).eq("id", id);
+            if (error) throw new Error("could not update the message");
+          },
+          upload: (bytes, type, filename) => client.uploadAudio(bytes, type, filename),
+          send: (phone, mediaId, voiceNote) => client.sendAudio(phone, mediaId, voiceNote),
+        });
+      }
       const r = await client.sendText(to, text);
       return r.ok ? { ok: true, messageId: r.messageId } : { ok: false, error: r.error.message };
     });
