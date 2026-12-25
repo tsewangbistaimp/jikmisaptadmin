@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   UserCheck,
   Sparkles,
   Minus,
@@ -21,10 +22,8 @@ import {
   Users,
   BedDouble,
   CalendarDays,
-  Tag,
   FileText,
   Wallet,
-  DoorClosed,
   CalendarCheck,
   IdCard,
   ImagePlus,
@@ -32,7 +31,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
-import { Input, Label, Textarea, Select, FieldError } from "@/components/ui/input";
+import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
@@ -90,6 +89,48 @@ function IconField({
   );
 }
 
+/** A short list of choices as buttons, so nothing hides in a dropdown. */
+function ChoiceButtons<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+  error,
+  className,
+}: {
+  legend: string;
+  options: Record<T, string>;
+  value: T | undefined;
+  onChange: (value: T) => void;
+  error?: string;
+  className?: string;
+}) {
+  return (
+    <fieldset className={cn("min-w-0", className)}>
+      <legend className="mb-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {(Object.entries(options) as [T, string][]).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={key === value}
+            onClick={() => onChange(key)}
+            className={cn(
+              "h-11 rounded-full border px-4 text-sm font-semibold transition-colors",
+              key === value
+                ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-navy-900"
+                : "border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <FieldError message={error} />
+    </fieldset>
+  );
+}
+
 export default function NewBooking() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -112,9 +153,11 @@ export default function NewBooking() {
   const [idDocUploading, setIdDocUploading] = React.useState(false);
   const idFileInputRef = React.useRef<HTMLInputElement>(null);
   // After Continue found a mistake, messages update while staff type.
+  const [showIdDetails, setShowIdDetails] = React.useState(false);
   const [stepTried, setStepTried] = React.useState(false);
   // The booking is saved and the form is about to close.
   const [saved, setSaved] = React.useState(false);
+  const roomsRef = React.useRef<HTMLFieldSetElement>(null);
   const pageRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const shownStep = React.useRef(STAY);
@@ -133,6 +176,7 @@ export default function NewBooking() {
     resolver: zodResolver(bookingFormSchema),
     mode: stepTried ? "onChange" : "onSubmit",
     defaultValues: {
+      room_id: "",
       guest_count: 1,
       check_in: todayISO(),
       booking_source: "walk_in",
@@ -170,6 +214,11 @@ export default function NewBooking() {
   const guestCount = Number(watch("guest_count")) || 1;
   const totalAmount = Number(watch("total_amount")) || 0;
   const advancePaid = Number(watch("advance_paid")) || 0;
+
+  const bookingSource = watch("booking_source");
+  const nationality = watch("nationality");
+  const passportNumber = watch("passport_number");
+  const idDetailsAdded = [nationality?.trim(), passportNumber?.trim() && "ID number added", idDocPath && "Photo attached"].filter(Boolean).join(" · ");
 
   const nights = nightsBetween(checkIn, checkOut);
   const selectedRoom = rooms.find((r) => r.id === roomId);
@@ -298,6 +347,7 @@ export default function NewBooking() {
     setValue("nationality", matchingGuest.nationality ?? "");
     setValue("passport_number", matchingGuest.passport_number ?? "");
     setUsingExistingGuest(true);
+    setShowIdDetails(true);
     setIdDocPath(matchingGuest.id_document_path ?? null);
     if (matchingGuest.id_document_path) {
       const { data } = await supabase.storage
@@ -591,7 +641,10 @@ export default function NewBooking() {
     setStepTried(true);
     if (step === STAY) {
       const ok = await trigger(["check_in", "check_out", "room_id"], { shouldFocus: true });
-      if (!ok || !stayReady) return;
+      if (!ok || !stayReady) {
+        if (datesValid && !roomId) roomsRef.current?.scrollIntoView({ block: "center" });
+        return;
+      }
       if (checkingAvailability) {
         toast.info("Still checking which rooms are free. Try again in a moment.", { id: "checking-rooms" });
         return;
@@ -647,7 +700,7 @@ export default function NewBooking() {
                 disabled={!done || isSubmitting}
                 onClick={() => goTo(n, "replace")}
                 className={cn(
-                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors",
+                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors md:h-14 md:flex-row md:gap-2.5",
                   n === step
                     ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900"
                     : "bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
@@ -695,65 +748,63 @@ export default function NewBooking() {
                   <FieldError message={checkOutError} />
                 </div>
 
-                <div className="sm:col-span-2">
-                  <Label htmlFor="room_id">Room</Label>
-                  <IconField icon={BedDouble}>
-                    <Select id="room_id" {...register("room_id")} error={errors.room_id?.message}>
-                      <option value="">{checkingAvailability ? "Checking availability…" : "Select a room"}</option>
-                      {rooms.map((r) => {
-                        const isMaintenance = r.status === "maintenance";
-                        const isBooked = bookedRoomIds.has(r.id);
-                        // A pending online request no longer blocks selection —
-                        // only a maintenance room or an actually confirmed/
-                        // checked-in overlap does. Still labeled below so staff
-                        // see there's a competing request before they confirm.
-                        const isPending = pendingRoomIds.has(r.id);
-                        const unavailable = isMaintenance || isBooked;
-                        return (
-                          <option key={r.id} value={r.id} disabled={unavailable}>
-                            {r.room_number} · {r.room_type} · {formatCurrency(r.price)}/night
-                            {isMaintenance
-                              ? " (under maintenance)"
-                              : isBooked
-                                ? " (booked for these dates)"
-                                : isPending
-                                  ? " (pending online request)"
-                                  : ""}
-                          </option>
-                        );
-                      })}
-                    </Select>
-                  </IconField>
-                  <FieldError message={errors.room_id?.message} />
-                  {!checkIn || !checkOut ? (
-                    <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Pick check-in and check-out dates to see which rooms are free.</p>
-                  ) : (
-                    <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Showing availability for {formatDate(checkIn)} – {formatDate(checkOut)}.</p>
-                  )}
-                </div>
-
-                {selectedRoom && datesValid && (
-                  <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 sm:col-span-2 dark:bg-slate-800">
-                    {selectedRoom.image_url ? (
-                      <img src={selectedRoom.image_url} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
-                    ) : (
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-white">
-                        <DoorClosed className="h-6 w-6" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        Room {selectedRoom.room_number}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {selectedRoom.room_type} · {nights} night{nights === 1 ? "" : "s"}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-base font-semibold text-slate-900 dark:text-slate-100">
-                      {priceLoading ? "…" : priceFailed ? "—" : formatCurrency(totalAmount)}
-                    </p>
+                <fieldset ref={roomsRef} className="min-w-0 sm:col-span-2">
+                  <legend className="mb-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">Room</legend>
+                  <p className="mb-2.5 text-xs text-slate-500 dark:text-slate-400">
+                    {!datesValid
+                      ? "Pick check-in and check-out dates to see which rooms are free."
+                      : checkingAvailability
+                        ? "Checking which rooms are free…"
+                        : `Availability for ${formatDate(checkIn)} – ${formatDate(checkOut)}.`}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+                    {rooms.map((r) => {
+                      const isMaintenance = r.status === "maintenance";
+                      const isBooked = bookedRoomIds.has(r.id);
+                      // A pending online request doesn't block the room. It is
+                      // only labeled, so staff see there's a competing request.
+                      const isPending = pendingRoomIds.has(r.id);
+                      const unavailable = isMaintenance || isBooked;
+                      const selected = r.id === roomId;
+                      return (
+                        <label
+                          key={r.id}
+                          className={cn(
+                            "relative flex flex-col overflow-hidden rounded-2xl border transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand-600 has-focus-visible:ring-offset-2 dark:has-focus-visible:ring-offset-slate-900",
+                            selected
+                              ? "border-brand-600 bg-brand-50 inset-ring-1 inset-ring-brand-600 dark:border-brand-400 dark:inset-ring-brand-400"
+                              : "border-slate-200 dark:border-slate-700",
+                            unavailable ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+                            !unavailable && !selected && "hover:bg-slate-50 dark:hover:bg-slate-800"
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="room_id"
+                            value={r.id}
+                            checked={selected}
+                            disabled={unavailable}
+                            onChange={() => setValue("room_id", r.id, { shouldValidate: true })}
+                            className="sr-only"
+                          />
+                          {r.image_url && <img src={r.image_url} alt="" loading="lazy" className="h-20 w-full object-cover" />}
+                          {selected && <CheckCircle2 className="absolute right-2.5 top-2.5 h-6 w-6 rounded-full bg-white text-brand-600 dark:bg-slate-900 dark:text-brand-400" aria-hidden />}
+                          <span className="flex flex-1 flex-col p-3">
+                            <span className="text-lg font-bold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">{r.room_number}</span>
+                            <span className="text-[13px] text-slate-500 dark:text-slate-400">{r.room_type}</span>
+                            <span className="mt-1.5 text-[13px] font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(r.price)}/night</span>
+                            {(unavailable || isPending) && (
+                              <span className={cn("mt-1 text-xs font-semibold", unavailable ? "text-slate-600 dark:text-slate-300" : "text-amber-700")}>
+                                {isMaintenance ? "Under maintenance" : isBooked ? "Booked for these dates" : "Pending online request"}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
                   </div>
-                )}
+                  <FieldError message={errors.room_id?.message} />
+                </fieldset>
 
                 <div>
                   <Label htmlFor="guest_count">Number of Guests</Label>
@@ -780,6 +831,20 @@ export default function NewBooking() {
                   <input type="hidden" {...register("guest_count", { valueAsNumber: true })} />
                   <FieldError message={errors.guest_count?.message} />
                 </div>
+
+                {datesValid && (
+                  <div>
+                    <p className="mb-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+                      {nights} night{nights === 1 ? "" : "s"}
+                    </p>
+                    <div className="flex h-14 items-center justify-between rounded-2xl bg-slate-50 px-4 md:h-12 dark:bg-slate-800">
+                      <span className="text-sm text-slate-500 dark:text-slate-400">Room price</span>
+                      <span className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        {!roomId ? "Choose a room" : priceLoading ? "…" : priceFailed ? "—" : formatCurrency(totalAmount)}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             )}
 
@@ -819,84 +884,98 @@ export default function NewBooking() {
                   <FieldError message={errors.full_name?.message} />
                 </div>
 
-                <div>
-                  <Label htmlFor="nationality">Nationality (Optional)</Label>
-                  <IconField icon={Globe}>
-                    <Input id="nationality" {...register("nationality")} placeholder="e.g. Nepali" />
-                  </IconField>
-                </div>
+                <ChoiceButtons
+                  className="sm:col-span-2"
+                  legend="Booking Source"
+                  options={BOOKING_SOURCE_LABELS}
+                  value={bookingSource}
+                  onChange={(value) => setValue("booking_source", value)}
+                />
 
-                <div>
-                  <Label htmlFor="passport_number">Passport / ID Number (Optional)</Label>
-                  <IconField icon={CreditCard}>
-                    <Input id="passport_number" {...register("passport_number")} placeholder="Enter passport or ID number" />
-                  </IconField>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <Label>Guest ID Photo (Optional)</Label>
-                  <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdDocChange} />
-                  {idDocPreviewUrl ? (
-                    <div className="relative flex flex-col items-center gap-3 rounded-2xl border-2 border-brand-200 bg-brand-50/50 p-5 sm:flex-row">
-                      <img src={idDocPreviewUrl} alt="Guest ID preview" className="h-32 w-32 shrink-0 rounded-xl object-cover ring-1 ring-brand-200 sm:h-28 sm:w-28" />
-                      <div className="flex-1 text-center sm:text-left">
-                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Photo attached</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">This will be saved to the guest's record.</p>
-                        <div className="mt-2 flex justify-center gap-3 sm:justify-start">
-                          <button
-                            type="button"
-                            onClick={() => idFileInputRef.current?.click()}
-                            className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
-                          >
-                            Replace photo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIdDocPath(null);
-                              setIdDocPreviewUrl(null);
-                            }}
-                            className="text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
+                <div className="rounded-2xl border border-slate-200 sm:col-span-2 dark:border-slate-700">
+                  <button
+                    type="button"
+                    aria-expanded={showIdDetails}
+                    onClick={() => setShowIdDetails((v) => !v)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <IdCard className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">ID, photo and nationality</span>
+                      <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{idDetailsAdded || "Optional"}</span>
+                    </span>
+                    <ChevronDown className={cn("h-5 w-5 shrink-0 text-slate-500 transition-transform dark:text-slate-400", showIdDetails && "rotate-180")} />
+                  </button>
+                  {showIdDetails && (
+                    <div className="grid grid-cols-1 gap-4 p-4 pt-2 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="nationality">Nationality</Label>
+                      <IconField icon={Globe}>
+                        <Input id="nationality" {...register("nationality")} placeholder="e.g. Nepali" />
+                      </IconField>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => idFileInputRef.current?.click()}
-                      disabled={idDocUploading}
-                      className="flex h-28 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 transition-colors hover:border-brand-300 hover:bg-brand-50"
-                    >
-                      {idDocUploading ? (
-                        <Loader2 className="h-8 w-8 animate-spin" />
-                      ) : (
-                        <ImagePlus className="h-8 w-8" />
-                      )}
-                      <span className="text-base font-semibold">
-                        {idDocUploading ? "Uploading…" : "Take a photo or upload guest ID"}
-                      </span>
-                      <span className="text-xs text-brand-600 dark:text-brand-400">Passport, citizenship card, or driver's license</span>
-                    </button>
-                  )}
-                  <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
-                    <IdCard className="h-3 w-3" /> Only staff can view this photo — it's never public.
-                  </p>
-                </div>
 
-                <div className="sm:col-span-2">
-                  <Label htmlFor="booking_source">Booking Source</Label>
-                  <IconField icon={Tag}>
-                    <Select id="booking_source" {...register("booking_source")}>
-                      {Object.entries(BOOKING_SOURCE_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </Select>
-                  </IconField>
+                    <div>
+                      <Label htmlFor="passport_number">Passport / ID Number</Label>
+                      <IconField icon={CreditCard}>
+                        <Input id="passport_number" {...register("passport_number")} placeholder="Enter passport or ID number" />
+                      </IconField>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <Label>Guest ID Photo</Label>
+                      <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdDocChange} />
+                      {idDocPreviewUrl ? (
+                        <div className="relative flex flex-col items-center gap-3 rounded-2xl border-2 border-brand-200 bg-brand-50/50 p-5 sm:flex-row">
+                          <img src={idDocPreviewUrl} alt="Guest ID preview" className="h-32 w-32 shrink-0 rounded-xl object-cover ring-1 ring-brand-200 sm:h-28 sm:w-28" />
+                          <div className="flex-1 text-center sm:text-left">
+                            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Photo attached</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">This will be saved to the guest's record.</p>
+                            <div className="mt-2 flex justify-center gap-3 sm:justify-start">
+                              <button
+                                type="button"
+                                onClick={() => idFileInputRef.current?.click()}
+                                className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
+                              >
+                                Replace photo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIdDocPath(null);
+                                  setIdDocPreviewUrl(null);
+                                }}
+                                className="text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => idFileInputRef.current?.click()}
+                          disabled={idDocUploading}
+                          className="flex h-28 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 transition-colors hover:border-brand-300 hover:bg-brand-50"
+                        >
+                          {idDocUploading ? (
+                            <Loader2 className="h-8 w-8 animate-spin" />
+                          ) : (
+                            <ImagePlus className="h-8 w-8" />
+                          )}
+                          <span className="text-base font-semibold">
+                            {idDocUploading ? "Uploading…" : "Take a photo or upload guest ID"}
+                          </span>
+                          <span className="text-xs text-brand-600 dark:text-brand-400">Passport, citizenship card, or driver's license</span>
+                        </button>
+                      )}
+                      <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+                        <IdCard className="h-3 w-3" /> Only staff can view this photo — it's never public.
+                      </p>
+                    </div>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             )}
@@ -1061,34 +1140,30 @@ export default function NewBooking() {
                   <FieldError message={errors.advance_paid?.message} />
                 </div>
 
-                <div>
-                  <Label htmlFor="payment_method">Payment Method</Label>
-                  <Controller
-                    control={control}
-                    name="payment_method"
-                    render={({ field }) => (
-                      <IconField icon={CreditCard}>
-                        <Select id="payment_method" {...field} value={field.value ?? ""} error={errors.payment_method?.message}>
-                          <option value="">Select method</option>
-                          {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </Select>
-                      </IconField>
-                    )}
-                  />
-                  <FieldError message={errors.payment_method?.message} />
-                </div>
+                <Controller
+                  control={control}
+                  name="payment_method"
+                  render={({ field }) => (
+                    <ChoiceButtons
+                      className="sm:col-span-2"
+                      legend="Payment Method"
+                      options={PAYMENT_METHOD_LABELS}
+                      value={field.value}
+                      // Tapping the chosen method again clears it.
+                      onChange={(value) => field.onChange(value === field.value ? undefined : value)}
+                      error={errors.payment_method?.message}
+                    />
+                  )}
+                />
 
-                <div>
-                  <Label>Payment Status</Label>
-                  <div className="flex h-14 items-center md:h-12">
-                    <Badge tone={paymentStatusTone(paymentStatus)} className="capitalize">
-                      {paymentStatus}
-                    </Badge>
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3.5 sm:col-span-2 dark:bg-slate-800">
+                  <div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Remaining Balance</p>
+                    <p className="text-xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(remaining)}</p>
                   </div>
+                  <Badge tone={paymentStatusTone(paymentStatus)} className="capitalize">
+                    {paymentStatus}
+                  </Badge>
                 </div>
               </CardContent>
             )}
@@ -1108,22 +1183,17 @@ export default function NewBooking() {
               </div>
             </div>
 
-            <div className="mx-5 mt-4 hidden h-28 lg:block overflow-hidden rounded-xl">
-              {selectedRoom?.image_url ? (
-                <img src={selectedRoom.image_url} alt={`Room ${selectedRoom.room_number}`} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-500 to-brand-600 text-white">
-                  <DoorClosed className="h-9 w-9 opacity-90" />
-                </div>
-              )}
-            </div>
+            {selectedRoom?.image_url && (
+              <img src={selectedRoom.image_url} alt={`Room ${selectedRoom.room_number}`} className="mx-5 mt-4 hidden h-28 w-[calc(100%-2.5rem)] rounded-xl object-cover lg:block" />
+            )}
 
             <div className="space-y-3 p-5 text-sm">
-              <SummaryRow icon={BedDouble} label="Room" value={selectedRoom ? `${selectedRoom.room_type}` : "Not selected"} badge={selectedRoom?.room_number} />
-              <SummaryRow icon={User} label="Guest" value={fullName || "Not entered"} />
-              <SummaryRow icon={CalendarDays} label="Check-in" value={checkIn ? formatDate(checkIn) : "—"} />
-              <SummaryRow icon={CalendarCheck} label="Check-out" value={checkOut ? formatDate(checkOut) : "—"} />
-              <SummaryRow icon={CalendarDays} label="Nights" value={String(nights)} />
+              {!selectedRoom && !datesValid && <p className="text-slate-500 dark:text-slate-400">Choose dates and a room. The details and price show here.</p>}
+              {datesValid && (
+                <SummaryRow icon={CalendarDays} label={`${nights} night${nights === 1 ? "" : "s"}`} value={`${formatDate(checkIn)} – ${formatDate(checkOut)}`} />
+              )}
+              {selectedRoom && <SummaryRow icon={BedDouble} label="Room" value={selectedRoom.room_type} badge={selectedRoom.room_number} />}
+              {fullName && <SummaryRow icon={User} label={`${guestCount} guest${guestCount === 1 ? "" : "s"}`} value={fullName} />}
 
               {priceQuote && (
                 <SummaryRow
