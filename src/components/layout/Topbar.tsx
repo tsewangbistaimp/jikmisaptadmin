@@ -100,7 +100,7 @@ export function Topbar() {
               onClick={() => {
                 navigate(`/online-bookings?highlight=${b.id}`);
               }}
-              className="flex w-full items-start gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-left shadow-xl dark:border-slate-700 dark:bg-slate-800"
+              className="flex w-full items-start gap-3 rounded-2xl border border-transparent bg-white p-4 text-left shadow-xl dark:border-slate-800 dark:bg-slate-900"
             >
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
                 <Globe className="h-4 w-4" />
@@ -156,31 +156,31 @@ export function Topbar() {
 
   return (
     <>
-      <header className="glass-surface sticky top-0 z-30 flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 md:flex-row md:items-center md:gap-4 md:px-6">
+      <header className="sticky top-0 z-30 flex flex-col gap-3 rounded-b-4xl bg-brand-500 px-4 pb-5 pt-4 text-white md:px-6 xl:min-h-[84px] xl:flex-row xl:items-center xl:gap-4 xl:py-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100 sm:text-lg">
+            <p className="truncate text-lg font-extrabold tracking-[-0.02em] text-white sm:text-xl">
               {greeting}, {firstName} <span className="align-middle">👋</span>
             </p>
-            <p className="hidden text-xs text-slate-400 dark:text-slate-500 sm:block">
+            <p className="hidden text-[13px] text-white sm:block">
               Here's what's happening at Jikmis Apartment today.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-1 items-center gap-2 md:justify-end">
+        <div className="flex flex-1 items-center gap-2 md:max-lg:flex-wrap xl:justify-end">
           <motion.button
             onClick={() => setSearchOpen(true)}
             aria-label="Search"
-            whileFocus={{ boxShadow: "0 0 0 3px rgba(61,99,245,0.15)" }}
+            whileFocus={{ boxShadow: "0 0 0 3px rgba(255,255,255,0.4)" }}
             whileTap={{ scale: 0.98 }}
             transition={{ duration: 0.12 }}
-            className="flex min-h-12 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm text-slate-400 shadow-sm transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500 dark:hover:bg-slate-700 md:min-h-10 md:max-w-xs"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-full bg-white md:max-lg:basis-full px-5 text-[15px] text-slate-500 transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 xl:max-w-xs"
           >
-            <Search className="h-4 w-4 shrink-0" />
+            <Search className="h-5 w-5 shrink-0" />
             <span className="hidden truncate sm:inline">Search anything…</span>
             <span className="truncate sm:hidden">Search…</span>
-            <kbd className="ml-auto hidden rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-400 md:inline">
+            <kbd className="ml-auto hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-400 md:inline">
               ⌘K
             </kbd>
           </motion.button>
@@ -192,7 +192,7 @@ export function Topbar() {
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.94 }}
             transition={{ duration: 0.12 }}
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-500 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 md:h-10 md:w-10"
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
@@ -203,7 +203,7 @@ export function Topbar() {
                 transition={{ duration: 0.15 }}
                 className="flex"
               >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
               </motion.span>
             </AnimatePresence>
           </motion.button>
@@ -219,9 +219,9 @@ export function Topbar() {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.94 }}
               transition={{ duration: 0.12 }}
-              className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-500 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 md:h-10 md:w-10"
+              className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-5 w-5" />
               <AnimatePresence>
                 {count > 0 && (
                   <motion.span
@@ -230,7 +230,7 @@ export function Topbar() {
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0, opacity: 0 }}
                     transition={SPRING_SNAPPY}
-                    className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-semibold text-white ring-2 ring-white dark:ring-slate-800"
+                    className="absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#ae3a33]"
                   >
                     {count > 9 ? "9+" : count}
                   </motion.span>
@@ -248,10 +248,10 @@ export function Topbar() {
                     animate="animate"
                     exit="exit"
                     style={{ transformOrigin: "top right" }}
-                    className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-800"
+                    className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-transparent bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-700">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Notifications</p>
+                    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4 dark:border-slate-800">
+                      <p className="text-lg font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">Notifications</p>
                       {count > 0 && (
                         <button
                           type="button"
@@ -290,7 +290,7 @@ export function Topbar() {
                           if (items.length === 0) return null;
                           return (
                             <section key={key} aria-label={label}>
-                              <p className="bg-slate-50 px-4 py-1.5 text-xs font-semibold text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                              <p className="bg-slate-50 px-4 py-1.5 text-xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                                 {label} ({items.length})
                               </p>
                               {items.map((n) => {
@@ -301,7 +301,7 @@ export function Topbar() {
                                     key={n.id}
                                     variants={staggerItem}
                                     onClick={() => openNotification(n)}
-                                    className="flex w-full items-start gap-3 border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50 dark:border-slate-700/60 dark:hover:bg-slate-700/50"
+                                    className="flex w-full items-start gap-3 border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800"
                                   >
                                     <div className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full", tone)}>
                                       <Icon className="h-4 w-4" />
@@ -329,18 +329,18 @@ export function Topbar() {
             </AnimatePresence>
           </div>
 
-          <div className="hidden shrink-0 items-center gap-2.5 rounded-full border border-slate-100 bg-white py-1 pl-1 pr-3 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:flex">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-xs font-semibold text-white">
+          <div className="hidden shrink-0 items-center gap-2.5 rounded-full bg-black/18 py-1 pl-1 pr-4 sm:flex">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-[#ae3a33]">
               {initials(profile?.full_name ?? "?")}
             </div>
             <div className="leading-tight">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{profile?.full_name}</p>
-              <p className="text-xs capitalize text-slate-400 dark:text-slate-500">{profile?.role === "admin" ? "Superadmin" : profile?.role}</p>
+              <p className="text-sm font-semibold text-white">{profile?.full_name}</p>
+              <p className="text-xs capitalize text-white">{profile?.role === "admin" ? "Superadmin" : profile?.role}</p>
             </div>
           </div>
 
           <Link to="/bookings/new" className="hidden shrink-0 sm:block">
-            <Button size="sm">
+            <Button size="sm" className="h-12 bg-white px-5 text-[#ae3a33] hover:bg-brand-100 dark:hover:bg-slate-200">
               <PlusCircle className="h-4 w-4" /> New Booking
             </Button>
           </Link>

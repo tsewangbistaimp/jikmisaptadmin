@@ -218,7 +218,7 @@ export default function Bookings() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Bookings</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Bookings</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} bookings</p>
         </div>
         <div className="flex gap-2">
@@ -234,9 +234,9 @@ export default function Bookings() {
       </div>
 
       <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap">
+          <div className="relative flex-1 sm:min-w-full xl:min-w-0">
+            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -262,7 +262,7 @@ export default function Bookings() {
             <Button
               variant="outline"
               size="sm"
-              className="h-12 md:h-10"
+              className="h-14 md:h-12"
               onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
               title={sortDir === "asc" ? "Ascending" : "Descending"}
               aria-label="Toggle sort direction"
@@ -274,8 +274,8 @@ export default function Bookings() {
       </Card>
 
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy-200 bg-navy-50 px-4 py-3 text-sm dark:border-navy-500/30 dark:bg-navy-500/10">
-          <span className="font-medium text-navy-800 dark:text-navy-100">{selectedIds.size} selected</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-transparent bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+          <span className="font-semibold text-slate-900 dark:text-slate-100">{selectedIds.size} selected</span>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={exportSelectedCsv}>
               <Download className="h-3.5 w-3.5" /> Export Selected
@@ -317,7 +317,7 @@ export default function Bookings() {
                         checked={allOnPageSelected}
                         onChange={toggleSelectPage}
                         aria-label="Select all bookings on this page"
-                        className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
+                        className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
                       />
                     </TH>
                     <TH>Guest</TH>
@@ -330,14 +330,14 @@ export default function Bookings() {
                 </THead>
                 <TBody>
                   {paginated.map((b) => (
-                    <TR key={b.id} className={selectedIds.has(b.id) ? "bg-navy-50/60 dark:bg-navy-500/10" : undefined}>
+                    <TR key={b.id} className={selectedIds.has(b.id) ? "bg-brand-50/60" : undefined}>
                       <TD>
                         <input
                           type="checkbox"
                           checked={selectedIds.has(b.id)}
                           onChange={() => toggleSelectOne(b.id)}
                           aria-label={`Select booking ${b.booking_number}`}
-                          className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
+                          className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
                         />
                       </TD>
                       <TD>
@@ -382,7 +382,7 @@ export default function Bookings() {
             {/* Mobile: one simple card per booking */}
             <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
               {paginated.map((b) => (
-                <div key={b.id} className={cn("space-y-3 p-4", selectedIds.has(b.id) && "bg-navy-50/60 dark:bg-navy-500/10")}>
+                <div key={b.id} className={cn("space-y-3 p-4", selectedIds.has(b.id) && "bg-brand-50/60")}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <input
@@ -390,7 +390,7 @@ export default function Bookings() {
                         checked={selectedIds.has(b.id)}
                         onChange={() => toggleSelectOne(b.id)}
                         aria-label={`Select booking ${b.booking_number}`}
-                        className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
+                        className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>

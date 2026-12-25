@@ -340,32 +340,30 @@ export default function Dashboard() {
       {/* Executive summary hero — a single, unmissable headline figure above
           the detailed stat grid, the way Stripe/Linear-style dashboards lead
           with "the one number that matters" before the supporting detail. */}
-      <div className="relative overflow-hidden rounded-3xl border border-navy-800/10 bg-gradient-to-br from-navy-700 via-navy-600 to-navy-800 p-6 text-white shadow-xl dark:border-white/5 sm:p-8">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-gold-400/10" />
-        <div className="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-emerald-luxe-500/10" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="relative overflow-hidden rounded-3xl border border-transparent bg-navy-900 p-6 text-white dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-navy-200">Net Profit · This Month</p>
-            <p className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">{formatCurrency(netProfitThisMonth)}</p>
-            <p className="mt-2 text-sm text-navy-200">
+            <p className="text-[13px] font-semibold text-brand-300">Net Profit · This Month</p>
+            <p className="mt-2 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">{formatCurrency(netProfitThisMonth)}</p>
+            <p className="mt-2 text-sm text-navy-300">
               {formatCurrency(revenueThisMonth)} revenue (after refunds) − {formatCurrency(expensesThisMonth)} expenses
             </p>
           </div>
           <div className="flex gap-6 sm:gap-8">
             <div>
-              <p className="text-xs uppercase tracking-wide text-navy-200">Occupancy</p>
-              <p className="text-2xl font-semibold text-gold-300">{rooms.length > 0 ? Math.round((occupiedRooms / rooms.length) * 100) : 0}%</p>
+              <p className="text-[13px] text-navy-300">Occupancy</p>
+              <p className="text-2xl font-bold tracking-[-0.02em] text-white">{rooms.length > 0 ? Math.round((occupiedRooms / rooms.length) * 100) : 0}%</p>
             </div>
             <div>
-              <p className="text-xs uppercase tracking-wide text-navy-200">Guests In-House</p>
-              <p className="text-2xl font-semibold text-emerald-luxe-300">{statusCounts.checked_in}</p>
+              <p className="text-[13px] text-navy-300">Guests In-House</p>
+              <p className="text-2xl font-bold tracking-[-0.02em] text-white">{statusCounts.checked_in}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="Total Bookings"
           value={totalBookingsAllTime}
@@ -417,7 +415,7 @@ export default function Dashboard() {
       {/* Row 2: donut, reservations chart, today's schedule */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="p-5">
-          <p className="mb-4 text-sm font-semibold text-slate-800 dark:text-slate-200">Booking Overview</p>
+          <p className="mb-4 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Booking Overview</p>
           {donutData.length === 0 ? (
             <EmptyState title="No bookings yet" />
           ) : (
@@ -426,17 +424,17 @@ export default function Dashboard() {
         </Card>
 
         <Card className="p-5 lg:col-span-1">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="shrink-0 text-sm font-semibold text-slate-800 dark:text-slate-200">Reservations Analytics</p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="shrink-0 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Reservations Analytics</p>
             <div className="flex items-center gap-2">
-              <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+              <div className="flex gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
                 {(["daily", "weekly", "monthly"] as Granularity[]).map((g) => (
                   <button
                     key={g}
                     onClick={() => setGranularity(g)}
                     className={cn(
-                      "rounded-md px-2 py-1 text-xs font-medium capitalize transition-colors",
-                      granularity === g ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                      "rounded-full px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                      granularity === g ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
                     )}
                   >
                     {g}
@@ -460,7 +458,7 @@ export default function Dashboard() {
 
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Today's Schedule</p>
+            <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Today's Schedule</p>
             <CalendarClock className="h-4 w-4 text-slate-400 dark:text-slate-500" />
           </div>
           {arrivalsToday.length === 0 && departuresToday.length === 0 ? (
@@ -484,13 +482,13 @@ export default function Dashboard() {
           <MiniCalendar highlightDates={checkInDates} checkOutDates={checkOutDates} events={calendarEvents} />
         </Card>
         <Card className="flex flex-col justify-center p-5">
-          <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">Today's Check In / Out</p>
+          <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Today's Check In / Out</p>
           {checkInOutTotal === 0 ? (
             <EmptyState title="Nothing today" />
           ) : (
             <div className="flex items-center justify-around">
-              <MiniPercentDonut label="Check In" pct={checkInPct} color="#3d63f5" />
-              <MiniPercentDonut label="Check Out" pct={checkOutPct} color="#0ea5e9" />
+              <MiniPercentDonut label="Check In" pct={checkInPct} color="#c74e47" />
+              <MiniPercentDonut label="Check Out" pct={checkOutPct} color="#3f6fb0" />
             </div>
           )}
         </Card>
@@ -499,19 +497,19 @@ export default function Dashboard() {
       {/* Row 3: occupancy, revenue, recent activity, quick actions */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
         <Card className="p-5">
-          <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Occupancy Rate</p>
+          <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Occupancy Rate</p>
           <OccupancyGauge occupied={occupiedRooms} total={rooms.length} />
         </Card>
 
         <Card className="p-5">
-          <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Revenue Overview</p>
-          <p className="mb-1 text-xl font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(revenueThisMonth)}</p>
+          <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Revenue Overview</p>
+          <p className="mb-1 text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(revenueThisMonth)}</p>
           <p className="mb-2 text-xs text-slate-400 dark:text-slate-500">This month</p>
           <RevenueBarChart data={revenueDaily.map((d) => ({ label: d.label, total: d.total }))} />
         </Card>
 
         <Card className="p-5">
-          <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">Recent Activity</p>
+          <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Recent Activity</p>
           {recentActivity.length === 0 ? (
             <EmptyState title="No activity yet" />
           ) : (
@@ -538,7 +536,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="p-5">
-          <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">Quick Actions</p>
+          <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Quick Actions</p>
           <div className="grid grid-cols-2 gap-2">
             <QuickAction to="/bookings/new" label="New Booking" icon={<PlusCircle className="h-4 w-4" />} tone="blue" />
             <QuickAction to="/rooms" label="Manage Rooms" icon={<DoorOpen className="h-4 w-4" />} tone="green" />
@@ -558,8 +556,8 @@ export default function Dashboard() {
       {/* Financial Overview — income vs expenses, category breakdown, trend, net profit */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Financial Overview</p>
-          <Link to="/expenses" className="text-xs font-medium text-brand-600 hover:text-brand-700">
+          <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Financial Overview</p>
+          <Link to="/expenses" className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700">
             Manage Expenses →
           </Link>
         </div>
@@ -596,7 +594,7 @@ export default function Dashboard() {
         <Card className="p-5 sm:p-6">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-base font-semibold text-slate-900 dark:text-slate-100">Monthly Income vs Expenses</p>
+              <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Monthly Income vs Expenses</p>
               <p className="text-xs text-slate-400 dark:text-slate-500">Last 6 months</p>
             </div>
             <div className="flex items-center gap-3">
@@ -625,11 +623,11 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="p-5">
-            <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Expense Category Breakdown</p>
+            <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Expense Category Breakdown</p>
             {categoryBreakdown.length === 0 ? <EmptyState title="No expenses yet" /> : <ExpenseCategoryDonut data={categoryBreakdown} />}
           </Card>
           <Card className="p-5">
-            <p className="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200">Monthly Expense Trend</p>
+            <p className="mb-2 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Monthly Expense Trend</p>
             <ExpenseTrendChart data={expenseTrendSeries} />
           </Card>
         </div>
@@ -640,16 +638,16 @@ export default function Dashboard() {
         <Card className="p-5 flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Current Guests</p>
-            <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{statusCounts.checked_in}</p>
+            <p className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{statusCounts.checked_in}</p>
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400">
             <Users className="h-5 w-5" />
           </div>
         </Card>
         <Card className="p-5 flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Pending Balance</p>
-            <p className="text-xl font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(pendingBalance)}</p>
+            <p className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(pendingBalance)}</p>
             <p className="text-xs text-slate-400 dark:text-slate-500">Confirmed and checked-in bookings</p>
             {unpaidAfterStay > 0 && (
               <p className="mt-1 text-sm font-medium text-rose-600 dark:text-rose-400">
@@ -657,7 +655,7 @@ export default function Dashboard() {
               </p>
             )}
           </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
             <Wallet className="h-5 w-5" />
           </div>
         </Card>
@@ -716,7 +714,7 @@ function QuickAction({
   return (
     <Link
       to={to}
-      className={cn("flex flex-col items-start gap-2 rounded-xl p-3 text-sm font-medium transition-colors", toneClasses[tone])}
+      className={cn("flex flex-col items-start gap-2 rounded-2xl p-4 text-sm font-semibold transition-colors", toneClasses[tone])}
     >
       {icon}
       {label}

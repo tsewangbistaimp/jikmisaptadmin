@@ -45,7 +45,7 @@ export default function MortgageCalculator() {
           <NumberField label="Loan Term (years)" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
           <div>
             <p className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Loan Amount</p>
-            <p className="flex h-12 items-center rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 md:h-10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <p className="flex h-14 items-center rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 md:h-12 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               {formatNPR(results.loanAmount)}
             </p>
           </div>

@@ -118,8 +118,8 @@ function Info({ label, value }: { label: string; value?: React.ReactNode }) {
 function VerificationStatus({ booking }: { booking: BookingWithRelations }) {
   if (booking.booking_source !== "website") return null;
   return (
-    <div className="space-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
-      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+    <div className="space-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800">
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
         <ShieldCheck className="h-3.5 w-3.5" /> Verification Status
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +130,7 @@ function VerificationStatus({ booking }: { booking: BookingWithRelations }) {
           <PhoneIcon className="h-3 w-3" /> Phone {booking.phone_verified ? "Verified" : "Not Verified"}
         </Badge>
       </div>
-      {booking.verified_at && <p className="text-xs text-slate-400">Verified {formatDateTime(booking.verified_at)}</p>}
+      {booking.verified_at && <p className="text-xs text-slate-400 dark:text-slate-500">Verified {formatDateTime(booking.verified_at)}</p>}
     </div>
   );
 }
@@ -179,17 +179,17 @@ function NotificationHistorySection({ bookingId }: { bookingId: string }) {
 
   return (
     <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
         <Bell className="h-3.5 w-3.5" /> Notification History
       </p>
       {rows.map((row) => (
-        <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900">
+        <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <NotificationStatusBadge status={row.status} />
-              <span className="capitalize text-slate-500">{row.channel}</span>
+              <span className="capitalize text-slate-500 dark:text-slate-400">{row.channel}</span>
             </div>
-            <p className="mt-0.5 truncate text-slate-400">
+            <p className="mt-0.5 truncate text-slate-400 dark:text-slate-500">
               {row.status === "sent" && row.sent_at ? `Sent ${formatDateTime(row.sent_at)}` : row.failure_reason ?? "Queued for delivery"}
             </p>
           </div>
@@ -263,7 +263,7 @@ export function OnlineBookingDetailDialog({
 
         {(booking.payment_verified_at || booking.payment_screenshot_path) && (
           <div className="space-y-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-500/10">
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-700">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700">
               <Wallet className="h-3.5 w-3.5" /> Payment Verification
             </p>
             {booking.payment_verified_at && (
@@ -277,7 +277,7 @@ export function OnlineBookingDetailDialog({
 
         {booking.admin_notes && (
           <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
               <StickyNote className="h-3 w-3" /> Internal Notes
             </p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.admin_notes}</p>
@@ -286,27 +286,27 @@ export function OnlineBookingDetailDialog({
 
         {booking.notes && (
           <div>
-            <p className="text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Special Notes</p>
+            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Special Notes</p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.notes}</p>
           </div>
         )}
 
         {booking.booking_status === "rejected" && booking.rejection_reason && (
           <div className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:bg-red-500/10">
-            <p className="text-xs font-semibold uppercase tracking-wide">Rejection Reason</p>
+            <p className="text-[13px] font-semibold">Rejection Reason</p>
             <p className="mt-0.5">{booking.rejection_reason}</p>
-            {booking.rejected_by_name && <p className="mt-1 text-xs text-red-500">Rejected by {booking.rejected_by_name}</p>}
+            {booking.rejected_by_name && <p className="mt-1 text-xs text-red-500 dark:text-red-400">Rejected by {booking.rejected_by_name}</p>}
           </div>
         )}
 
         {booking.booking_status === "confirmed" && booking.approved_at && (
-          <p className="flex items-center gap-1.5 text-xs text-emerald-600">
+          <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-3.5 w-3.5" /> Approved {formatDate(booking.approved_at)}
             {booking.approved_by_name && ` by ${booking.approved_by_name}`}
           </p>
         )}
 
-        <p className="flex items-center gap-1 text-xs text-slate-400">
+        <p className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
           <IdCard className="h-3 w-3" /> Guest-submitted request — no ID photo attached from the website.
         </p>
 
@@ -824,10 +824,10 @@ export function PaymentReviewDialog({
               rel="noreferrer"
               className="mt-1.5 block overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"
             >
-              <img src={screenshotUrl} alt="Payment screenshot" className="max-h-64 w-full bg-slate-50 object-contain dark:bg-slate-900" />
+              <img src={screenshotUrl} alt="Payment screenshot" className="max-h-64 w-full bg-slate-50 object-contain dark:bg-slate-800" />
             </a>
           ) : (
-            <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-400 dark:border-slate-700">
+            <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-400 dark:text-slate-500 dark:border-slate-700">
               <ImageOff className="h-4 w-4" /> No screenshot uploaded yet
             </div>
           )}

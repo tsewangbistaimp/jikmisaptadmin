@@ -21,19 +21,19 @@ import {
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { AnimatedNumber, DelayedFadeIn } from "@/components/ui/animated-number";
 import { cn, formatCurrency } from "@/lib/utils";
-import { fadeUp, staggerContainer, staggerItem } from "@/lib/motion";
+import { DURATION, EASE_OUT, fadeUp, staggerContainer, staggerItem } from "@/lib/motion";
 
 // ---------------------------------------------------------------------------
-// Stat card with optional trend + sparkline — white card with a circular
-// ring-outlined icon badge (matching the fintech-dashboard reference style),
+// Stat card with optional trend + sparkline — card with a tinted
+// icon circle,
 // bold value, plain colored trend text with arrow.
 // ---------------------------------------------------------------------------
 const TONE_MAP = {
-  brand: { ring: "border-brand-300 text-brand-600", stroke: "#3d63f5" },
-  green: { ring: "border-emerald-300 text-emerald-600", stroke: "#059669" },
-  amber: { ring: "border-amber-300 text-amber-600", stroke: "#d97706" },
-  rose: { ring: "border-rose-300 text-rose-600", stroke: "#e11d48" },
-  sky: { ring: "border-sky-300 text-sky-600", stroke: "#0284c7" },
+  brand: { ring: "bg-brand-600/12 text-brand-600 dark:bg-brand-400/12 dark:text-brand-400", stroke: "#c74e47" },
+  green: { ring: "bg-green-50 text-green-700", stroke: "#159a6c" },
+  amber: { ring: "bg-amber-50 text-amber-700", stroke: "#b9770e" },
+  rose: { ring: "bg-red-50 text-red-700", stroke: "#c01f45" },
+  sky: { ring: "bg-blue-50 text-blue-700", stroke: "#3f6fb0" },
 } as const;
 
 export function StatCard({
@@ -63,20 +63,20 @@ export function StatCard({
 }) {
   const colors = TONE_MAP[tone];
   return (
-    <motion.div variants={fadeUp} initial="initial" animate="animate" className="rounded-3xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-start justify-between">
-        <p className="text-xl font-bold text-slate-900 sm:text-2xl">
+    <motion.div variants={fadeUp} initial="initial" animate="animate" className="stat-tile rounded-3xl border border-transparent bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+      <div className="flex flex-col-reverse items-start gap-4">
+        <p className="min-w-0 text-xl font-bold tracking-[-0.035em] text-slate-900 dark:text-slate-100 2xl:text-2xl">
           {numeric !== undefined ? <AnimatedNumber value={numeric} format={format} /> : value}
         </p>
-        <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 bg-white", colors.ring)}>{icon}</div>
+        <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", colors.ring)}>{icon}</div>
       </div>
-      <p className="mt-1 text-sm font-medium text-slate-500">{label}</p>
-      {subtext && <p className="mt-0.5 text-xs text-slate-400">{subtext}</p>}
+      <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
+      {subtext && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtext}</p>}
       {trend !== undefined && (
         <DelayedFadeIn>
-          <span className={cn("mt-2 inline-flex items-center gap-0.5 text-xs font-semibold", trend >= 0 ? "text-emerald-600" : "text-rose-600")}>
+          <span className={cn("mt-2 inline-flex items-center gap-0.5 text-xs font-semibold", trend >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
             {trend >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-            {Math.abs(trend)}% <span className="font-normal text-slate-400">{trendLabel}</span>
+            {Math.abs(trend)}% <span className="font-normal text-slate-400 dark:text-slate-500">{trendLabel}</span>
           </span>
         </DelayedFadeIn>
       )}
@@ -100,7 +100,7 @@ export function StatCard({
 }
 
 // ---------------------------------------------------------------------------
-// Colorful gradient "wallet card" stat — for headline money figures (e.g.
+// Solid "wallet card" stat — for headline money figures (e.g.
 // spend today / this month / this year), matching the reference dashboard's
 // Main Balance cards.
 // ---------------------------------------------------------------------------
@@ -133,17 +133,17 @@ export function GradientStatCard({
       variants={fadeUp}
       initial="initial"
       animate="animate"
-      whileHover={{ y: -3 }}
-      transition={{ duration: 0.15, ease: "easeOut" }}
+      whileHover={{ y: -2 }}
+      transition={{ duration: DURATION.fast, ease: EASE_OUT }}
       className={cn("gradient-card rounded-3xl p-5", GRADIENT_TONE_CLASS[tone])}
     >
       <div className="relative z-10 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-white/80">{label}</p>
-          <p className="mt-1 truncate text-2xl font-bold text-white">
+          <p className="text-[13px] font-semibold text-white">{label}</p>
+          <p className="mt-1 truncate text-[28px] font-bold tracking-[-0.035em] text-white">
             {numeric !== undefined ? <AnimatedNumber value={numeric} format={format} /> : value}
           </p>
-          {subtext && <p className="mt-1 text-xs text-white/70">{subtext}</p>}
+          {subtext && <p className="mt-1 text-xs text-white">{subtext}</p>}
         </div>
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-white">{icon}</div>
       </div>
@@ -155,16 +155,16 @@ export function GradientStatCard({
 // Booking status donut
 // ---------------------------------------------------------------------------
 const STATUS_COLORS: Record<string, string> = {
-  Confirmed: "#3d63f5",
-  "Checked In": "#059669",
-  "Checked Out": "#94a3b8",
-  Cancelled: "#e11d48",
+  Confirmed: "#3f6fb0",
+  "Checked In": "#159a6c",
+  "Checked Out": "#8e8e97",
+  Cancelled: "#c01f45",
 };
 
 export function BookingStatusDonut({ data }: { data: { name: string; value: number }[] }) {
   const total = data.reduce((s, d) => s + d.value, 0);
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
+    <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col 2xl:flex-row">
       <div className="relative h-40 w-40 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -180,13 +180,13 @@ export function BookingStatusDonut({ data }: { data: { name: string; value: numb
               animationEasing="ease-out"
             >
               {data.map((d) => (
-                <Cell key={d.name} fill={STATUS_COLORS[d.name] ?? "#cbd5e1"} />
+                <Cell key={d.name} fill={STATUS_COLORS[d.name] ?? "#c2c2c9"} />
               ))}
             </Pie>
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <p className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{total}</p>
+          <p className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{total}</p>
           <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
         </div>
       </div>
@@ -194,7 +194,7 @@ export function BookingStatusDonut({ data }: { data: { name: string; value: numb
         {data.map((d) => (
           <motion.div key={d.name} variants={staggerItem} className="flex items-center justify-between text-sm">
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[d.name] ?? "#cbd5e1" }} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[d.name] ?? "#c2c2c9" }} />
               <span className="text-slate-600 dark:text-slate-400">{d.name}</span>
             </div>
             <span className="font-medium text-slate-800 dark:text-slate-200">
@@ -215,19 +215,19 @@ export function ReservationsChart({ data }: { data: { label: string; bookings: n
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-          <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} allowDecimals={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" />
+          <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} />
+          <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} allowDecimals={false} />
           <Tooltip
-            contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
-            labelStyle={{ fontWeight: 600, color: "#0f172a" }}
+            contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+            labelStyle={{ fontWeight: 600, color: "#161618" }}
           />
           <Line
             type="monotone"
             dataKey="bookings"
             name="Bookings"
-            stroke="#3d63f5"
-            strokeWidth={2.5}
+            stroke="#c74e47"
+            strokeWidth={2}
             dot={false}
             animationDuration={700}
             animationEasing="ease-out"
@@ -236,8 +236,8 @@ export function ReservationsChart({ data }: { data: { label: string; bookings: n
             type="monotone"
             dataKey="checkIns"
             name="Check Ins"
-            stroke="#0ea5e9"
-            strokeWidth={2.5}
+            stroke="#3f6fb0"
+            strokeWidth={2}
             dot={false}
             animationDuration={700}
             animationEasing="ease-out"
@@ -253,27 +253,27 @@ export function ReservationsChart({ data }: { data: { label: string; bookings: n
 // ---------------------------------------------------------------------------
 export function OccupancyGauge({ occupied, total }: { occupied: number; total: number }) {
   const pct = total > 0 ? Math.round((occupied / total) * 100) : 0;
-  const data = [{ name: "occupancy", value: pct, fill: "#3d63f5" }];
+  const data = [{ name: "occupancy", value: pct, fill: "#c74e47" }];
   return (
     <div className="flex flex-col items-center">
       <div className="relative h-44 w-44">
         <ResponsiveContainer width="100%" height="100%">
           <RadialBarChart cx="50%" cy="50%" innerRadius="72%" outerRadius="100%" barSize={14} data={data} startAngle={90} endAngle={-270}>
-            <RadialBar dataKey="value" cornerRadius={20} background={{ fill: "#f1f5f9" }} animationDuration={800} animationEasing="ease-out" />
+            <RadialBar dataKey="value" cornerRadius={20} background={{ fill: "#eaeaed" }} animationDuration={800} animationEasing="ease-out" />
           </RadialBarChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <p className="text-3xl font-semibold text-slate-900 dark:text-slate-100">{pct}%</p>
+          <p className="text-[34px] font-bold tracking-[-0.035em] text-slate-900 dark:text-slate-100">{pct}%</p>
           <p className="text-xs text-slate-400 dark:text-slate-500">Occupied</p>
         </div>
       </div>
       <div className="mt-3 flex gap-6 text-center">
         <div>
-          <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{occupied}</p>
+          <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{occupied}</p>
           <p className="text-xs text-slate-400 dark:text-slate-500">Occupied Rooms</p>
         </div>
         <div>
-          <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{total - occupied}</p>
+          <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{total - occupied}</p>
           <p className="text-xs text-slate-400 dark:text-slate-500">Available Rooms</p>
         </div>
       </div>
@@ -291,14 +291,14 @@ export function MiniPercentDonut({ label, pct, color }: { label: string; pct: nu
       <div className="relative h-24 w-24">
         <ResponsiveContainer width="100%" height="100%">
           <RadialBarChart cx="50%" cy="50%" innerRadius="72%" outerRadius="100%" barSize={9} data={data} startAngle={90} endAngle={-270}>
-            <RadialBar dataKey="value" cornerRadius={20} background={{ fill: "#f1f5f9" }} animationDuration={800} animationEasing="ease-out" />
+            <RadialBar dataKey="value" cornerRadius={20} background={{ fill: "#eaeaed" }} animationDuration={800} animationEasing="ease-out" />
           </RadialBarChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="text-lg font-semibold text-slate-900">{pct}%</p>
+          <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{pct}%</p>
         </div>
       </div>
-      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
     </div>
   );
 }
@@ -311,15 +311,15 @@ export function RevenueBarChart({ data }: { data: { label: string; total: number
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-          <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+          <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
           <Tooltip
             formatter={(v) => formatCurrency(Number(v))}
-            contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
-            labelStyle={{ fontWeight: 600, color: "#0f172a" }}
+            contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+            labelStyle={{ fontWeight: 600, color: "#161618" }}
           />
-          <Bar dataKey="total" fill="#3d63f5" radius={[4, 4, 0, 0]} animationDuration={700} animationEasing="ease-out" />
+          <Bar dataKey="total" fill="#c74e47" radius={[6, 6, 0, 0]} animationDuration={700} animationEasing="ease-out" />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -342,25 +342,25 @@ export function IncomeVsExpenseChart({
     <div className={cn("w-full", height)}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-          <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+          <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
           <Tooltip
             formatter={(v) => formatCurrency(Number(v))}
-            contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
-            labelStyle={{ fontWeight: 600, color: "#0f172a" }}
+            contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+            labelStyle={{ fontWeight: 600, color: "#161618" }}
           />
-          <Bar dataKey="income" name="Income" fill="#059669" radius={[4, 4, 0, 0]} animationDuration={700} animationEasing="ease-out" />
-          <Bar dataKey="expenses" name="Expenses" fill="#e11d48" radius={[4, 4, 0, 0]} animationDuration={700} animationEasing="ease-out" animationBegin={100} />
+          <Bar maxBarSize={40} dataKey="income" name="Income" fill="#159a6c" radius={[6, 6, 0, 0]} animationDuration={700} animationEasing="ease-out" />
+          <Bar maxBarSize={40} dataKey="expenses" name="Expenses" fill="#c01f45" radius={[6, 6, 0, 0]} animationDuration={700} animationEasing="ease-out" animationBegin={100} />
         </BarChart>
       </ResponsiveContainer>
       {showLegend && (
         <div className="mt-2 flex items-center justify-center gap-4 text-xs text-slate-500 dark:text-slate-400">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Income
+            <span className="h-2.5 w-2.5 rounded-full bg-green-500" /> Income
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> Expenses
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Expenses
           </span>
         </div>
       )}
@@ -378,24 +378,24 @@ export function ExpenseTrendChart({ data }: { data: { label: string; total: numb
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <defs>
             <linearGradient id="expense-trend" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#e11d48" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="#e11d48" stopOpacity={0} />
+              <stop offset="0%" stopColor="#c01f45" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="#c01f45" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-          <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+          <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
           <Tooltip
             formatter={(v) => formatCurrency(Number(v))}
-            contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }}
-            labelStyle={{ fontWeight: 600, color: "#0f172a" }}
+            contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+            labelStyle={{ fontWeight: 600, color: "#161618" }}
           />
           <Area
             type="monotone"
             dataKey="total"
             name="Expenses"
-            stroke="#e11d48"
-            strokeWidth={2.5}
+            stroke="#c01f45"
+            strokeWidth={2}
             fill="url(#expense-trend)"
             animationDuration={700}
             animationEasing="ease-out"
@@ -410,7 +410,7 @@ export function ExpenseTrendChart({ data }: { data: { label: string; total: numb
 // Expense category breakdown — donut, generic palette (category names vary
 // since admins can add custom categories, unlike the fixed booking statuses)
 // ---------------------------------------------------------------------------
-const CATEGORY_PALETTE = ["#3d63f5", "#0284c7", "#059669", "#d97706", "#7c3aed", "#e11d48", "#0891b2", "#65a30d", "#c026d3", "#475569"];
+const CATEGORY_PALETTE = ["#c74e47", "#3f6fb0", "#7d8a24", "#c2508a", "#0a8fb5", "#b9770e", "#7b5bb5", "#159a6c", "#8e8e97", "#5c5c65"];
 
 export function ExpenseCategoryDonut({ data }: { data: { name: string; value: number }[] }) {
   const total = data.reduce((s, d) => s + d.value, 0);

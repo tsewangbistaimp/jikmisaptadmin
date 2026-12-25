@@ -46,11 +46,11 @@ export default function InvestmentToolsHub() {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
           <Building2 className="h-5 w-5" />
         </div>
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Real Estate Investment Tools</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Real Estate Investment Tools</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             A standalone toolkit for evaluating property investments — separate from your booking data.
           </p>
@@ -64,7 +64,7 @@ export default function InvestmentToolsHub() {
             <Link key={tool.to} to={tool.to} className="block">
               <Card className="h-full">
                 <CardContent className="flex h-full flex-col gap-3 p-5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div className="flex-1">

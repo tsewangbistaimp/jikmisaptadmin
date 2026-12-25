@@ -150,7 +150,7 @@ export default function AiSettings() {
 
   if (loading && !settings) return <PageLoader />;
   if (!settings) {
-    return <p className="text-sm text-slate-500">AI settings could not be found.</p>;
+    return <p className="text-sm text-slate-500 dark:text-slate-400">AI settings could not be found.</p>;
   }
 
   const used = settings.monthly_budget_usd > 0 ? Math.min(1, monthCost / settings.monthly_budget_usd) : 0;
@@ -160,7 +160,7 @@ export default function AiSettings() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">AI Settings</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Settings</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Switch the AI guest assistant on or off, set its monthly budget, and see what it costs. Only admin can see
           this page.
@@ -171,7 +171,7 @@ export default function AiSettings() {
         <Card className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Bot className="h-5 w-5 text-violet-500" />
+              <Bot className="h-5 w-5 text-violet-500 dark:text-violet-400" />
               <p className="font-medium text-slate-800 dark:text-slate-200">AI guest assistant</p>
             </div>
             <Badge tone={settings.enabled ? (paused ? "amber" : "green") : "slate"}>
@@ -192,13 +192,13 @@ export default function AiSettings() {
           >
             <Power className="h-4 w-4" /> {settings.enabled ? "Switch off" : "Switch on"}
           </Button>
-          <p className="text-xs text-slate-400">Model: {settings.model}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">Model: {settings.model}</p>
         </Card>
 
         <Card className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <MessageCircle className="h-5 w-5 text-green-600" />
+              <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
               <p className="font-medium text-slate-800 dark:text-slate-200">WhatsApp AI</p>
             </div>
             <Badge tone={settings.whatsapp_enabled ? (settings.enabled ? "green" : "amber") : "slate"}>
@@ -228,8 +228,8 @@ export default function AiSettings() {
           <p className="font-medium text-slate-800 dark:text-slate-200">This month (Nepal time)</p>
           <div>
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">{usd(monthCost)}</span>
-              <span className="text-slate-500">of {usd(settings.monthly_budget_usd)} budget</span>
+              <span className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{usd(monthCost)}</span>
+              <span className="text-slate-500 dark:text-slate-400">of {usd(settings.monthly_budget_usd)} budget</span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
@@ -240,11 +240,11 @@ export default function AiSettings() {
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <p className="text-xs text-slate-500">Chats</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Chats</p>
               <p className="text-lg font-semibold text-slate-800 dark:text-slate-200">{monthChats}</p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <p className="text-xs text-slate-500">AI replies</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">AI replies</p>
               <p className="text-lg font-semibold text-slate-800 dark:text-slate-200">{monthReplies}</p>
             </div>
           </div>
@@ -257,7 +257,7 @@ export default function AiSettings() {
               Save
             </Button>
           </div>
-          <p className="text-xs text-slate-400">The AI pauses itself when this month's cost reaches the budget.</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">The AI pauses itself when this month's cost reaches the budget.</p>
         </Card>
       </div>
 
@@ -289,7 +289,7 @@ export default function AiSettings() {
         <ul className="space-y-1.5">
           {days.map((d) => (
             <li key={d.day} className="grid grid-cols-[88px_1fr_64px] items-center gap-3 text-xs">
-              <span className="text-slate-500">{d.day}</span>
+              <span className="text-slate-500 dark:text-slate-400">{d.day}</span>
               <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 {d.cost > 0 && (
                   <div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.max((d.cost / maxDay) * 100, 2)}%` }} />

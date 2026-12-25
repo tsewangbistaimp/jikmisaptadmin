@@ -39,7 +39,7 @@ export function ExportMenu({
               animate="animate"
               exit="exit"
               style={{ transformOrigin: "top right" }}
-              className="absolute right-0 top-full z-20 mt-2 w-48 rounded-xl border border-slate-100 bg-white p-1.5 shadow-xl"
+              className="absolute right-0 top-full z-20 mt-2 w-52 rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xl"
             >
               {onCsv && (
                 <MenuItem icon={<FileText className="h-4 w-4" />} label="CSV" onClick={() => { onCsv(); setOpen(false); }} />
@@ -62,7 +62,7 @@ function MenuItem({ icon, label, onClick }: { icon: React.ReactNode; label: stri
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
+      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
     >
       {icon}
       {label}

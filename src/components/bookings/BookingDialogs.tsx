@@ -124,7 +124,7 @@ export function BookingDetailDialog({
     <>
     <Dialog open={!!booking} onClose={onClose} title={booking.booking_number} description="Booking details" className="max-w-lg">
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone={bookingStatusTone(booking.booking_status)} className="capitalize">
             {booking.booking_status.replace("_", " ")}
           </Badge>
@@ -154,20 +154,20 @@ export function BookingDetailDialog({
         </div>
 
         <div>
-          <p className="mb-2 flex items-center gap-1 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+          <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
             <IdCard className="h-3.5 w-3.5" /> Guest ID
           </p>
           <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
           {idPhotoUrl ? (
             <div className="flex items-center gap-3">
               <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-                <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90" />
+                <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 hover:opacity-90" />
               </a>
               <button
                 type="button"
                 onClick={() => idFileInputRef.current?.click()}
                 disabled={idPhotoUploading}
-                className="text-sm font-medium text-brand-600 hover:text-brand-700 disabled:opacity-50"
+                className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 disabled:opacity-50"
               >
                 {idPhotoUploading ? "Uploading…" : "Replace photo"}
               </button>
@@ -177,7 +177,7 @@ export function BookingDetailDialog({
               type="button"
               onClick={() => idFileInputRef.current?.click()}
               disabled={idPhotoUploading}
-              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-500 hover:border-brand-300 hover:bg-brand-50"
+              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 hover:border-brand-300 hover:bg-brand-50"
             >
               {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
               <span className="text-sm font-medium">
@@ -189,17 +189,17 @@ export function BookingDetailDialog({
 
         {booking.notes && (
           <div>
-            <p className="text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Notes</p>
+            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.notes}</p>
           </div>
         )}
 
         {addOns.length > 0 && (
           <div>
-            <p className="mb-2 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Services & Add-ons</p>
+            <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Services & Add-ons</p>
             <ul className="space-y-1.5">
               {addOns.map((a) => (
-                <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm">
+                <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
                   <span className="text-slate-700 dark:text-slate-300">
                     {a.name} {a.quantity > 1 ? `× ${a.quantity}` : ""}
                   </span>
@@ -214,12 +214,12 @@ export function BookingDetailDialog({
 
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium uppercase text-slate-400 dark:text-slate-500">Payment History</p>
+            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payment History</p>
             <div className="flex flex-wrap items-center gap-3">
               {onRecordRefund && booking.advance_paid > 0 && (
                 <button
                   onClick={() => onRecordRefund(booking)}
-                  className="flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700"
+                  className="flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700"
                 >
                   <Undo2 className="h-3.5 w-3.5" /> Refund
                 </button>
@@ -227,7 +227,7 @@ export function BookingDetailDialog({
               {onRecordPayment && amountToCollect(booking) > 0 && (
                 <button
                   onClick={() => onRecordPayment(booking)}
-                  className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
+                  className="flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
                 >
                   <Wallet className="h-3.5 w-3.5" /> Record Payment
                 </button>
@@ -248,7 +248,7 @@ export function BookingDetailDialog({
               {transactions.map((t) => {
                 const isRefund = t.transaction_type === "refund";
                 return (
-                  <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm">
+                  <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-medium text-slate-800 dark:text-slate-200 capitalize">
                         {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
@@ -258,7 +258,7 @@ export function BookingDetailDialog({
                         {t.staff?.full_name ? ` · recorded by ${t.staff.full_name}` : ""}
                       </p>
                     </div>
-                    <p className={`shrink-0 font-semibold ${isRefund ? "text-rose-600" : "text-slate-900 dark:text-slate-100"}`}>
+                    <p className={`shrink-0 font-semibold ${isRefund ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100"}`}>
                       {isRefund ? "−" : ""}
                       {formatExact(t.amount)}
                     </p>
@@ -510,7 +510,7 @@ export function EditBookingDialog({
           <div>
             <Label>Guest name</Label>
             <Input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full name" />
-            <p className="mt-1.5 text-xs text-slate-400">Changes the name on this guest's profile, so their other bookings show it too.</p>
+            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Changes the name on this guest's profile, so their other bookings show it too.</p>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -538,7 +538,7 @@ export function EditBookingDialog({
         <div>
           <Label>Total Amount</Label>
           <Input type="number" min={0} step="0.01" value={totalAmount} onChange={(e) => setTotalAmount(Number(e.target.value))} />
-          <p className="mt-1.5 text-xs text-slate-400">Updates automatically when you add or remove an item below. Changing the dates does not change it.</p>
+          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Updates automatically when you add or remove an item below. Changing the dates does not change it.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -551,7 +551,7 @@ export function EditBookingDialog({
             <Input type="number" min={0} step="0.01" value={tax} onChange={(e) => setTax(Number(e.target.value))} />
           </div>
         </div>
-        <p className="-mt-2 text-xs text-slate-400">Shown on the invoice as line items. Adjust Total Amount above to match if needed.</p>
+        <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Shown on the invoice as line items. Adjust Total Amount above to match if needed.</p>
 
         <div>
           <div className="mb-2 flex items-center justify-between">
@@ -560,7 +560,7 @@ export function EditBookingDialog({
               <button
                 type="button"
                 onClick={() => setAddingItem(true)}
-                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
+                className="flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Item
               </button>
@@ -570,7 +570,7 @@ export function EditBookingDialog({
           {addOns.length > 0 && (
             <ul className="mb-2 space-y-1.5">
               {addOns.map((a) => (
-                <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-900">
+                <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800">
                   <span className="text-slate-700 dark:text-slate-300">
                     {a.name} {a.quantity > 1 ? `× ${a.quantity}` : ""}
                   </span>
@@ -581,7 +581,7 @@ export function EditBookingDialog({
                       onClick={() => removeItem(a)}
                       disabled={itemBusy}
                       aria-label={`Remove ${a.name}`}
-                      className="text-slate-400 hover:text-red-500 disabled:opacity-50"
+                      className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -597,14 +597,14 @@ export function EditBookingDialog({
                 <button
                   type="button"
                   onClick={() => setItemMode("catalog")}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ${itemMode === "catalog" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
+                  className={`rounded-full px-3.5 py-2 text-xs font-medium ${itemMode === "catalog" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
                 >
                   From catalog
                 </button>
                 <button
                   type="button"
                   onClick={() => setItemMode("custom")}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium ${itemMode === "custom" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
+                  className={`rounded-full px-3.5 py-2 text-xs font-medium ${itemMode === "custom" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
                 >
                   Custom item
                 </button>
@@ -1335,7 +1335,7 @@ export function DeleteBookingDialog({
         <div>
           <Label>Authorization Code</Label>
           <div className="relative">
-            <ShieldCheck className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <ShieldCheck className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input
               className="pl-9 tracking-widest"
               value={code}
@@ -1541,7 +1541,7 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
           </p>
         </div>
       </div>
-      <div className="mt-5 flex justify-end gap-2 print:hidden">
+      <div className="mt-5 flex flex-wrap justify-end gap-2 print:hidden">
         <Button variant="outline" onClick={onClose}>
           Close
         </Button>

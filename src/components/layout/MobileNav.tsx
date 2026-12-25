@@ -32,7 +32,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
 import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
-import { backdropFade, sheetVariants, SPRING_SNAPPY } from "@/lib/motion";
+import { backdropFade, DURATION, EASE_OUT, sheetVariants } from "@/lib/motion";
 
 const tabs = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -67,53 +67,67 @@ export function MobileNav() {
       <motion.button
         onClick={() => navigate("/bookings/new")}
         aria-label="New Booking"
-        whileTap={{ scale: 0.9 }}
+        whileTap={{ scale: 0.97 }}
         whileHover={{ y: -2 }}
-        transition={SPRING_SNAPPY}
-        className="fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-lg shadow-brand-500/40 md:hidden"
+        transition={{ duration: DURATION.fast, ease: EASE_OUT }}
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-500 text-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] md:hidden"
       >
         <Plus className="h-6 w-6" />
       </motion.button>
 
-      {/* Bottom tab bar — floating "liquid glass" pill: frosted dark
-          backdrop blur, a soft top sheen for the glass highlight, and a
-          spring-animated pill that slides behind whichever tab is active
-          instead of the highlight just popping to the new spot. */}
+      {/* Bottom tab bar — attached to the bottom edge, same as the guest
+          website. The open tab is a soft pill with a red circle that slides
+          to whichever tab is active, and shows its label. */}
       <nav
-        className="fixed inset-x-4 z-30 flex items-center justify-around gap-1 rounded-full border border-white/10 bg-slate-900/75 p-1.5 shadow-2xl shadow-slate-900/30 backdrop-blur-xl md:hidden"
-        style={{
-          bottom: "max(1rem, env(safe-area-inset-bottom))",
-          boxShadow: "0 12px 32px -8px rgba(15,23,42,0.45), inset 0 1px 0 rgba(255,255,255,0.12)",
-        }}
+        className="fixed inset-x-0 bottom-0 z-30 rounded-t-4xl bg-white/84 px-4 pt-3 shadow-[0_0_18px_rgba(0,0,0,0.14)] backdrop-blur-[18px] md:hidden dark:bg-slate-900/84"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
-        {tabs.map((tab) => (
-          <NavLink key={tab.to} to={tab.to} end={tab.end} aria-label={tab.label} className="relative flex h-12 flex-1 items-center justify-center rounded-full">
-            {({ isActive }) => (
-              <>
-                {isActive && (
+        <div className="mx-auto flex max-w-[520px] items-center justify-between">
+          {tabs.map((tab) => (
+            <NavLink key={tab.to} to={tab.to} end={tab.end} aria-label={tab.label} className="relative flex h-11 min-w-11 items-center rounded-full">
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-nav-active-pill"
+                      transition={{ duration: DURATION.normal, ease: EASE_OUT }}
+                      className="absolute inset-0 rounded-full bg-slate-100 dark:bg-slate-800"
+                    />
+                  )}
                   <motion.span
-                    layoutId="mobile-nav-active-pill"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-1 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 shadow-lg shadow-brand-500/50"
-                  />
-                )}
-                <motion.span whileTap={{ scale: 0.82 }} transition={{ duration: 0.12 }} className="relative z-10 flex h-full w-full items-center justify-center">
-                  <tab.icon className={cn("h-5 w-5 transition-colors duration-150", isActive ? "text-white" : "text-slate-300")} />
-                </motion.span>
-              </>
-            )}
-          </NavLink>
-        ))}
-        <button onClick={() => setMoreOpen(true)} aria-label="More" className="relative flex h-12 flex-1 items-center justify-center rounded-full">
-          <motion.span whileTap={{ scale: 0.82 }} transition={{ duration: 0.12 }} className="relative flex h-full w-full items-center justify-center">
-            <Menu className="h-5 w-5 text-slate-300" />
-            {!!moreBadge && (
-              <span className="absolute right-2.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-semibold text-white ring-2 ring-slate-900">
-                {moreBadge > 9 ? "9+" : moreBadge}
-              </span>
-            )}
-          </motion.span>
-        </button>
+                    whileTap={{ scale: 0.97 }}
+                    transition={{ duration: DURATION.fast }}
+                    className={cn(
+                      "relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors",
+                      isActive ? "bg-brand-500 text-white" : "text-slate-900 dark:text-slate-100"
+                    )}
+                  >
+                    <tab.icon className="h-[22px] w-[22px]" />
+                  </motion.span>
+                  {isActive && (
+                    <span className="relative z-10 whitespace-nowrap pl-2 pr-4 text-sm font-extrabold text-slate-900 max-[359px]:hidden dark:text-slate-100">
+                      {tab.label}
+                    </span>
+                  )}
+                </>
+              )}
+            </NavLink>
+          ))}
+          <button onClick={() => setMoreOpen(true)} aria-label="More" className="relative flex h-11 w-11 items-center justify-center rounded-full">
+            <motion.span
+              whileTap={{ scale: 0.97 }}
+              transition={{ duration: DURATION.fast }}
+              className="relative flex h-full w-full items-center justify-center text-slate-900 dark:text-slate-100"
+            >
+              <Menu className="h-[22px] w-[22px]" />
+              {!!moreBadge && (
+                <span className="absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-500 px-0.5 text-[10px] font-bold text-white">
+                  {moreBadge > 9 ? "9+" : moreBadge}
+                </span>
+              )}
+            </motion.span>
+          </button>
+        </div>
       </nav>
 
       {/* "More" sheet */}
@@ -125,7 +139,7 @@ export function MobileNav() {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="absolute inset-0 bg-slate-900/40"
+              className="absolute inset-0 bg-black/50"
               onClick={() => setMoreOpen(false)}
             />
             <motion.div
@@ -133,13 +147,13 @@ export function MobileNav() {
               initial="initial"
               animate="animate"
               exit="exit"
-              className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white p-2 pb-4 shadow-2xl dark:bg-slate-900 dark:border dark:border-slate-800"
+              className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-4xl bg-white p-2 pb-4 dark:border dark:border-slate-800 dark:bg-slate-900"
               style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
             >
               <div className="flex items-center justify-between px-3 py-3">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">More</p>
-                <button onClick={() => setMoreOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800">
-                  <X className="h-5 w-5 text-slate-500 dark:text-slate-400" />
+                <p className="text-[22px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">More</p>
+                <button onClick={() => setMoreOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">
+                  <X className="h-5 w-5 text-slate-900 dark:text-slate-100" />
                 </button>
               </div>
 
@@ -165,7 +179,7 @@ export function MobileNav() {
 
               <button
                 onClick={toggleTheme}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="flex min-h-13 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                 {theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
@@ -177,7 +191,7 @@ export function MobileNav() {
                   await signOut();
                   navigate("/login");
                 }}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                className="flex min-h-13 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
               >
                 <LogOut className="h-5 w-5" />
                 Log out
@@ -209,7 +223,7 @@ function MoreLink({
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          "flex min-h-12 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium",
+          "flex min-h-13 items-center gap-3 rounded-2xl px-4 py-3 text-[15px] font-semibold",
           isActive
             ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400"
             : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -219,7 +233,7 @@ function MoreLink({
       <Icon className="h-5 w-5" />
       <span className="flex-1">{label}</span>
       {!!badgeCount && (
-        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
+        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-semibold text-white">
           {badgeCount > 9 ? "9+" : badgeCount}
         </span>
       )}

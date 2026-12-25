@@ -716,7 +716,7 @@ export default function Reports() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Reports</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Reports</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Revenue, expenses, and profit across your whole operation</p>
         </div>
         <div className="shrink-0 self-start sm:self-auto">
@@ -728,8 +728,8 @@ export default function Reports() {
           width, so this row scrolls by touch instead of wrapping/clipping.
           The -mx-4 px-4 bleed matches AppLayout's mobile page padding so the
           strip reaches the screen edges for a natural swipe area. */}
-      <div className="-mx-4 overflow-x-auto scrollbar-none px-4 sm:mx-0 sm:overflow-visible sm:px-0">
-        <div className="flex w-max gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+      <div className="-mx-4 overflow-x-auto scrollbar-none px-4 sm:mx-0 lg:overflow-visible sm:px-0">
+        <div className="flex w-max gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
           <TabButton active={tab === "overview"} onClick={() => setTab("overview")} icon={<LayoutGrid className="h-4 w-4" />} label="Overview" />
           <TabButton active={tab === "analytics"} onClick={() => setTab("analytics")} icon={<LineChartIcon className="h-4 w-4" />} label="Analytics" />
           <TabButton active={tab === "roomRevenue"} onClick={() => setTab("roomRevenue")} icon={<Building2 className="h-4 w-4" />} label="Room Revenue" />
@@ -801,22 +801,22 @@ export default function Reports() {
           <Card className="p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-base font-semibold text-slate-900 dark:text-slate-100">Profit &amp; Loss</p>
+                <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Profit &amp; Loss</p>
                 <p className="text-xs text-slate-400 dark:text-slate-500">Revenue − Expenses = Net Profit</p>
               </div>
               <GranularityToggle value={plGranularity} options={["daily", "weekly", "monthly", "yearly"] as const} onChange={setPlGranularity} />
             </div>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Revenue</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue</p>
                 <RevenueBarChart data={incomeSeries} />
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Expenses</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Expenses</p>
                 <ExpenseTrendChart data={expenseSeries} />
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Profit Trend</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Profit Trend</p>
                 <ProfitTrendChart data={profitSeries} />
               </div>
             </div>
@@ -827,7 +827,7 @@ export default function Reports() {
       {tab === "analytics" && (
         <div className="space-y-6">
           <Card className="p-5 sm:p-6">
-            <p className="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">Monthly Analytics</p>
+            <p className="mb-1 text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Monthly Analytics</p>
             <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">This month, compared with last month</p>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               <StatCard label="Revenue" value={formatCurrency(revenueMonth)} numeric={revenueMonth} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" trend={momRevenueChange} trendLabel="vs last month" />
@@ -871,7 +871,7 @@ export default function Reports() {
           </Card>
 
           <Card className="p-5 sm:p-6">
-            <p className="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">Yearly Analytics</p>
+            <p className="mb-1 text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Yearly Analytics</p>
             <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">This year vs. last year</p>
             <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
               <StatCard label="Revenue" value={formatCurrency(revenueYear)} numeric={revenueYear} format={formatCurrency} icon={<Wallet className="h-5 w-5" />} tone="green" trend={revenueGrowthPct} trendLabel="vs last year" />
@@ -890,15 +890,15 @@ export default function Reports() {
             </div>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Revenue vs Expenses (5 Years)</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue vs Expenses (5 Years)</p>
                 <IncomeVsExpenseChart data={yearlyCombinedSeries} height="h-56" showLegend={false} />
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Profit Trend (5 Years)</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Profit Trend (5 Years)</p>
                 <TrendLineChart data={yearlyProfitSeries} />
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Revenue by Room (All Time)</p>
+                <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Revenue by Room (All Time)</p>
                 {roomRevenueShare.length === 0 ? <EmptyState title="No bookings yet" /> : <ExpenseCategoryDonut data={roomRevenueShare} />}
               </div>
             </div>
@@ -993,13 +993,13 @@ export default function Reports() {
           <Card className="p-5 sm:p-6">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
               <div>
-                <p className="text-base font-semibold text-slate-900 dark:text-slate-100">Daily Closing Report</p>
+                <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Daily Closing Report</p>
                 <p className="text-xs text-slate-400 dark:text-slate-500">One-click end-of-day summary for a chosen date</p>
               </div>
               <div className="flex flex-wrap items-end gap-3">
                 <div>
                   <Label className="mb-1">Date</Label>
-                  <Input type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)} className="h-9 w-full" />
+                  <Input type="date" value={closingDate} onChange={(e) => setClosingDate(e.target.value)} className="h-11 w-full md:h-11" />
                 </div>
                 <ExportMenu label="Export Closing" onExcel={exportClosingExcel} onPdf={exportClosingPdf} />
               </div>
@@ -1112,8 +1112,8 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
     <button
       onClick={onClick}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-        active ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2.5 text-sm font-medium transition-colors",
+        active ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
       )}
     >
       {icon}

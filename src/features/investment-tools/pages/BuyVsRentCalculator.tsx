@@ -97,7 +97,7 @@ export default function BuyVsRentCalculator() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
               <CardContent className="p-4">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Buy</p>
+                <p className="mb-2 text-[13px] font-semibold text-brand-600 dark:text-brand-400">Buy</p>
                 <div className="grid grid-cols-2 gap-3">
                   <StatCard label="Total Payments" value={formatNPRShort(m.buy.totalPaid)} />
                   <StatCard label="Property Value" value={formatNPRShort(m.buy.propertyValue)} />
@@ -110,7 +110,7 @@ export default function BuyVsRentCalculator() {
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-teal-600 dark:text-teal-400">Rent</p>
+                <p className="mb-2 text-[13px] font-semibold text-teal-600 dark:text-teal-400">Rent</p>
                 <div className="grid grid-cols-2 gap-3">
                   <StatCard label="Total Rent Paid" value={formatNPRShort(m.rent.totalRentPaid)} />
                   <StatCard label="Investment Value" value={formatNPRShort(m.rent.investmentValue)} tone="green" hint="Saved cash, invested" />

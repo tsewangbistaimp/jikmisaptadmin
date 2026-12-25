@@ -41,14 +41,14 @@ export default function UsersSettings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Settings & Staff</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Settings & Staff</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">Manage receptionist accounts. Only the Super Admin can access this page.</p>
       </div>
 
       <Card>
         <div className="flex items-center justify-between p-5 pb-0">
           <div>
-            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">Staff Accounts</p>
+            <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Staff Accounts</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">{staff.length} accounts</p>
           </div>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -250,7 +250,7 @@ function AuthorizationCard({ staff }: { staff: Profile[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
-            <ShieldCheck className="h-4.5 w-4.5 text-brand-500" /> Temporary Authorization
+            <ShieldCheck className="h-4.5 w-4.5 text-brand-600 dark:text-brand-400" /> Temporary Authorization
           </p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Generate a short-lived code to let a receptionist delete a booking.
@@ -262,7 +262,7 @@ function AuthorizationCard({ staff }: { staff: Profile[] }) {
       </div>
 
       {code && (
-        <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-900">
+        <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800">
           <div>
             <p className="text-2xl font-bold tracking-[0.3em] text-slate-900 dark:text-slate-100">{code}</p>
             <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">Share this with the receptionist. Single-use.</p>
@@ -273,10 +273,10 @@ function AuthorizationCard({ staff }: { staff: Profile[] }) {
 
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-xs font-medium uppercase text-slate-400 dark:text-slate-500">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
             <ScrollText className="h-3.5 w-3.5" /> Activity Log
           </p>
-          <Select value={logFilter} onChange={(e) => setLogFilter(e.target.value)} className="h-8 w-44 text-xs">
+          <Select value={logFilter} onChange={(e) => setLogFilter(e.target.value)} className="h-11 w-52 md:h-11">
             {ACTIVITY_LOG_FILTERS.map((g) => (
               <option key={g.value} value={g.value}>
                 {g.label}
@@ -293,7 +293,7 @@ function AuthorizationCard({ staff }: { staff: Profile[] }) {
             {filteredLogs.map((l) => {
               const detail = describeLogDetails(l);
               return (
-                <li key={l.id} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-900">
+                <li key={l.id} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800">
                   <div className="min-w-0">
                     <p className="truncate text-slate-700 dark:text-slate-300">
                       {ACTIVITY_LOG_LABELS[l.action] ?? l.action}

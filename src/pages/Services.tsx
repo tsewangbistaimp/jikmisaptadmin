@@ -45,7 +45,7 @@ export default function Services() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Services & Add-ons</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Services & Add-ons</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Laundry, breakfast, and other extras guests can add to a booking.</p>
         </div>
         {isAdmin && (
@@ -92,14 +92,14 @@ export default function Services() {
                             <button
                               title="Edit"
                               onClick={() => setEditing(s)}
-                              className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="rounded-full p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
                             <button
                               title="Delete"
                               onClick={() => setDeleting(s)}
-                              className="rounded-lg p-1.5 text-red-500 dark:text-red-400 hover:bg-red-50 dark:bg-red-500/10"
+                              className="rounded-full p-1.5 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -128,14 +128,14 @@ export default function Services() {
                         <button
                           title="Edit"
                           onClick={() => setEditing(s)}
-                          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="rounded-full p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button
                           title="Delete"
                           onClick={() => setDeleting(s)}
-                          className="rounded-lg p-2 text-red-500 dark:text-red-400 hover:bg-red-50 dark:bg-red-500/10"
+                          className="rounded-full p-2 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

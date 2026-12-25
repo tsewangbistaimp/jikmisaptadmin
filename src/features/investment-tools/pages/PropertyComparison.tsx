@@ -114,7 +114,7 @@ export default function PropertyComparison() {
                   <button
                     type="button"
                     onClick={() => removeProperty(p.id)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 dark:hover:bg-red-500/10"
                     aria-label={`Remove ${p.name}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -166,7 +166,7 @@ export default function PropertyComparison() {
                         className={cn(i === best && "font-semibold text-green-700 dark:text-green-400")}
                       >
                         {row.format(v)}
-                        {i === best && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-green-600 dark:text-green-400">Best</span>}
+                        {i === best && <span className="ml-1.5 text-[10px] font-semibold text-green-600 dark:text-green-400">Best</span>}
                       </TD>
                     ))}
                   </TR>

@@ -1,71 +1,288 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* The invoice is a paper page, so it stays light in dark mode too. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(#invoice-print, #invoice-print *)));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  /* Blue "fintech dashboard" primary palette — replaces the old orange scale */
-  --color-brand-50: #eef3ff;
-  --color-brand-100: #e0e9ff;
-  --color-brand-200: #c7d7ff;
-  --color-brand-300: #a0bbff;
-  --color-brand-400: #7093ff;
-  --color-brand-500: #3d63f5;
-  --color-brand-600: #2a48db;
-  --color-brand-700: #2239b3;
-  --color-brand-800: #1f338e;
-  --color-brand-900: #1d2f70;
+  --radius-lg: 0.75rem; /* 12px: small parts */
+  --radius-xl: 1rem; /* 16px: rows and tiles inside a card */
+  --radius-2xl: 1.25rem; /* 20px: fields, photos, tiles */
+  --radius-3xl: 1.625rem; /* 26px: cards */
+  --radius-4xl: 2rem; /* 32px: header, sheets, large banners */
 
-  --color-accent-mint-50: #ecfdf5;
-  --color-accent-mint-500: #34d399;
-  --color-accent-amber-50: #fffbeb;
-  --color-accent-amber-500: #fbbf24;
-  --color-accent-rose-50: #fff1f2;
-  --color-accent-rose-500: #fb7185;
+  /* Cards and buttons are flat. Only things that float get a soft shadow. */
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 8px 30px rgba(0, 0, 0, 0.14);
+  --shadow-2xl: 0 8px 40px rgba(0, 0, 0, 0.18);
 
-  /* Deep Navy — the enterprise/luxury complement to brand-blue. Used for
-     high-contrast chrome (sidebar in its "premium" mode, dark-mode
-     surfaces, footers) rather than as the interactive accent, which stays
-     brand-blue so every existing focus ring / active state / link color
-     keeps working unchanged. */
-  --color-navy-50: #eef1f8;
-  --color-navy-100: #d7deed;
-  --color-navy-200: #adbcdb;
-  --color-navy-300: #7e93c0;
-  --color-navy-400: #4d699e;
-  --color-navy-500: #2c4a7c;
-  --color-navy-600: #1e3760;
-  --color-navy-700: #152848;
-  --color-navy-800: #0f1d35;
-  --color-navy-900: #0a1526;
+  /* Brand red. 500 is the main button and the header, 600 is its hover and
+     the red for text and icons on light surfaces. */
+  --color-brand-50: #faeeec;
+  --color-brand-100: #f6dedb;
+  --color-brand-200: #ebb9b4;
+  --color-brand-300: #f0918a;
+  --color-brand-400: #e0716a;
+  --color-brand-500: #c74e47;
+  --color-brand-600: #ae3a33;
+  --color-brand-700: #962f29;
+  --color-brand-800: #6e2420;
+  --color-brand-900: #451613;
 
-  /* Gold — luxury accent for premium-tier highlights (VIP badges, featured
-     stats, subtle borders). Distinct from --color-accent-amber, which
-     remains the semantic "warning" color everywhere it's already used. */
-  --color-gold-50: #fdf8ec;
-  --color-gold-100: #f8ecc9;
-  --color-gold-200: #f0d78e;
-  --color-gold-300: #e6c159;
-  --color-gold-400: #d9a934;
-  --color-gold-500: #c1922a;
-  --color-gold-600: #9c7420;
-  --color-gold-700: #785819;
-  --color-gold-800: #574012;
-  --color-gold-900: #3a2b0c;
+  /* Neutral greys for text, lines and surfaces. */
+  --color-slate-50: #f3f3f5;
+  --color-slate-100: #eaeaed;
+  --color-slate-200: #dedee3;
+  --color-slate-300: #c2c2c9;
+  --color-slate-400: #6c6c74;
+  --color-slate-500: #63636b;
+  --color-slate-600: #4a4a52;
+  --color-slate-700: #2e2e33;
+  --color-slate-800: #1e1e22;
+  --color-slate-900: #161618;
+  --color-slate-950: #0d0d0f;
 
-  /* Emerald — luxury "success"-adjacent accent (distinct token from the
-     existing semantic green used for success states), for premium finance
-     widgets (profit highlights, positive trend chips). */
-  --color-emerald-luxe-50: #ecfdf6;
-  --color-emerald-luxe-100: #d1faea;
-  --color-emerald-luxe-300: #6ee7c4;
-  --color-emerald-luxe-500: #0f9d76;
-  --color-emerald-luxe-600: #0b7d5e;
-  --color-emerald-luxe-700: #0a5f48;
+  /* Neutral black, the same in light and dark mode. */
+  --color-navy-50: #f3f3f5;
+  --color-navy-100: #eaeaed;
+  --color-navy-200: #dedee3;
+  --color-navy-300: #a9a9b1;
+  --color-navy-400: #8e8e97;
+  --color-navy-500: #63636b;
+  --color-navy-600: #3a3a41;
+  --color-navy-700: #2a2a2f;
+  --color-navy-800: #1e1e22;
+  --color-navy-900: #161618;
+
+  /* The old gold accent now follows the brand red. */
+  --color-gold-50: #faeeec;
+  --color-gold-100: #f6dedb;
+  --color-gold-200: #ebb9b4;
+  --color-gold-300: #f0918a;
+  --color-gold-400: #e0716a;
+  --color-gold-500: #c74e47;
+  --color-gold-600: #ae3a33;
+  --color-gold-700: #962f29;
+  --color-gold-800: #6e2420;
+  --color-gold-900: #451613;
+
+  /* States: green is good, amber needs attention, red is a problem, blue is information. */
+  --color-green-50: #def1ea;
+  --color-green-100: #c9e8dc;
+  --color-green-200: #a5d8c5;
+  --color-green-300: #7dc7ab;
+  --color-green-400: #3cc492;
+  --color-green-500: #159a6c;
+  --color-green-600: #156c4f;
+  --color-green-700: #156c4f;
+  --color-green-800: #11543d;
+  --color-green-900: #0c3b2b;
+
+  --color-emerald-50: #def1ea;
+  --color-emerald-100: #c9e8dc;
+  --color-emerald-200: #a5d8c5;
+  --color-emerald-300: #7dc7ab;
+  --color-emerald-400: #3cc492;
+  --color-emerald-500: #159a6c;
+  --color-emerald-600: #156c4f;
+  --color-emerald-700: #156c4f;
+  --color-emerald-800: #11543d;
+  --color-emerald-900: #0c3b2b;
+
+  --color-amber-50: #f2e7dd;
+  --color-amber-100: #ead9c8;
+  --color-amber-200: #ddc2a8;
+  --color-amber-300: #cfa57d;
+  --color-amber-400: #c9862f;
+  --color-amber-500: #a3560b;
+  --color-amber-600: #8f4c0d;
+  --color-amber-700: #724010;
+  --color-amber-800: #5f350d;
+  --color-amber-900: #472809;
+
+  --color-red-50: #f6e0e5;
+  --color-red-100: #f1d0d8;
+  --color-red-200: #e9b8c4;
+  --color-red-300: #e39aac;
+  --color-red-400: #d0526f;
+  --color-red-500: #c01f45;
+  --color-red-600: #b01b3e;
+  --color-red-700: #841c35;
+  --color-red-800: #6d172c;
+  --color-red-900: #4d101f;
+
+  --color-rose-50: #f6e0e5;
+  --color-rose-100: #f1d0d8;
+  --color-rose-200: #e9b8c4;
+  --color-rose-300: #e39aac;
+  --color-rose-400: #d0526f;
+  --color-rose-500: #c01f45;
+  --color-rose-600: #b01b3e;
+  --color-rose-700: #841c35;
+  --color-rose-800: #6d172c;
+  --color-rose-900: #4d101f;
+
+  --color-blue-50: #e6edf6;
+  --color-blue-100: #d3dff0;
+  --color-blue-200: #b4c8e4;
+  --color-blue-300: #8fadd6;
+  --color-blue-400: #6690c8;
+  --color-blue-500: #3f6fb0;
+  --color-blue-600: #335c95;
+  --color-blue-700: #274a78;
+
+  --color-sky-50: #e6edf6;
+  --color-sky-100: #d3dff0;
+  --color-sky-200: #b4c8e4;
+  --color-sky-300: #8fadd6;
+  --color-sky-400: #6690c8;
+  --color-sky-500: #3f6fb0;
+  --color-sky-600: #335c95;
+  --color-sky-700: #274a78;
+
+  --color-teal-50: #e6edf6;
+  --color-teal-100: #d3dff0;
+  --color-teal-200: #b4c8e4;
+  --color-teal-300: #8fadd6;
+  --color-teal-400: #6690c8;
+  --color-teal-500: #3f6fb0;
+  --color-teal-600: #335c95;
+  --color-teal-700: #274a78;
+
+  --color-violet-50: #eeeaf6;
+  --color-violet-100: #e0d8f0;
+  --color-violet-200: #cabce5;
+  --color-violet-300: #af9bd5;
+  --color-violet-400: #967cc7;
+  --color-violet-500: #7b5bb5;
+  --color-violet-600: #684a9f;
+  --color-violet-700: #523a80;
+
+  --color-emerald-luxe-300: #7dd5b5;
+  --color-emerald-luxe-500: #159a6c;
 }
 
+/* Dark mode: the same names with values that read well on dark surfaces. */
+.dark {
+  color-scheme: dark;
+  --color-slate-100: #f5f5f6;
+  --color-slate-200: #dcdce0;
+  --color-slate-300: #c4c4cb;
+  --color-slate-400: #a9a9b1;
+  --color-slate-500: #9a9aa3;
+  --color-slate-600: #5c5c65;
+  --color-slate-700: #3b3b42;
+  --color-slate-800: #2a2a2f;
+  --color-slate-900: #1e1e22;
+  --color-slate-950: #121214;
+  --color-brand-50: #372324;
+  --color-brand-100: #452a2b;
+  --color-brand-200: #5e3836;
+  --color-brand-300: #f5a9a3;
+  --color-brand-400: #f0918a;
+  --color-brand-700: #f5a9a3;
+  --color-brand-800: #6e2420;
+  --color-brand-900: #f5a9a3;
+  --color-green-50: #223532;
+  --color-green-100: #2a453f;
+  --color-green-200: #2f5a4e;
+  --color-green-300: #7dd5b5;
+  --color-green-400: #7dd5b5;
+  --color-green-700: #7dd5b5;
+  --color-green-800: #7dd5b5;
+  --color-green-900: #a9e4cf;
+  --color-emerald-50: #223532;
+  --color-emerald-100: #2a453f;
+  --color-emerald-200: #2f5a4e;
+  --color-emerald-300: #7dd5b5;
+  --color-emerald-400: #7dd5b5;
+  --color-emerald-700: #7dd5b5;
+  --color-emerald-800: #7dd5b5;
+  --color-emerald-900: #a9e4cf;
+  --color-amber-50: #3c332b;
+  --color-amber-100: #4a3e32;
+  --color-amber-200: #5f4e3c;
+  --color-amber-300: #f3cd98;
+  --color-amber-400: #f2b765;
+  --color-amber-700: #f3cd98;
+  --color-amber-800: #f3cd98;
+  --color-amber-900: #f3cd98;
+  --color-red-50: #3e2d33;
+  --color-red-100: #4b3038;
+  --color-red-200: #66404b;
+  --color-red-300: #fcafbb;
+  --color-red-400: #ff8a9b;
+  --color-red-700: #fcafbb;
+  --color-red-800: #fcafbb;
+  --color-red-900: #fcafbb;
+  --color-rose-50: #3e2d33;
+  --color-rose-100: #4b3038;
+  --color-rose-200: #66404b;
+  --color-rose-300: #fcafbb;
+  --color-rose-400: #ff8a9b;
+  --color-rose-700: #fcafbb;
+  --color-rose-800: #fcafbb;
+  --color-rose-900: #fcafbb;
+  --color-blue-50: #252d3a;
+  --color-blue-100: #2b3749;
+  --color-blue-200: #374a68;
+  --color-blue-300: #4d6c9c;
+  --color-blue-400: #8fb3e6;
+  --color-blue-700: #a9c5ee;
+  --color-sky-50: #252d3a;
+  --color-sky-100: #2b3749;
+  --color-sky-200: #374a68;
+  --color-sky-300: #4d6c9c;
+  --color-sky-400: #8fb3e6;
+  --color-sky-700: #a9c5ee;
+  --color-teal-50: #252d3a;
+  --color-teal-100: #2b3749;
+  --color-teal-200: #374a68;
+  --color-teal-300: #4d6c9c;
+  --color-teal-400: #8fb3e6;
+  --color-teal-700: #a9c5ee;
+  --color-violet-50: #2f2a3a;
+  --color-violet-100: #393149;
+  --color-violet-400: #bda8e6;
+  --color-violet-700: #cfbff0;
+}
+
+.dark #invoice-print {
+  color-scheme: light;
+  --color-slate-100: #eaeaed;
+  --color-slate-200: #dedee3;
+  --color-slate-300: #c2c2c9;
+  --color-slate-400: #6c6c74;
+  --color-slate-500: #63636b;
+  --color-slate-600: #4a4a52;
+  --color-slate-700: #2e2e33;
+  --color-slate-800: #1e1e22;
+  --color-slate-900: #161618;
+  --color-slate-950: #0d0d0f;
+  --color-green-50: #def1ea;
+  --color-green-100: #c9e8dc;
+  --color-green-700: #156c4f;
+  --color-emerald-50: #def1ea;
+  --color-emerald-100: #c9e8dc;
+  --color-emerald-700: #156c4f;
+  --color-amber-50: #f2e7dd;
+  --color-amber-100: #ead9c8;
+  --color-amber-700: #724010;
+  --color-red-50: #f6e0e5;
+  --color-red-100: #f1d0d8;
+  --color-red-700: #841c35;
+  --color-rose-50: #f6e0e5;
+  --color-rose-100: #f1d0d8;
+  --color-rose-700: #841c35;
+}
+
+
 html {
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   width: 100%;
@@ -83,68 +300,90 @@ body {
 }
 
 ::selection {
-  @apply bg-brand-200 dark:bg-brand-800;
+  @apply bg-brand-200 text-navy-900 dark:bg-brand-800 dark:text-white;
 }
 
 .card-shadow {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -8px rgba(15, 23, 42, 0.08);
-}
-.dark .card-shadow {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 0, 0, 0.4);
+  box-shadow: none;
 }
 
-/* Premium frosted-glass surface — used sparingly for floating chrome
-   (sticky topbar, floating mobile nav already uses a bespoke version of
-   this) so it reads as "elevated" without a heavy opaque panel. */
+/* A figure inside a card is a soft tile, a figure on the page is a white card. */
+.app-card .stat-tile {
+  padding: 0.875rem 1rem;
+  border-color: transparent;
+  border-radius: var(--radius-2xl);
+  background-color: var(--color-slate-50);
+}
+.dark .app-card .stat-tile {
+  background-color: #2a2a2f;
+}
+
+input[type="checkbox"] {
+  accent-color: #c74e47;
+}
+
+/* Chart lines and labels, readable on both card colours. These also win over
+   the fixed colours in the chart components. */
+.recharts-cartesian-grid line {
+  stroke: #eaeaed;
+}
+.recharts-cartesian-axis-tick text,
+.recharts-cartesian-axis-tick-value {
+  fill: #63636b;
+}
+.recharts-radial-bar-background-sector {
+  fill: #eaeaed;
+}
+.recharts-legend-item-text {
+  color: var(--color-slate-600) !important;
+}
+.dark .recharts-legend-item-text {
+  color: var(--color-slate-300) !important;
+}
+.dark .recharts-cartesian-grid line {
+  stroke: #303036;
+}
+.dark .recharts-cartesian-axis-tick text,
+.dark .recharts-cartesian-axis-tick-value {
+  fill: #a9a9b1;
+}
+.dark .recharts-radial-bar-background-sector {
+  fill: #303036;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  border-radius: var(--radius-2xl);
+  font-family: var(--font-sans);
+}
+
+/* Flat surface for floating parts. */
 .glass-surface {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  background: #ffffff;
 }
 .dark .glass-surface {
-  background: rgba(15, 23, 42, 0.72);
+  background: #1e1e22;
 }
 
-/* Colorful gradient "wallet card" style — inspired by the reference dashboard's
-   Main Balance cards. Each includes a couple of soft decorative circles. */
+/* Solid "wallet card" stat with white text. */
 .gradient-card {
   position: relative;
   overflow: hidden;
   color: #fff;
-  box-shadow: 0 12px 24px -10px rgba(15, 23, 42, 0.35);
-}
-.gradient-card::before,
-.gradient-card::after {
-  content: "";
-  position: absolute;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.14);
-  pointer-events: none;
-}
-.gradient-card::before {
-  width: 140px;
-  height: 140px;
-  right: -50px;
-  top: -60px;
-}
-.gradient-card::after {
-  width: 90px;
-  height: 90px;
-  right: 30px;
-  bottom: -50px;
-  background: rgba(255, 255, 255, 0.1);
 }
 .gradient-card-green {
-  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+  background: #156c4f;
 }
 .gradient-card-blue {
-  background: linear-gradient(135deg, #60a5fa 0%, #2a48db 100%);
+  background: #161618;
+}
+.dark .gradient-card-blue {
+  background: #2a2a2f;
 }
 .gradient-card-purple {
-  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #c74e47 0%, #ae3a33 100%);
 }
 .gradient-card-orange {
-  background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+  background: #a3560b;
 }
 
 /* Shimmer skeleton loader — a moving highlight sweep instead of a flat pulse,
@@ -158,22 +397,22 @@ body {
   }
 }
 .skeleton-shimmer {
-  background-image: linear-gradient(90deg, #f1f5f9 25%, #e7ecf3 50%, #f1f5f9 75%);
+  background-image: linear-gradient(90deg, #eaeaed 25%, #f6f6f8 50%, #eaeaed 75%);
   background-size: 200% 100%;
   animation: shimmer-sweep 1.6s ease-in-out infinite;
 }
 .dark .skeleton-shimmer {
-  background-image: linear-gradient(90deg, #1e293b 25%, #263244 50%, #1e293b 75%);
+  background-image: linear-gradient(90deg, #2a2a2f 25%, #36363d 50%, #2a2a2f 75%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer {
     animation: none;
     background-image: none;
-    background-color: #f1f5f9;
+    background-color: #eaeaed;
   }
   .dark .skeleton-shimmer {
-    background-color: #1e293b;
+    background-color: #2a2a2f;
   }
 }
 
@@ -213,11 +452,11 @@ body {
   height: 6px;
 }
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
+  background-color: #c2c2c9;
   border-radius: 9999px;
 }
 .dark .scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: #475569;
+  background-color: #5c5c65;
 }
 
 /* Used for horizontally-scrollable mobile controls (e.g. Reports' tab bar)

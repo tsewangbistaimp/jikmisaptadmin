@@ -56,7 +56,7 @@ export default function InvestmentReportPage() {
         title="Professional PDF Investment Report"
         description="Build a shareable, professional investment analysis for one property — using the exact numbers below."
         actions={
-          <Button onClick={handleGeneratePdf} loading={generating}>
+          <Button onClick={handleGeneratePdf} loading={generating} className="max-sm:px-4 max-sm:text-sm">
             <FileDown className="h-4 w-4" />
             Generate Professional PDF Report
           </Button>

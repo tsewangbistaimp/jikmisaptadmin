@@ -48,7 +48,7 @@ export interface RoomRevenueBooking {
 }
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const PALETTE = ["#3d63f5", "#059669", "#d97706", "#e11d48", "#7c3aed", "#0891b2", "#65a30d", "#c026d3", "#475569", "#0284c7"];
+const PALETTE = ["#c74e47", "#3f6fb0", "#7d8a24", "#c2508a", "#0a8fb5", "#b9770e", "#7b5bb5", "#159a6c", "#8e8e97", "#5c5c65"];
 
 function daysInRange(from: string, to: string): number {
   return Math.max(1, daysBetweenISO(from, to) + 1);
@@ -294,8 +294,8 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                   <Card key={r.room.id} className="p-5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{r.room.room_number}</p>
-                        <p className="text-xs text-slate-400">{r.room.room_type}</p>
+                        <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{r.room.room_number}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">{r.room.room_type}</p>
                       </div>
                       {highestRevenue?.room.id === r.room.id && r.revenue > 0 && (
                         <Badge tone="green" className="flex items-center gap-1">
@@ -338,11 +338,11 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                 </div>
 
                 <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">Room vs Room</p>
+                  <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Room vs Room</p>
                   <div className="flex flex-wrap items-end gap-3">
                     <div>
                       <Label className="mb-1">Room A</Label>
-                      <Select value={compareRoomA} onChange={(e) => setCompareRoomA(e.target.value)} className="h-9 w-40">
+                      <Select value={compareRoomA} onChange={(e) => setCompareRoomA(e.target.value)} className="h-11 w-48 md:h-11">
                         <option value="">Select room</option>
                         {rooms.map((r) => (
                           <option key={r.id} value={r.id}>
@@ -353,7 +353,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                     </div>
                     <div>
                       <Label className="mb-1">Room B</Label>
-                      <Select value={compareRoomB} onChange={(e) => setCompareRoomB(e.target.value)} className="h-9 w-40">
+                      <Select value={compareRoomB} onChange={(e) => setCompareRoomB(e.target.value)} className="h-11 w-48 md:h-11">
                         <option value="">Select room</option>
                         {rooms.map((r) => (
                           <option key={r.id} value={r.id}>
@@ -378,10 +378,10 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                   <div className="h-72 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={monthlyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                        <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
-                        <Tooltip formatter={(v) => formatCurrency(Number(v))} contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#0f172a" }} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+                        <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
+                        <Tooltip formatter={(v) => formatCurrency(Number(v))} contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#161618" }} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
                         {monthlyMatrix.map((r, i) => (
                           <Bar key={r.room.id} dataKey={r.room.room_number} fill={PALETTE[i % PALETTE.length]} radius={[3, 3, 0, 0]} />
@@ -403,11 +403,11 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                   <div className="h-64 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={occupancyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} domain={[0, 100]} />
-                        <Tooltip formatter={(v) => `${v}%`} contentStyle={{ borderRadius: 12, border: "1px solid #e2e8f0", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#0f172a" }} />
-                        <Bar dataKey="total" fill="#0284c7" radius={[4, 4, 0, 0]} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} domain={[0, 100]} />
+                        <Tooltip formatter={(v) => `${v}%`} contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#161618" }} />
+                        <Bar dataKey="total" fill="#3f6fb0" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -422,7 +422,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Monthly Room Comparison</p>
                 <div className="flex items-center gap-2">
                   <Label className="mb-0">Year</Label>
-                  <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
+                  <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-11 w-28 md:h-11">
                     {Array.from({ length: 5 }).map((_, i) => {
                       const y = Number(todayISO().slice(0, 4)) - i;
                       return (
@@ -465,7 +465,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly Revenue</p>
-                <Input type="month" value={weekMonth} onChange={(e) => setWeekMonth(e.target.value)} className="h-9 w-40" />
+                <Input type="month" value={weekMonth} onChange={(e) => setWeekMonth(e.target.value)} className="h-11 w-48 md:h-11" />
               </div>
               <div className="overflow-x-auto">
                 <Table>
@@ -498,7 +498,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Daily Revenue</p>
-                <Input type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} className="h-9 w-40" />
+                <Input type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} className="h-11 w-48 md:h-11" />
               </div>
               <div className="overflow-x-auto">
                 <Table>
@@ -577,7 +577,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs text-slate-400">{label}</p>
+      <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
       <p className="font-semibold text-slate-800 dark:text-slate-200">{value}</p>
     </div>
   );
@@ -596,7 +596,7 @@ function HighlightPill({
 }) {
   return (
     <Card className="p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">{label}</p>
       <div className="mt-1 flex items-center justify-between">
         <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{room?.room_number ?? "—"}</p>
         <Badge tone={tone}>{value}</Badge>
@@ -609,7 +609,7 @@ function RoomCompareCard({ stat }: { stat: RoomStat }) {
   return (
     <div className={cn("rounded-2xl border border-slate-100 p-4 dark:border-slate-800")}>
       <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-        {stat.room.room_number} <span className="text-xs font-normal text-slate-400">· {stat.room.room_type}</span>
+        {stat.room.room_number} <span className="text-xs font-normal text-slate-400 dark:text-slate-500">· {stat.room.room_type}</span>
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <Metric label="Bookings" value={String(stat.bookingCount)} />

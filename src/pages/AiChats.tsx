@@ -111,7 +111,7 @@ export default function AiChats() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Guest chats with the AI assistant. Press Take over to answer yourself (the AI goes quiet), and Hand back to
             AI when you're done.
@@ -145,7 +145,7 @@ export default function AiChats() {
                       <span className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
                         {chatName(c)}
                       </span>
-                      <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(c.last_message_at)}</span>
+                      <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{formatDateTime(c.last_message_at)}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {c.needs_human && <Badge tone="red">Needs reception</Badge>}
@@ -169,7 +169,7 @@ export default function AiChats() {
         {selected ? (
           <ChatView key={selected.id} chat={selected} onBack={() => setSelectedId(null)} onChanged={loadChats} />
         ) : (
-          <Card className="hidden items-center justify-center p-10 text-sm text-slate-500 lg:flex">
+          <Card className="hidden items-center justify-center p-10 text-sm text-slate-500 dark:text-slate-400 lg:flex">
             Pick a chat on the left to read it.
           </Card>
         )}
@@ -257,12 +257,12 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
           <div>
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
               {chatName(chat)}
-              {chat.booking && <span className="ml-1 text-slate-500">· {chat.booking.booking_number}</span>}
+              {chat.booking && <span className="ml-1 text-slate-500 dark:text-slate-400">· {chat.booking.booking_number}</span>}
               {chat.channel === "whatsapp" && chat.booking && chat.whatsapp_phone && (
-                <span className="ml-1 text-slate-500">· +{chat.whatsapp_phone}</span>
+                <span className="ml-1 text-slate-500 dark:text-slate-400">· +{chat.whatsapp_phone}</span>
               )}
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {chat.mode === "human"
                 ? `Reception is answering${chat.handler ? ` (${chat.handler.full_name})` : ""}. The AI is quiet.`
                 : chat.mode === "ai"
@@ -296,18 +296,18 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
         {loading ? (
           <PageLoader rows={3} />
         ) : messages.length === 0 ? (
-          <p className="text-center text-sm text-slate-500">No messages yet.</p>
+          <p className="text-center text-sm text-slate-500 dark:text-slate-400">No messages yet.</p>
         ) : (
           messages.map((m) =>
             m.sender === "system" ? (
               m.content === "booking_check_failed" ? null : (
-                <p key={m.id} className="text-center text-[11px] text-slate-400">
+                <p key={m.id} className="text-center text-[11px] text-slate-400 dark:text-slate-500">
                   {m.content} · {formatDateTime(m.created_at)}
                 </p>
               )
             ) : (
               <div key={m.id} className={cn("flex flex-col", m.sender === "guest" ? "items-start" : "items-end")}>
-                <span className="mb-0.5 flex items-center gap-1 text-[11px] text-slate-400">
+                <span className="mb-0.5 flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
                   {m.sender === "guest" ? (
                     <><UserRound className="h-3 w-3" /> Guest</>
                   ) : m.sender === "assistant" ? (
@@ -320,10 +320,10 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
                 </span>
                 <div
                   className={cn(
-                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm",
-                    m.sender === "guest" && "bg-white text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100",
-                    m.sender === "assistant" && "bg-violet-50 text-slate-800 dark:bg-violet-500/15 dark:text-slate-100",
-                    m.sender === "staff" && "bg-navy-900 text-white",
+                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-[15px]",
+                    m.sender === "guest" && "rounded-bl-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100",
+                    m.sender === "assistant" && "rounded-br-md bg-violet-50 text-slate-800 dark:bg-violet-500/15 dark:text-slate-100",
+                    m.sender === "staff" && "rounded-br-md bg-[#1c1e2b] text-white",
                   )}
                 >
                   {m.content}
@@ -354,7 +354,7 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
           </Button>
         </div>
       ) : chat.mode === "ai" ? (
-        <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:border-slate-800">
+        <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:text-slate-400 dark:border-slate-800">
           Press Take over to reply yourself.
         </p>
       ) : null}

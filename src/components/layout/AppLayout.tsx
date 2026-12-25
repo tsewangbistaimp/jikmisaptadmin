@@ -17,7 +17,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         <Topbar />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 md:p-6 md:pb-6">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-44 md:p-6">
           <div className="mx-auto max-w-7xl">
             {/* Route swap itself is instant (React Router doesn't wait); this
                 only animates how the new page's content visually settles in,

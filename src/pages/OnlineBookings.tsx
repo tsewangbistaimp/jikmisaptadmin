@@ -113,8 +113,8 @@ export default function OnlineBookings() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-            <Globe className="h-5 w-5 text-brand-500" /> Online Booking Requests
+          <h1 className="flex items-center gap-2 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
+            <Globe className="h-5 w-5 text-brand-600 dark:text-brand-400" /> Online Booking Requests
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {pendingCount > 0 ? `${pendingCount} awaiting your review` : "Guest website requests, reviewed here before confirmation"}
@@ -140,14 +140,14 @@ export default function OnlineBookings() {
                     "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                     tab === t.value
                       ? "bg-brand-500 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   )}
                 >
                   {t.label}
                   <span
                     className={cn(
                       "rounded-full px-1.5 text-xs",
-                      tab === t.value ? "bg-white/20" : "bg-white text-slate-500 dark:bg-slate-900"
+                      tab === t.value ? "bg-black/18" : "bg-white text-slate-500 dark:text-slate-400 dark:bg-slate-900"
                     )}
                   >
                     {count}
@@ -157,7 +157,7 @@ export default function OnlineBookings() {
             })}
           </div>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -202,19 +202,19 @@ export default function OnlineBookings() {
                       <TD className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</TD>
                       <TD>
                         <p className="text-slate-700 dark:text-slate-300">{b.guest?.full_name}</p>
-                        <p className="text-xs text-slate-400">{b.guest?.phone}</p>
+                        <p className="text-xs text-slate-400 dark:text-slate-500">{b.guest?.phone}</p>
                       </TD>
                       <TD>
-                        {b.room?.room_number} <span className="text-xs text-slate-400">· {b.room?.room_type}</span>
+                        {b.room?.room_number} <span className="text-xs text-slate-400 dark:text-slate-500">· {b.room?.room_type}</span>
                       </TD>
                       <TD>
-                        {formatDate(b.check_in)} <span className="text-xs text-slate-400">→ {formatDate(b.check_out)}</span>
+                        {formatDate(b.check_in)} <span className="text-xs text-slate-400 dark:text-slate-500">→ {formatDate(b.check_out)}</span>
                       </TD>
                       <TD>{b.nights}</TD>
                       <TD>
                         {b.pricing_method && (
-                          <span className="flex items-center gap-1 text-xs text-slate-500">
-                            {b.pricing_method === "monthly" && <TrendingDown className="h-3 w-3 text-emerald-500" />}
+                          <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                            {b.pricing_method === "monthly" && <TrendingDown className="h-3 w-3 text-emerald-500 dark:text-emerald-400" />}
                             {PRICING_METHOD_LABELS[b.pricing_method]}
                           </span>
                         )}
@@ -263,7 +263,7 @@ export default function OnlineBookings() {
                     <div className="min-w-0">
                       <p className="font-medium text-slate-900 dark:text-slate-100">{b.booking_number}</p>
                       <p className="truncate text-sm text-slate-600 dark:text-slate-400">{b.guest?.full_name}</p>
-                      <p className="text-xs text-slate-400">{b.guest?.phone}</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">{b.guest?.phone}</p>
                     </div>
                     <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit shrink-0">
                       {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
@@ -271,21 +271,21 @@ export default function OnlineBookings() {
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                     <div>
-                      <p className="text-xs text-slate-400">Room</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Room</p>
                       <p className="text-slate-700 dark:text-slate-300">{b.room?.room_number ?? "—"}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Check-in / out</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Check-in / out</p>
                       <p className="text-slate-700 dark:text-slate-300">
                         {formatDate(b.check_in)} – {formatDate(b.check_out)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Pricing</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Pricing</p>
                       <p className="text-slate-700 dark:text-slate-300">{b.pricing_method ? PRICING_METHOD_LABELS[b.pricing_method] : "—"}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Total</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
                       <p className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(b.total_amount)}</p>
                     </div>
                   </div>
@@ -324,14 +324,14 @@ export default function OnlineBookings() {
                 <button
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
+                  className="rounded-full border border-slate-200 px-4 py-2.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
                 >
                   Previous
                 </button>
                 <button
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
+                  className="rounded-full border border-slate-200 px-4 py-2.5 text-xs font-medium disabled:opacity-40 dark:border-slate-700"
                 >
                   Next
                 </button>
@@ -406,12 +406,12 @@ function NotificationsPanel({
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
                       {booking?.booking_number ?? "—"}
                     </span>
-                    <span className="text-xs capitalize text-slate-400">{n.channel}</span>
+                    <span className="text-xs capitalize text-slate-400 dark:text-slate-500">{n.channel}</span>
                   </div>
                   <p className="mt-1 truncate text-sm text-slate-500 dark:text-slate-400">
                     {booking?.guest?.full_name ?? "Guest"} · {n.recipient || "no contact on file"}
                   </p>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                  <p className="mt-0.5 truncate text-xs text-slate-400 dark:text-slate-500">
                     {n.status === "sent" && n.sent_at ? `Sent ${formatDateTime(n.sent_at)}` : n.failure_reason ?? `Queued ${formatDateTime(n.created_at)}`}
                     {n.retry_count > 0 && ` · retried ${n.retry_count}×`}
                   </p>

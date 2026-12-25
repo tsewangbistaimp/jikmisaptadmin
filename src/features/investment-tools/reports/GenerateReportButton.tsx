@@ -138,7 +138,7 @@ export function GenerateReportButton({ buildContent, periodOptions, defaultPerio
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} className="shrink-0">
+      <Button onClick={() => setOpen(true)} className="shrink-0 max-sm:px-4 max-sm:text-sm">
         <FileDown className="h-4 w-4" />
         Generate Professional Report
       </Button>
@@ -155,16 +155,16 @@ export function GenerateReportButton({ buildContent, periodOptions, defaultPerio
             {periodOptions && periodOptions.length > 0 && (
               <div>
                 <Label>Analysis Period</Label>
-                <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
                   {periodOptions.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => set("period", opt.value)}
                       className={cn(
-                        "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                        "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
                         form.period === opt.value
-                          ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100"
+                          ? "bg-brand-500 text-white"
                           : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                       )}
                     >

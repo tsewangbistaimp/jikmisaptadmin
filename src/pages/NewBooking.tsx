@@ -49,11 +49,11 @@ const FORM_ID = "new-booking-form";
 function StepHeader({ step, title, description }: { step: number; title: string; description: string }) {
   return (
     <CardHeader className="flex-row items-start gap-3">
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-semibold text-white">
+      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
         {step}
       </div>
       <div>
-        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <h3 className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{title}</h3>
         <CardDescription>{description}</CardDescription>
       </div>
     </CardHeader>
@@ -73,7 +73,7 @@ function IconField({
     <div className="relative">
       <Icon
         className={cn(
-          "pointer-events-none absolute left-3 h-4 w-4 text-slate-400",
+          "pointer-events-none absolute left-3 h-4 w-4 text-slate-400 dark:text-slate-500",
           align === "center" ? "top-1/2 -translate-y-1/2" : "top-3.5"
         )}
       />
@@ -514,8 +514,8 @@ export default function NewBooking() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-24 lg:pb-0">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">New Booking</h1>
-        <p className="text-sm text-slate-500">Create a new booking in just a few simple steps.</p>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">New Booking</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Create a new booking in just a few simple steps.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -539,11 +539,11 @@ export default function NewBooking() {
                   Found existing guest "{matchingGuest.full_name}" — click to reuse their details
                 </button>
               )}
-              <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
+              <label className="mt-2 flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                 <input
                   type="checkbox"
                   {...register("whatsapp_consent")}
-                  className="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-400"
+                  className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 dark:text-brand-400 focus:ring-brand-400"
                 />
                 Guest agrees to receive booking updates on WhatsApp
               </label>
@@ -578,13 +578,13 @@ export default function NewBooking() {
                 <div className="relative flex flex-col items-center gap-3 rounded-2xl border-2 border-brand-200 bg-brand-50/50 p-5 sm:flex-row">
                   <img src={idDocPreviewUrl} alt="Guest ID preview" className="h-32 w-32 shrink-0 rounded-xl object-cover ring-1 ring-brand-200 sm:h-28 sm:w-28" />
                   <div className="flex-1 text-center sm:text-left">
-                    <p className="text-sm font-semibold text-slate-800">Photo attached</p>
-                    <p className="text-xs text-slate-500">This will be saved to the guest's record.</p>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Photo attached</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">This will be saved to the guest's record.</p>
                     <div className="mt-2 flex justify-center gap-3 sm:justify-start">
                       <button
                         type="button"
                         onClick={() => idFileInputRef.current?.click()}
-                        className="text-sm font-medium text-brand-600 hover:text-brand-700"
+                        className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
                       >
                         Replace photo
                       </button>
@@ -594,7 +594,7 @@ export default function NewBooking() {
                           setIdDocPath(null);
                           setIdDocPreviewUrl(null);
                         }}
-                        className="text-sm font-medium text-slate-400 hover:text-slate-600"
+                        className="text-sm font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                       >
                         Remove
                       </button>
@@ -606,7 +606,7 @@ export default function NewBooking() {
                   type="button"
                   onClick={() => idFileInputRef.current?.click()}
                   disabled={idDocUploading}
-                  className="flex h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-500 transition-colors hover:border-brand-300 hover:bg-brand-50"
+                  className="flex h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 transition-colors hover:border-brand-300 hover:bg-brand-50"
                 >
                   {idDocUploading ? (
                     <Loader2 className="h-8 w-8 animate-spin" />
@@ -616,24 +616,24 @@ export default function NewBooking() {
                   <span className="text-base font-semibold">
                     {idDocUploading ? "Uploading…" : "Take a photo or upload guest ID"}
                   </span>
-                  <span className="text-xs text-brand-400">Passport, citizenship card, or driver's license</span>
+                  <span className="text-xs text-brand-600 dark:text-brand-400">Passport, citizenship card, or driver's license</span>
                 </button>
               )}
-              <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400">
+              <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
                 <IdCard className="h-3 w-3" /> Only staff can view this photo — it's never public.
               </p>
             </div>
 
             <div>
               <Label htmlFor="guest_count">Number of Guests</Label>
-              <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 md:h-10">
-                <Users className="h-4 w-4 shrink-0 text-slate-400" />
-                <span className="flex-1 text-sm font-medium text-slate-700">{guestCount}</span>
+              <div className="flex h-14 items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 md:h-12">
+                <Users className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+                <span className="flex-1 text-sm font-medium text-slate-700 dark:text-slate-300">{guestCount}</span>
                 <button
                   type="button"
                   aria-label="Decrease guests"
                   onClick={() => setValue("guest_count", Math.max(1, guestCount - 1))}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
@@ -641,7 +641,7 @@ export default function NewBooking() {
                   type="button"
                   aria-label="Increase guests"
                   onClick={() => setValue("guest_count", guestCount + 1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -686,9 +686,9 @@ export default function NewBooking() {
               </IconField>
               <FieldError message={errors.room_id?.message} />
               {!checkIn || !checkOut ? (
-                <p className="mt-1.5 text-xs text-slate-400">Pick check-in and check-out dates to see which rooms are free.</p>
+                <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Pick check-in and check-out dates to see which rooms are free.</p>
               ) : (
-                <p className="mt-1.5 text-xs text-slate-400">Showing availability for {formatDate(checkIn)} – {formatDate(checkOut)}.</p>
+                <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Showing availability for {formatDate(checkIn)} – {formatDate(checkOut)}.</p>
               )}
             </div>
 
@@ -707,7 +707,7 @@ export default function NewBooking() {
               <FieldError message={errors.check_out?.message} />
             </div>
 
-            <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
               <span className="font-medium">{nights}</span> night{nights === 1 ? "" : "s"}
             </div>
 
@@ -747,7 +747,7 @@ export default function NewBooking() {
                   )}
                 >
                   <div className="flex items-center gap-2">
-                    <Sparkles className={cn("h-4 w-4", qty > 0 ? "text-brand-500" : "text-slate-300 dark:text-slate-600")} />
+                    <Sparkles className={cn("h-4 w-4", qty > 0 ? "text-brand-600 dark:text-brand-400" : "text-slate-300 dark:text-slate-600")} />
                     <div>
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{s.name}</p>
                       <p className="text-xs text-slate-400 dark:text-slate-500">{formatCurrency(s.price)} each</p>
@@ -759,7 +759,7 @@ export default function NewBooking() {
                       onClick={() => setQty(s.id, qty - 1)}
                       disabled={qty === 0}
                       aria-label="Decrease quantity"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 md:h-7 md:w-7 dark:hover:bg-slate-800 disabled:opacity-30"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 md:h-7 md:w-7 dark:hover:bg-slate-800 disabled:opacity-30"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
@@ -768,7 +768,7 @@ export default function NewBooking() {
                       type="button"
                       onClick={() => setQty(s.id, qty + 1)}
                       aria-label="Increase quantity"
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 md:h-7 md:w-7 dark:hover:bg-slate-800"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 md:h-7 md:w-7 dark:hover:bg-slate-800"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -780,7 +780,7 @@ export default function NewBooking() {
             {customItems.map((c) => (
               <div key={c.id} className="flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50 px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-brand-500" />
+                  <Sparkles className="h-4 w-4 text-brand-600 dark:text-brand-400" />
                   <div>
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                       {c.name} {c.quantity > 1 ? `× ${c.quantity}` : ""}
@@ -796,7 +796,7 @@ export default function NewBooking() {
                     type="button"
                     onClick={() => removeCustomItem(c.id)}
                     aria-label="Remove item"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-red-50 md:h-7 md:w-7 dark:bg-red-500/10 hover:text-red-500 dark:text-red-400"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-red-50 md:h-7 md:w-7 dark:hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -844,7 +844,7 @@ export default function NewBooking() {
               <button
                 type="button"
                 onClick={() => setAddingCustom(true)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:border-brand-300 hover:text-brand-600"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-medium text-slate-500 dark:text-slate-400 hover:border-brand-300 hover:text-brand-600 dark:hover:text-brand-400"
               >
                 <PlusCircle className="h-4 w-4" />
                 Add custom item
@@ -894,7 +894,7 @@ export default function NewBooking() {
 
             <div>
               <Label>Payment Status</Label>
-              <div className="flex h-12 items-center md:h-10">
+              <div className="flex h-14 items-center md:h-12">
                 <Badge tone={paymentStatusTone(paymentStatus)} className="capitalize">
                   {paymentStatus}
                 </Badge>
@@ -916,20 +916,20 @@ export default function NewBooking() {
         {/* Booking summary sidebar */}
         <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-1 lg:self-start">
           <Card className="flex items-start gap-3 bg-brand-50 p-4">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400">
               <Zap className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Quick & Easy</p>
-              <p className="text-xs text-slate-500">Complete a booking in under 2 minutes.</p>
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Quick & Easy</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Complete a booking in under 2 minutes.</p>
             </div>
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 p-5 pb-4">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 p-5 pb-4">
               <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-slate-400" />
-                <p className="text-sm font-semibold text-slate-900">Booking Summary</p>
+                <FileText className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Booking Summary</p>
               </div>
             </div>
 
@@ -937,7 +937,7 @@ export default function NewBooking() {
               {selectedRoom?.image_url ? (
                 <img src={selectedRoom.image_url} alt={`Room ${selectedRoom.room_number}`} className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-500 to-brand-600 text-white">
                   <DoorClosed className="h-9 w-9 opacity-90" />
                 </div>
               )}
@@ -976,43 +976,43 @@ export default function NewBooking() {
                 </div>
               )}
 
-              <div className="space-y-1.5 border-t border-slate-100 pt-3">
+              <div className="space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-3">
                 {priceQuote && (
                   <>
-                    <div className="flex items-center justify-between text-slate-400">
+                    <div className="flex items-center justify-between text-slate-400 dark:text-slate-500">
                       <span>Daily Rate</span>
                       <span>{formatCurrency(priceQuote.daily_rate)}/night</span>
                     </div>
                     {priceQuote.monthly_rate != null && (
-                      <div className="flex items-center justify-between text-slate-400">
+                      <div className="flex items-center justify-between text-slate-400 dark:text-slate-500">
                         <span>Monthly Apartment Rate</span>
                         <span>{formatCurrency(priceQuote.monthly_rate)}</span>
                       </div>
                     )}
                     {priceQuote.long_term_daily_rate != null && (
-                      <div className="flex items-center justify-between text-slate-400">
+                      <div className="flex items-center justify-between text-slate-400 dark:text-slate-500">
                         <span>Long-Term Daily Rate</span>
                         <span>{formatCurrency(priceQuote.long_term_daily_rate)}/night</span>
                       </div>
                     )}
                   </>
                 )}
-                <div className="flex items-center justify-between text-slate-500">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                   <span>Room Charge</span>
                   <span>{formatCurrency(totalAmount)}</span>
                 </div>
-                <div className="flex items-center justify-between text-slate-500">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                   <span>Extra Services</span>
                   <span>{formatCurrency(addOnsTotal)}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-base font-semibold text-slate-900">
+              <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3 text-base font-semibold text-slate-900 dark:text-slate-100">
                 <span>Total Amount</span>
-                <span className="text-brand-600">{formatCurrency(grandTotal)}</span>
+                <span className="text-brand-600 dark:text-brand-400">{formatCurrency(grandTotal)}</span>
               </div>
               {advancePaid > 0 && (
-                <div className="flex items-center justify-between text-slate-500">
+                <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                   <span>Remaining Balance</span>
                   <span>{formatCurrency(remaining)}</span>
                 </div>
@@ -1026,7 +1026,7 @@ export default function NewBooking() {
               <Button type="button" variant="outline" className="hidden w-full lg:flex" onClick={() => navigate(-1)}>
                 Cancel
               </Button>
-              <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-slate-400">
+              <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-slate-400 dark:text-slate-500">
                 <ShieldCheck className="h-3.5 w-3.5" /> Your booking information is secure
               </p>
             </div>
@@ -1039,12 +1039,12 @@ export default function NewBooking() {
           the on-screen keyboard since it's a normal fixed bar, not part of
           the scrolling form content. */}
       <div
-        className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 px-4 py-3 backdrop-blur lg:hidden"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       >
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-slate-400">Total</p>
-          <p className="truncate text-base font-semibold text-slate-900">{formatCurrency(grandTotal)}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
+          <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(grandTotal)}</p>
         </div>
         <Button type="submit" form={FORM_ID} loading={isSubmitting} className="shrink-0">
           <CalendarCheck className="h-4 w-4" /> Create Booking
@@ -1067,11 +1067,11 @@ function SummaryRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-2 text-slate-500">
+      <div className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400">
         <Icon className="h-4 w-4 shrink-0" />
         <div className="min-w-0">
           <p className="text-xs">{label}</p>
-          <p className="truncate font-medium text-slate-800">{value}</p>
+          <p className="truncate font-medium text-slate-800 dark:text-slate-200">{value}</p>
         </div>
       </div>
       {badge && <Badge tone="slate">{badge}</Badge>}

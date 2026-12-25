@@ -124,7 +124,7 @@ export default function MediaManagement() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Media Management</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Media Management</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Images and videos shown on the public website. Disabled items are hidden from guests. Link a video to a room so the AI assistant can share it.
             {!isAdmin && " Only admin can delete media."}
@@ -158,7 +158,7 @@ export default function MediaManagement() {
                 <TR key={m.id}>
                   <TD>
                     <button onClick={() => setPreviewing(m)} className="flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-                      {m.media_type === "video" ? <Film className="h-5 w-5 text-slate-400" /> : <img src={m.file_url} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                      {m.media_type === "video" ? <Film className="h-5 w-5 text-slate-400 dark:text-slate-500" /> : <img src={m.file_url} alt="" className="h-full w-full object-cover" loading="lazy" />}
                     </button>
                   </TD>
                   <TD className="font-medium text-slate-800 dark:text-slate-200">{m.title}</TD>
@@ -166,7 +166,7 @@ export default function MediaManagement() {
                   <TD>
                     {(() => {
                       const r = rooms.find((x) => x.id === m.room_id);
-                      return r ? roomLabel(r) : <span className="text-slate-400">—</span>;
+                      return r ? roomLabel(r) : <span className="text-slate-400 dark:text-slate-500">—</span>;
                     })()}
                   </TD>
                   <TD>
@@ -182,7 +182,7 @@ export default function MediaManagement() {
                       <Button size="sm" variant="outline" onClick={() => setPreviewing(m)} aria-label="Preview"><Eye className="h-3.5 w-3.5" /></Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(m)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
                       {isAdmin && (
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(m)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                        <Button size="sm" variant="outline" onClick={() => setDeleting(m)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></Button>
                       )}
                     </div>
                   </TD>
