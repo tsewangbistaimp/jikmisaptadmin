@@ -13,8 +13,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <input
         ref={ref}
         className={cn(
-          "flex h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base md:text-[15px] text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:inset-ring-1 focus:inset-ring-brand-600 dark:focus:border-brand-400 dark:focus:inset-ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 md:h-12 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500",
-          error && "border-red-500 focus:border-red-500 focus:inset-ring-red-500 dark:border-red-400 dark:focus:border-red-400 dark:focus:inset-ring-red-400 field-shake",
+          "flex h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base md:text-[15px] text-slate-900 placeholder:text-slate-400 transition-[color,border-color,box-shadow] focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/15 dark:focus:border-brand-400 dark:focus:ring-brand-400/20 disabled:cursor-not-allowed disabled:opacity-50 md:h-12 dark:border-white/10 dark:bg-slate-950/50 dark:text-slate-100 dark:placeholder:text-slate-500",
+          error && "border-red-500 focus:border-red-500 focus:ring-red-500/15 dark:border-red-400 dark:focus:border-red-400 dark:focus:ring-red-400/20 field-shake",
           className
         )}
         {...props}
@@ -32,8 +32,8 @@ export const Textarea = React.forwardRef<
     <textarea
       ref={ref}
       className={cn(
-        "flex min-h-[96px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-base md:text-[15px] text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand-600 focus:outline-none focus:inset-ring-1 focus:inset-ring-brand-600 dark:focus:border-brand-400 dark:focus:inset-ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500",
-        error && "border-red-500 focus:border-red-500 focus:inset-ring-red-500 dark:border-red-400 dark:focus:border-red-400 dark:focus:inset-ring-red-400 field-shake",
+        "flex min-h-[96px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-base md:text-[15px] text-slate-900 placeholder:text-slate-400 transition-[color,border-color,box-shadow] focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/15 dark:focus:border-brand-400 dark:focus:ring-brand-400/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-slate-950/50 dark:text-slate-100 dark:placeholder:text-slate-500",
+        error && "border-red-500 focus:border-red-500 focus:ring-red-500/15 dark:border-red-400 dark:focus:border-red-400 dark:focus:ring-red-400/20 field-shake",
         className
       )}
       {...props}
@@ -73,8 +73,8 @@ export const Select = React.forwardRef<
     <select
       ref={ref}
       className={cn(
-        "flex h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base md:text-[15px] text-slate-900 transition-colors focus:border-brand-600 focus:outline-none focus:inset-ring-1 focus:inset-ring-brand-600 dark:focus:border-brand-400 dark:focus:inset-ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 md:h-12 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100",
-        error && "border-red-500 focus:border-red-500 focus:inset-ring-red-500 dark:border-red-400 dark:focus:border-red-400 dark:focus:inset-ring-red-400 field-shake",
+        "select-arrow flex h-14 w-full appearance-none rounded-2xl border border-slate-200 bg-white pl-4 pr-10 text-base md:text-[15px] text-slate-900 transition-[color,border-color,box-shadow] focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/15 dark:focus:border-brand-400 dark:focus:ring-brand-400/20 disabled:cursor-not-allowed disabled:opacity-50 md:h-12 dark:border-white/10 dark:bg-slate-950/50 dark:text-slate-100",
+        error && "border-red-500 focus:border-red-500 focus:ring-red-500/15 dark:border-red-400 dark:focus:border-red-400 dark:focus:ring-red-400/20 field-shake",
         className
       )}
       {...props}

@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy, ClipboardList, CreditCard, FileText } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
@@ -74,10 +75,7 @@ export default function Guests() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Guests</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{guests.length} guests. Tap a guest to see everything.</p>
-      </div>
+      <PageTitle title="Guests" subtitle={<>{guests.length} guests. Tap a guest to see everything.</>} />
 
       <div className="relative">
         <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />

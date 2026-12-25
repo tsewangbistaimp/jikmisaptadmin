@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Plus, DoorClosed, ImagePlus, Loader2, X } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -86,10 +87,7 @@ export default function Rooms() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Rooms</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{loading || loadError ? "" : `${rooms.length} rooms`}</p>
-        </div>
+        <PageTitle title="Rooms" subtitle={loading || loadError ? "" : `${rooms.length} rooms`} />
         {isAdmin && (
           <Button size="sm" onClick={() => setEditing("new")}>
             <Plus className="h-4 w-4" /> Add Room
@@ -114,7 +112,7 @@ export default function Rooms() {
               key={r.id}
               onClick={() => setViewing(r)}
               className={cn(
-                "group flex cursor-pointer gap-3 p-3 sm:block sm:p-2.5",
+                "group flex cursor-pointer gap-3 p-3 sm:flex-col sm:gap-0 sm:p-2.5",
                 highlightId === r.id && "ring-2 ring-brand-400"
               )}
             >
@@ -132,7 +130,7 @@ export default function Rooms() {
                 )}
               </div>
 
-              <div className="min-w-0 flex-1 sm:px-2 sm:pb-2 sm:pt-4">
+              <div className="flex min-w-0 flex-1 flex-col sm:px-2 sm:pb-2 sm:pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <p className="text-[17px] font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100">Room {r.room_number}</p>
                   <span className="flex flex-wrap gap-1.5">
@@ -147,7 +145,7 @@ export default function Rooms() {
                   savedStatus={r.status}
                   short
                 />
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
                   <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
                     {formatCurrency(r.price)} <span className="text-[13px] font-normal text-slate-500 dark:text-slate-400">a night</span>
                   </p>

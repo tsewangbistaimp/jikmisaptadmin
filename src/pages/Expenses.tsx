@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Search, Plus, Paperclip, PiggyBank, PieChart, Receipt, ListTodo, CheckCircle2, Circle, AlertTriangle, SlidersHorizontal } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -365,7 +366,7 @@ export default function Expenses() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
+        <PageTitle title="Expenses" />
         {isAdmin && (
           <Button onClick={() => setEditingExpense("new")}>
             <Plus className="h-5 w-5" /> Add Expense

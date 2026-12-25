@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Plus, Eye, FileText, Power, ScanText } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -138,12 +139,7 @@ export default function Documents() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            PDFs the AI can share with guests, like house rules
-          </p>
-        </div>
+        <PageTitle title="Documents" subtitle="PDFs the AI can share with guests, like house rules" />
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> Add PDF
         </Button>
