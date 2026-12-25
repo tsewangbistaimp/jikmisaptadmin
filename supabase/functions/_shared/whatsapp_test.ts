@@ -247,3 +247,16 @@ Deno.test("sendText passes on Meta's error in plain words", async () => {
   const r = await client.sendText("977", "hi");
   assertEquals(r.ok, false);
 });
+
+Deno.test("showTyping marks the guest's message as read and shows typing", async () => {
+  const fake = fakeFetch([json({ success: true }), json({ error: { code: 131009 } }, 400)]);
+  const client = createWhatsAppClient(CONFIG, fake.impl);
+  assertEquals(await client.showTyping("wamid.G"), { ok: true });
+  assertEquals(JSON.parse(String(fake.calls[0].init?.body)), {
+    messaging_product: "whatsapp",
+    status: "read",
+    message_id: "wamid.G",
+    typing_indicator: { type: "text" },
+  });
+  assertEquals((await client.showTyping("wamid.G")).ok, false);
+});

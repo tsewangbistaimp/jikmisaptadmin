@@ -14,6 +14,8 @@ import type { GuestRequest, NewServiceRequest } from "./requests.ts";
 import type { StaffReply } from "./handover.ts";
 import { type BookingForCheck, type BookingSummary, FAILED_CHECK_NOTE } from "./booking.ts";
 
+const USAGE_PAGE = 1000;
+
 export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
   return {
     async getSettings(): Promise<AiSettings | null> {
@@ -76,10 +78,21 @@ export function supabaseChatRepo(db: SupabaseClient): WhatsAppChatRepo {
     },
 
     async spentUsdSince(sinceIso: string): Promise<number> {
-      // A few hundred rows a month at most, so summing here is fine.
-      const { data, error } = await db.from("ai_usage").select("cost_usd").gte("created_at", sinceIso);
-      if (error) throw new Error("Could not read AI usage");
-      return (data ?? []).reduce((sum, r) => sum + Number(r.cost_usd ?? 0), 0);
+      // The database returns at most 1,000 rows at a time, so a busy month is
+      // read in pages. Otherwise the budget would miss everything after that.
+      let sum = 0;
+      for (let from = 0;; from += USAGE_PAGE) {
+        const { data, error } = await db
+          .from("ai_usage")
+          .select("cost_usd")
+          .gte("created_at", sinceIso)
+          .order("created_at")
+          .order("id")
+          .range(from, from + USAGE_PAGE - 1);
+        if (error) throw new Error("Could not read AI usage");
+        for (const r of data ?? []) sum += Number(r.cost_usd ?? 0);
+        if (!data || data.length < USAGE_PAGE) return sum;
+      }
     },
 
     async saveMessage(conversationId: string, sender: StoredMessage["sender"], content: string): Promise<void> {

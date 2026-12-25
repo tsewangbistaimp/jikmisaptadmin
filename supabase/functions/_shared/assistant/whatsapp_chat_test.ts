@@ -284,3 +284,75 @@ Deno.test("helpers: PDF names and playable videos", () => {
   assert(!isWhatsAppVideo("https://x.co/a/b.mov"));
   assert(!isWhatsAppVideo("not a url"));
 });
+
+// ---- Speed (chat upgrade, Phase 2) -----------------------------------------------
+
+/** The same repo, but every request takes a moment. Counts how many times the
+ *  guest has to wait: requests that run together count once. */
+function slowRepo(repo: WhatsAppChatRepo) {
+  let running = 0;
+  const count = { waits: 0, requests: 0 };
+  const slow = new Proxy(repo, {
+    get(target, key) {
+      const fn = target[key as keyof WhatsAppChatRepo] as unknown;
+      if (typeof fn !== "function") return fn;
+      return async (...args: unknown[]) => {
+        if (running === 0) count.waits++;
+        count.requests++;
+        running++;
+        await new Promise((r) => setTimeout(r, 5));
+        running--;
+        return await fn.apply(target, args);
+      };
+    },
+  });
+  return { slow, count };
+}
+
+Deno.test("database requests run together: a known guest waits 4 times, not 11", async () => {
+  const db = fakeRepo({ existing: "ai" });
+  const { slow, count } = slowRepo(db.repo);
+  const r = await run(msg(), slow, fakeAi().ai);
+  assertEquals(r.status, "ok");
+  assertEquals(count, { waits: 4, requests: 11 });
+});
+
+Deno.test("the AI still sees the newest message when requests run together", async () => {
+  const db = fakeRepo({ existing: "ai" });
+  const { slow } = slowRepo(db.repo);
+  const { ai, calls } = fakeAi();
+  await run(msg({ text: "Is room 101 free?" }), slow, ai);
+  assertEquals(calls[0].messages.filter((m) => m.role === "user").at(-1)?.content, "Is room 101 free?");
+});
+
+Deno.test("typing is shown only when the AI is going to answer", async () => {
+  const typing = async (m: IncomingWhatsApp, opts: Parameters<typeof fakeRepo>[0]) => {
+    let shown = 0;
+    await handleWhatsAppMessage(m, {
+      repo: fakeRepo(opts).repo,
+      ai: fakeAi().ai,
+      now: () => NOW,
+      onAnswering: () => Promise.resolve(void shown++),
+    });
+    return shown;
+  };
+  assertEquals(await typing(msg(), {}), 1);
+  assertEquals(await typing(msg(), { settings: { ...ON, whatsapp_enabled: false } }), 0);
+  assertEquals(await typing(msg(), { existing: "human" }), 0);
+  assertEquals(await typing(msg(), { spent: 10 }), 0);
+  assertEquals(await typing(msg(), { guestMessages: MAX_GUEST_MESSAGES_PER_HOUR + 1 }), 0);
+  assertEquals(await typing(msg({ type: "audio", text: undefined }), {}), 0);
+});
+
+Deno.test("the guest still gets the answer if typing or saving the cost fails", async () => {
+  const db = fakeRepo();
+  db.repo.saveUsage = () => Promise.reject(new Error("down"));
+  const r = await handleWhatsAppMessage(msg(), {
+    repo: db.repo,
+    ai: fakeAi().ai,
+    now: () => NOW,
+    onAnswering: () => Promise.reject(new Error("down")),
+  });
+  assertEquals(r.status, "ok");
+  assertEquals(db.messages.map((m) => m.sender), ["guest", "assistant"]);
+});

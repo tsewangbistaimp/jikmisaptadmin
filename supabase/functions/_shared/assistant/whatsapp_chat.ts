@@ -28,6 +28,7 @@ import {
   type ChatRepo,
   type Conversation,
   generateReply,
+  loadReplyContext,
   MAX_GUEST_MESSAGES_PER_HOUR,
   MAX_MESSAGE_CHARS,
   MAX_NEW_CHATS_PER_HOUR,
@@ -111,15 +112,25 @@ function nothing(status: WhatsAppStatus): WhatsAppOutcome {
 
 export async function handleWhatsAppMessage(
   input: IncomingWhatsApp,
-  deps: ChatDeps & { repo: WhatsAppChatRepo },
+  deps: ChatDeps & {
+    repo: WhatsAppChatRepo;
+    /** Called when the AI starts on an answer: shows the guest blue ticks and
+     *  "typing…". The answer never waits for it. */
+    onAnswering?: () => Promise<unknown>;
+  },
 ): Promise<WhatsAppOutcome> {
   const now = deps.now ?? (() => new Date());
   const { repo } = deps;
 
   // 1. Only when the WhatsApp AI is switched on.
-  const settings: AiSettings | null = await repo.getSettings();
-  if (!settings || settings.whatsapp_enabled !== true) return nothing("ignored");
+  // Database requests that don't need each other's answers run together
+  // everywhere below, so the guest waits once instead of once per request.
   if (!PHONE_RE.test(input.from) || !input.messageId || input.messageId.length > 200) return nothing("ignored");
+  const [settings, found]: [AiSettings | null, Conversation | null] = await Promise.all([
+    repo.getSettings(),
+    repo.findWhatsAppConversation(input.from),
+  ]);
+  if (!settings || settings.whatsapp_enabled !== true) return nothing("ignored");
 
   let text = "";
   let unsupported = false;
@@ -134,7 +145,7 @@ export async function handleWhatsAppMessage(
   const hourAgo = new Date(now().getTime() - HOUR_MS).toISOString();
 
   // 2. The guest's chat.
-  let conversation = await repo.findWhatsAppConversation(input.from);
+  let conversation = found;
   if (!conversation) {
     if ((await repo.countNewWhatsAppConversationsSince(hourAgo)) >= MAX_NEW_CHATS_PER_HOUR) return nothing("busy");
     conversation = await repo.createWhatsAppConversation(input.from);
@@ -143,7 +154,6 @@ export async function handleWhatsAppMessage(
 
   // 3. Save once.
   if (!(await repo.saveWhatsAppGuestMessage(chatId, text, input.messageId))) return nothing("duplicate");
-  await repo.touchConversation(chatId);
 
   const askReception = () =>
     repo.markNeedsHuman(chatId).catch((err) =>
@@ -158,14 +168,14 @@ export async function handleWhatsAppMessage(
 
   // 4. Reception is handling this chat.
   if (conversation.mode !== "ai") {
-    await askReception();
+    await Promise.all([repo.touchConversation(chatId), askReception()]);
     return nothing("human");
   }
 
   // 5. Too old to answer automatically.
   const sentAt = typeof input.timestamp === "number" && input.timestamp > 0 ? input.timestamp * 1000 : now().getTime();
   if (now().getTime() - sentAt > MAX_MESSAGE_AGE_MS) {
-    await askReception();
+    await Promise.all([repo.touchConversation(chatId), askReception()]);
     return nothing("stale");
   }
 
@@ -174,14 +184,23 @@ export async function handleWhatsAppMessage(
 
   // 7. Main switch, limits, budget.
   if (!settings.enabled || !isKnownModel(settings.model)) return await fixed("off", WHATSAPP_REPLIES.off, true);
+  const [guestMessages, spent, context] = await Promise.all([
+    repo.countGuestMessagesSince(chatId, hourAgo),
+    repo.spentUsdSince(nepalMonthStartIso(now())),
+    loadReplyContext(conversation, repo),
+    repo.touchConversation(chatId),
+  ]);
   // This message is already saved, so it is counted too.
-  if ((await repo.countGuestMessagesSince(chatId, hourAgo)) > MAX_GUEST_MESSAGES_PER_HOUR) return nothing("limited");
-  if ((await repo.spentUsdSince(nepalMonthStartIso(now()))) >= settings.monthly_budget_usd) {
+  if (guestMessages > MAX_GUEST_MESSAGES_PER_HOUR) return nothing("limited");
+  if (spent >= settings.monthly_budget_usd) {
     return await fixed("paused", WHATSAPP_REPLIES.paused, true);
   }
 
   // 8. The AI answers.
-  const out = await generateReply(conversation, text, settings, deps, "whatsapp");
+  deps.onAnswering?.().catch((err) =>
+    console.error("whatsapp-ai: could not show typing:", err instanceof Error ? err.message : err)
+  );
+  const out = await generateReply(conversation, text, settings, deps, "whatsapp", context);
   if (!out.reply) return await fixed("error", WHATSAPP_REPLIES.error, true);
   return { status: "ok", reply: out.reply, media: out.media };
 }

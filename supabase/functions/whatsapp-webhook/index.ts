@@ -33,6 +33,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createAnthropicClient } from "../_shared/assistant/anthropic.ts";
 import { supabaseChatRepo } from "../_shared/assistant/repo.ts";
+import { timeAi, timingLine } from "../_shared/assistant/timing.ts";
 import { deliverWhatsAppReply, handleWhatsAppMessage, type IncomingWhatsApp } from "../_shared/assistant/whatsapp_chat.ts";
 import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
 import {
@@ -97,10 +98,12 @@ Deno.serve(async (req: Request) => {
 
 /** Step 16: lets Jikmis Assistant answer each guest message, one by one. */
 async function answerGuests(messages: IncomingWhatsApp[], db: SupabaseClient): Promise<void> {
+  let startedMs = Date.now();
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY")?.trim();
   let sender;
+  let client: ReturnType<typeof createWhatsAppClient>;
   try {
-    const client = createWhatsAppClient(readWhatsAppConfig());
+    client = createWhatsAppClient(readWhatsAppConfig());
     sender = {
       sendText: async (to: string, body: string) => toSendOk(await client.sendText(to, body)),
       sendVideoLink: async (to: string, link: string, caption: string) =>
@@ -120,11 +123,30 @@ async function answerGuests(messages: IncomingWhatsApp[], db: SupabaseClient): P
   const ai = createAnthropicClient(apiKey);
   for (const message of messages) {
     try {
-      const outcome = await handleWhatsAppMessage(message, { repo, ai });
+      const timer = timeAi(ai);
+      const outcome = await handleWhatsAppMessage(message, {
+        repo,
+        ai: timer.ai,
+        onAnswering: async () => {
+          const r = await client.showTyping(message.messageId);
+          if (!r.ok) throw new Error(r.error.message);
+        },
+      });
+      const answeredMs = Date.now();
       if (outcome.reply || outcome.media.length > 0) await deliverWhatsAppReply(message.from, outcome, sender);
+      console.log(timingLine({
+        status: outcome.status,
+        sentAt: message.timestamp,
+        startedMs,
+        answeredMs,
+        finishedMs: Date.now(),
+        ai: timer.spent(),
+        region: Deno.env.get("SB_REGION"),
+      }));
     } catch (err) {
       console.error("whatsapp-ai failure:", err instanceof Error ? err.message : typeof err);
     }
+    startedMs = Date.now();
   }
 }
 

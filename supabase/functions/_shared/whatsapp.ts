@@ -369,6 +369,23 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
     async sendDocumentLink(to: string, link: string, filename: string, caption: string): Promise<SendResult> {
       return await sendFreeForm(to, { type: "document", document: { link, filename, caption } });
     },
+
+    /** Marks a guest's message as read (blue ticks) and shows "typing…" until
+     *  we reply, for 25 seconds at most. Use it only when a reply is coming.
+     *  https://developers.facebook.com/documentation/business-messaging/whatsapp/typing-indicators/ */
+    async showTyping(messageId: string): Promise<{ ok: true } | { ok: false; error: WhatsAppError }> {
+      const r = await call("/messages", {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          status: "read",
+          message_id: messageId,
+          typing_indicator: { type: "text" },
+        }),
+      });
+      return r.ok ? { ok: true } : r;
+    },
   };
 
   async function sendFreeForm(to: string, message: Record<string, unknown>): Promise<SendResult> {
