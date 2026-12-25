@@ -12,22 +12,27 @@ import { RowActions } from "@/components/ui/row-menu";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
+import { FreeDates } from "@/components/rooms/FreeDates";
 import { RoomCalendar } from "@/components/rooms/RoomCalendar";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
-import { formatCurrency, formatDate, todayISO, cn } from "@/lib/utils";
+import { formatCurrency, todayISO, cn } from "@/lib/utils";
+import { fetchAll } from "@/lib/fetch-all";
 import { LIVE_STATUSES } from "@/lib/money";
-import { firstFreeDay, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
+import { freePeriods, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
 import { roomStatusTone } from "@/lib/badge-tones";
 import { ROOM_STATUS_LABELS, ADMIN_ROOM_STATUS_OPTIONS } from "@/lib/constants";
 import { roomFormSchema, type RoomFormValues } from "@/lib/schemas";
-import type { Room } from "@/lib/database.types";
+import type { Booking, Room } from "@/lib/database.types";
+
+type RoomStay = Pick<Booking, "id" | "room_id" | "check_in" | "check_out" | "booking_status">;
 
 export default function Rooms() {
   const { isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const [rooms, setRooms] = React.useState<Room[]>([]);
-  const [occupied, setOccupied] = React.useState<Set<string>>(new Set());
+  const [stays, setStays] = React.useState<RoomStay[]>([]);
+  const [today, setToday] = React.useState(todayISO);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState(false);
   const [editing, setEditing] = React.useState<Room | "new" | null>(null);
@@ -37,22 +42,28 @@ export default function Rooms() {
 
   const load = React.useCallback(async () => {
     setLoading(true);
-    const today = todayISO();
-    const [roomsRes, staysRes] = await Promise.all([
-      supabase.from("rooms").select("*").order("room_number"),
-      supabase
-        .from("bookings")
-        .select("room_id, check_in, check_out, booking_status")
-        .in("booking_status", [...LIVE_STATUSES])
-        .lte("check_in", today)
-        .gt("check_out", today),
-    ]);
-    // Never show a room as available when we do not know who is staying.
-    const failed = !!roomsRes.error || !!staysRes.error;
-    setLoadError(failed);
-    if (!failed) {
+    const day = todayISO();
+    try {
+      const [roomsRes, liveStays] = await Promise.all([
+        supabase.from("rooms").select("*").order("room_number"),
+        fetchAll<RoomStay>((from, to) =>
+          supabase
+            .from("bookings")
+            .select("id, room_id, check_in, check_out, booking_status")
+            .in("booking_status", [...LIVE_STATUSES])
+            .gt("check_out", day)
+            .order("id")
+            .range(from, to)
+        ),
+      ]);
+      if (roomsRes.error) throw roomsRes.error;
       setRooms(roomsRes.data as Room[]);
-      setOccupied(occupiedRoomIds(staysRes.data, today));
+      setStays(liveStays);
+      setToday(day);
+      setLoadError(false);
+    } catch {
+      // Never show a room as available when we do not know who is staying.
+      setLoadError(true);
     }
     setLoading(false);
   }, []);
@@ -69,6 +80,8 @@ export default function Rooms() {
       return () => clearTimeout(t);
     }
   }, [searchParams]);
+
+  const occupied = React.useMemo(() => occupiedRoomIds(stays, today), [stays, today]);
 
   return (
     <div className="space-y-5">
@@ -127,6 +140,13 @@ export default function Rooms() {
                   </span>
                 </div>
                 <p className="text-sm text-slate-500 dark:text-slate-400">{r.room_type}</p>
+                <FreeDates
+                  className="mt-3"
+                  periods={freePeriods(stays.filter((b) => b.room_id === r.id), today)}
+                  today={today}
+                  savedStatus={r.status}
+                  short
+                />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
                     {formatCurrency(r.price)} <span className="text-[13px] font-normal text-slate-500 dark:text-slate-400">a night</span>
@@ -218,8 +238,8 @@ function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () =>
 
   const today = todayISO();
 
-  const freeFrom = firstFreeDay(bookings, today);
-  const status = roomStatusToday(room.status, freeFrom > today);
+  const periods = freePeriods(bookings, today);
+  const occupied = periods[0].from > today;
 
   return (
     <Dialog open={!!room} onClose={onClose} title={`Room ${room.room_number}`} description={room.room_type} className="max-w-md">
@@ -235,17 +255,12 @@ function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () =>
           </div>
           {!loading && !failed && (
             <div className="flex flex-wrap justify-end gap-1.5">
-              <RoomStatusBadges saved={room.status} occupied={status === "occupied"} />
+              <RoomStatusBadges saved={room.status} occupied={occupied} />
             </div>
           )}
         </div>
 
-        {!loading && !failed && status === "occupied" && (
-          <div className="rounded-2xl bg-slate-100 px-4 py-3 dark:bg-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Free from</p>
-            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{formatDate(freeFrom)}</p>
-          </div>
-        )}
+        {!loading && !failed && <FreeDates periods={periods} today={today} savedStatus={room.status} />}
 
         <div>
           <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booked days</p>
