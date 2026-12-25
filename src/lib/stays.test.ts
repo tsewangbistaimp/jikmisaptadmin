@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canCheckIn, firstFreeDay, leavesToday, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
+import { canCheckIn, freePeriods, leavesToday, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
 
 const today = "2027-01-10";
 const stay = (check_in: string, check_out: string, booking_status = "confirmed", room_id = "a") => ({
@@ -35,16 +35,23 @@ describe("occupied rooms", () => {
   });
 });
 
-describe("the first free day", () => {
+describe("the free periods of a room", () => {
+  const from = (day: string) => ({ from: day, to: null });
   it.each([
-    ["no bookings", [], today],
-    ["only a future booking", [stay("2027-01-20", "2027-01-25")], today],
-    ["the guest leaves today", [stay("2027-01-05", "2027-01-10")], today],
-    ["free on the check-out day itself", [stay("2027-01-08", "2027-01-12")], "2027-01-12"],
-    ["the next guest arrives that day", [stay("2027-01-12", "2027-01-15"), stay("2027-01-08", "2027-01-12")], "2027-01-15"],
-    ["a free night between two stays", [stay("2027-01-08", "2027-01-12"), stay("2027-01-13", "2027-01-15")], "2027-01-12"],
+    ["no bookings", [], [from(today)]],
+    ["only a future booking", [stay("2027-01-20", "2027-02-20")], [{ from: today, to: "2027-01-20" }, from("2027-02-20")]],
+    ["the guest leaves today", [stay("2027-01-05", "2027-01-10")], [from(today)]],
+    ["free on the check-out day itself", [stay("2027-01-08", "2027-01-12")], [from("2027-01-12")]],
+    ["the next guest arrives that day", [stay("2027-01-12", "2027-01-15"), stay("2027-01-08", "2027-01-12")], [from("2027-01-15")]],
+    [
+      "a guest now and another one later",
+      [stay("2027-01-20", "2027-02-20"), stay("2027-01-08", "2027-01-14")],
+      [{ from: "2027-01-14", to: "2027-01-20" }, from("2027-02-20")],
+    ],
+    ["one free night between two stays", [stay("2027-01-08", "2027-01-12"), stay("2027-01-13", "2027-01-15")], [{ from: "2027-01-12", to: "2027-01-13" }, from("2027-01-15")]],
+    ["a short stay inside a long one", [stay("2027-01-08", "2027-01-30"), stay("2027-01-12", "2027-01-14")], [from("2027-01-30")]],
   ])("%s", (_, stays, expected) => {
-    expect(firstFreeDay(stays, today)).toBe(expected);
+    expect(freePeriods(stays, today)).toEqual(expected);
   });
 });
 

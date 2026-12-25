@@ -28,17 +28,26 @@ export function roomStatusToday(savedStatus: RoomStatus, occupied: boolean): Roo
   return savedStatus === "occupied" ? "available" : savedStatus;
 }
 
+/** Days when a room is free. A guest can arrive on `from` and must leave by `to`. No `to` means no booking after it. */
+export interface FreePeriod {
+  from: string;
+  to: string | null;
+}
+
 /**
- * The first day from `today` on when the room is free: today itself when no
- * stay covers it. Stays that follow each other without a free night count as
- * one. `stays` must hold confirmed and checked-in bookings only.
+ * Every period from `today` on when the room is free, in order. Stays that
+ * follow each other without a free night count as one. The last period has no
+ * end. `stays` must hold confirmed and checked-in bookings only.
  */
-export function firstFreeDay(stays: StayDates[], today: string): string {
+export function freePeriods(stays: StayDates[], today: string): FreePeriod[] {
+  const periods: FreePeriod[] = [];
   let day = today;
   for (const stay of [...stays].sort((a, b) => a.check_in.localeCompare(b.check_in))) {
-    if (coversDay(stay, day)) day = stay.check_out;
+    if (stay.check_out <= day) continue;
+    if (stay.check_in > day) periods.push({ from: day, to: stay.check_in });
+    day = stay.check_out;
   }
-  return day;
+  return [...periods, { from: day, to: null }];
 }
 
 /** A confirmed guest can be checked in from the arrival day until the day before check-out. */
