@@ -33,6 +33,8 @@ import { ExportMenu } from "@/components/ui/export-menu";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, todayISO, advanceDate, cn } from "@/lib/utils";
+import { fetchAll } from "@/lib/fetch-all";
+import { addMonthsISO, monthStartISO, nepalMonth, weekStartISO } from "@/lib/nepal-time";
 import { EXPENSE_PAYMENT_METHOD_LABELS, EXPENSE_STATUS_LABELS, EXPENSE_PRIORITY_LABELS, UTILITY_CATEGORY_NAMES } from "@/lib/constants";
 import { expenseStatusTone, expensePriorityTone } from "@/lib/badge-tones";
 import type { ExpenseCategory, ExpenseReminder, ExpenseWithCategory } from "@/lib/database.types";
@@ -65,13 +67,21 @@ export default function Expenses() {
   }, []);
 
   const loadExpenses = React.useCallback(async () => {
-    const { data } = await supabase
-      .from("expenses")
-      .select("*, category:expense_categories(id, name)")
-      .order("date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    setExpenses((data as ExpenseWithCategory[]) ?? []);
+    try {
+      // Every page is loaded, so the totals never miss older expenses.
+      const rows = await fetchAll<ExpenseWithCategory>((from, to) =>
+        supabase
+          .from("expenses")
+          .select("*, category:expense_categories(id, name)")
+          .order("date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
+      setExpenses(rows);
+    } catch {
+      toast.error("Couldn't load the expenses. The totals may be wrong. Refresh the page.");
+    }
   }, []);
 
   const loadReminders = React.useCallback(async () => {
@@ -98,9 +108,8 @@ export default function Expenses() {
   // ---------------------------------------------------------------------
   const stats = React.useMemo(() => {
     const today = todayISO();
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const monthStart = monthStartISO(today);
+    const yearStart = `${today.slice(0, 4)}-01-01`;
 
     let todayTotal = 0;
     let monthTotal = 0;
@@ -111,10 +120,9 @@ export default function Expenses() {
 
     for (const e of expenses) {
       const amt = Number(e.amount);
-      const d = new Date(e.date);
       if (e.date === today) todayTotal += amt;
-      if (d >= monthStart) monthTotal += amt;
-      if (d >= yearStart) yearTotal += amt;
+      if (e.date >= monthStart) monthTotal += amt;
+      if (e.date >= yearStart) yearTotal += amt;
       if (e.status === "pending") {
         pendingTotal += amt;
         pendingCount += 1;
@@ -141,19 +149,17 @@ export default function Expenses() {
   // section stays consistent with the others.
   // ---------------------------------------------------------------------
   const insights = React.useMemo(() => {
-    const now = new Date();
-    const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const thisMonthKey = monthKey(now);
-    const lastMonthKey = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const thisMonthStart = monthStartISO(todayISO());
+    const thisMonthKey = nepalMonth(thisMonthStart);
+    const lastMonthKey = nepalMonth(addMonthsISO(thisMonthStart, -1));
+    const sixMonthsAgo = addMonthsISO(thisMonthStart, -5);
 
     const monthlyByCategory = new Map<string, Map<string, number>>();
     const monthlyTotal = new Map<string, number>();
 
     for (const e of expenses) {
-      const d = new Date(e.date);
-      if (d < sixMonthsAgo) continue;
-      const key = monthKey(d);
+      if (e.date < sixMonthsAgo) continue;
+      const key = nepalMonth(e.date);
       const amt = Number(e.amount);
       monthlyTotal.set(key, (monthlyTotal.get(key) ?? 0) + amt);
       if (e.category_id) {
@@ -218,19 +224,9 @@ export default function Expenses() {
     let rows = expenses;
 
     if (range !== "all") {
-      const now = new Date();
-      let start: Date;
-      if (range === "today") {
-        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      } else if (range === "week") {
-        const day = now.getDay();
-        start = new Date(now);
-        start.setDate(now.getDate() - day);
-        start.setHours(0, 0, 0, 0);
-      } else {
-        start = new Date(now.getFullYear(), now.getMonth(), 1);
-      }
-      rows = rows.filter((e) => new Date(e.date) >= start);
+      const today = todayISO();
+      const start = range === "today" ? today : range === "week" ? weekStartISO(today) : monthStartISO(today);
+      rows = rows.filter((e) => e.date >= start);
     }
 
     if (categoryFilter !== "all") rows = rows.filter((e) => e.category_id === categoryFilter);
@@ -269,14 +265,14 @@ export default function Expenses() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `expenses-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `expenses-${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const exportExcel = async () => {
     const { downloadExcelWorkbook } = await import("@/lib/export-excel");
-    downloadExcelWorkbook(`expenses-${new Date().toISOString().slice(0, 10)}.xlsx`, [
+    downloadExcelWorkbook(`expenses-${todayISO()}.xlsx`, [
       {
         name: "Expenses",
         columns: [
@@ -326,7 +322,7 @@ export default function Expenses() {
           ]),
         },
       ],
-      filename: `expenses-${new Date().toISOString().slice(0, 10)}.pdf`,
+      filename: `expenses-${todayISO()}.pdf`,
     });
   };
 

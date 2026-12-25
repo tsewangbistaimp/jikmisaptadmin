@@ -348,7 +348,7 @@ function drawCover(doc: jsPDF, bundle: SinglePropertyBundle) {
   doc.setTextColor(196, 210, 245);
   doc.text("Property Investment Report", MARGIN, 138);
 
-  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kathmandu" });
   let y = 270;
   y = statCards(doc, y, [
     { label: "Property Name", value: inputs.propertyName || "Untitled Property" },

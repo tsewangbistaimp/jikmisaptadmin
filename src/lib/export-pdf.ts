@@ -5,6 +5,7 @@
 // (emailed, archived, attached), not just printed from the browser.
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
+import { formatDateTime } from "@/lib/utils";
 
 // The app has no logo image asset in the codebase (confirmed: no /logo.*,
 // no imported image in Sidebar/Topbar — branding today is text-only, e.g.
@@ -52,7 +53,7 @@ export function downloadPdfReport(opts: PdfReportOptions) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(...MUTED_RGB);
-  doc.text(`Generated ${new Date().toLocaleString("en-GB")}`, pageWidth - margin, y, { align: "right" });
+  doc.text(`Generated ${formatDateTime(new Date())}`, pageWidth - margin, y, { align: "right" });
 
   y += 10;
   doc.setDrawColor(...BORDER_RGB);

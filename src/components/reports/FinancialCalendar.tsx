@@ -1,14 +1,11 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { calendarDateISO, todayISO } from "@/lib/nepal-time";
 import type { DailyNet } from "@/lib/report-helpers";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_LABEL = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
-
-function toISODate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 function compact(n: number) {
   const abs = Math.abs(n);
@@ -34,7 +31,7 @@ export function FinancialCalendar({
   month: Date;
   onMonthChange: (d: Date) => void;
 }) {
-  const todayISO = toISODate(new Date());
+  const today = todayISO();
 
   const weeks = React.useMemo(() => {
     const year = month.getFullYear();
@@ -86,10 +83,10 @@ export function FinancialCalendar({
         ))}
 
         {weeks.flat().map(({ date, inMonth }, i) => {
-          const iso = toISODate(date);
-          const isToday = iso === todayISO;
+          const iso = calendarDateISO(date);
+          const isToday = iso === today;
           const entry = inMonth ? dailyNet.get(iso) : undefined;
-          const hasActivity = !!entry && (entry.income > 0 || entry.expense > 0);
+          const hasActivity = !!entry && (entry.income !== 0 || entry.expense !== 0);
           const isProfit = !!entry && entry.profit > 0;
           const isLoss = !!entry && entry.profit < 0;
 

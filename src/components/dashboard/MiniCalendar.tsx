@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
+import { calendarDate, calendarDateISO, todayISO } from "@/lib/nepal-time";
 import { Dialog } from "@/components/ui/dialog";
 
 export interface CalendarEvent {
@@ -13,10 +14,6 @@ export interface CalendarEvent {
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_LABEL = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
 
-function toISODate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /**
  * A lightweight month calendar. `highlightDates` marks days that have a
  * check-in (amber dot) and `checkOutDates` marks days with a check-out (red dot); today is shown as a filled circle.
@@ -24,8 +21,8 @@ function toISODate(d: Date) {
 export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }: { highlightDates: string[]; checkOutDates?: string[]; events?: CalendarEvent[] }) {
   const [selected, setSelected] = React.useState<string | null>(null);
   const dayEvents = selected ? events.filter((e) => e.date === selected) : [];
-  const [cursor, setCursor] = React.useState(() => new Date());
-  const todayISO = toISODate(new Date());
+  const today = todayISO();
+  const [cursor, setCursor] = React.useState(() => calendarDate(today));
   const highlightSet = React.useMemo(() => new Set(highlightDates), [highlightDates]);
   const checkOutSet = React.useMemo(() => new Set(checkOutDates), [checkOutDates]);
 
@@ -81,8 +78,8 @@ export function MiniCalendar({ highlightDates, checkOutDates = [], events = [] }
         ))}
 
         {weeks.flat().map(({ date, inMonth }, i) => {
-          const iso = toISODate(date);
-          const isToday = iso === todayISO;
+          const iso = calendarDateISO(date);
+          const isToday = iso === today;
           const hasCheckIn = highlightSet.has(iso);
           const hasCheckOut = checkOutSet.has(iso);
           return (

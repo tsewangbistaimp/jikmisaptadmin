@@ -8,6 +8,7 @@ import { Input, Label } from "@/components/ui/input";
 import { PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { daysAgoISO, monthStartISO, nepalDay, nepalDayStart, todayISO } from "@/lib/nepal-time";
 
 // AI Settings (AI assistant, Step 14). Admin only (route is inside AdminRoute,
 // and the database only lets admin change ai_settings or read ai_usage).
@@ -31,16 +32,6 @@ interface Settings {
 interface DayCost {
   day: string;
   cost: number;
-}
-
-/** Nepal is UTC+5:45 all year. */
-const NEPAL_OFFSET_MS = (5 * 60 + 45) * 60 * 1000;
-const nepalDay = (iso: string) => new Date(new Date(iso).getTime() + NEPAL_OFFSET_MS).toISOString().slice(0, 10);
-
-/** Start of this month in Nepal time, as a UTC timestamp. */
-function nepalMonthStartIso(now = new Date()) {
-  const nepal = new Date(now.getTime() + NEPAL_OFFSET_MS);
-  return new Date(Date.UTC(nepal.getUTCFullYear(), nepal.getUTCMonth(), 1) - NEPAL_OFFSET_MS).toISOString();
 }
 
 const usd = (n: number) => `$${n.toFixed(n > 0 && n < 0.1 ? 4 : 2)}`;
@@ -77,9 +68,9 @@ export default function AiSettings() {
   const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const monthStart = nepalMonthStartIso();
-      const thirtyAgo = new Date(Date.now() - 29 * 86_400_000);
-      const since = new Date(Math.min(new Date(monthStart).getTime(), thirtyAgo.getTime() - NEPAL_OFFSET_MS)).toISOString();
+      const monthStart = nepalDayStart(monthStartISO(todayISO()));
+      const thirtyDaysAgo = nepalDayStart(daysAgoISO(29));
+      const since = monthStart < thirtyDaysAgo ? monthStart : thirtyDaysAgo;
 
       const [s, usage, chats, replies] = await Promise.all([
         supabase.from("ai_settings").select("enabled, model, monthly_budget_usd, alert_at_usd, reception_opens, reception_closes, whatsapp_enabled, updated_at").maybeSingle(),
@@ -103,7 +94,7 @@ export default function AiSettings() {
         setOpens(String(row.reception_opens).slice(0, 5));
         setCloses(String(row.reception_closes).slice(0, 5));
       }
-      setMonthCost(usage.filter((u) => u.created_at >= monthStart).reduce((a, u) => a + u.cost_usd, 0));
+      setMonthCost(usage.filter((u) => new Date(u.created_at) >= new Date(monthStart)).reduce((a, u) => a + u.cost_usd, 0));
       setMonthChats(chats.count ?? 0);
       setMonthReplies(replies.count ?? 0);
 
@@ -112,7 +103,7 @@ export default function AiSettings() {
       for (const u of usage) byDay.set(nepalDay(u.created_at), (byDay.get(nepalDay(u.created_at)) ?? 0) + u.cost_usd);
       const list: DayCost[] = [];
       for (let i = 29; i >= 0; i--) {
-        const day = nepalDay(new Date(Date.now() - i * 86_400_000).toISOString());
+        const day = daysAgoISO(i);
         list.push({ day, cost: byDay.get(day) ?? 0 });
       }
       setDays(list.reverse());

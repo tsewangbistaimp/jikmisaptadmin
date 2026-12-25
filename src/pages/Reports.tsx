@@ -1,4 +1,5 @@
 import * as React from "react";
+import { toast } from "sonner";
 import {
   Wallet,
   Receipt,
@@ -27,7 +28,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Input, Label } from "@/components/ui/input";
 import { ExportMenu } from "@/components/ui/export-menu";
@@ -52,6 +53,9 @@ import {
   growthPct,
   type DateRangePreset,
 } from "@/lib/report-helpers";
+import { amountToCollect, isLive, isStay, unpaidAfterCheckout } from "@/lib/money";
+import { addDaysISO, addMonthsISO, calendarDate, calendarDateISO, monthStartISO, nepalDay } from "@/lib/nepal-time";
+import { fetchAll } from "@/lib/fetch-all";
 import type { Room } from "@/lib/database.types";
 
 // ---------------------------------------------------------------------------
@@ -67,6 +71,7 @@ interface ReportBooking {
   check_out: string;
   booking_status: string;
   total_amount: number;
+  advance_paid: number;
   remaining_balance: number;
   created_at: string;
   payment_status: string;
@@ -117,40 +122,62 @@ export default function Reports() {
   const [methodFilter, setMethodFilter] = React.useState("all");
   const [categoryFilter, setCategoryFilter] = React.useState("all");
 
-  const [calendarMonth, setCalendarMonth] = React.useState(() => new Date());
+  const [calendarMonth, setCalendarMonth] = React.useState(() => calendarDate(todayISO()));
   const [selectedDay, setSelectedDay] = React.useState<string | null>(null);
   const [closingDate, setClosingDate] = React.useState(() => todayISO());
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    // Reports must reconcile to the cent, unlike the Dashboard's "recent
-    // trend" feed — so unlike Dashboard.tsx (which windows to the last 200
-    // days), everything here is fetched with no lower date bound. A 10,000
-    // row cap is a generous ceiling for a small apartment's lifetime data;
-    // if this property ever outgrows that, switch to server-side paging.
-    const [roomsRes, bookingsRes, txRes, expensesRes] = await Promise.all([
-      supabase.from("rooms").select("*"),
-      supabase
-        .from("bookings")
-        .select("id, room_id, guest_id, check_in, check_out, booking_status, total_amount, remaining_balance, created_at, payment_status, guest:guests(full_name)")
-        .order("created_at", { ascending: true })
-        .limit(10000),
-      supabase
-        .from("transactions")
-        .select("id, booking_id, amount, created_at, payment_method, transaction_type, booking:bookings(booking_number), guest:guests(full_name)")
-        .order("created_at", { ascending: true })
-        .limit(10000),
-      supabase
-        .from("expenses")
-        .select("id, title, amount, date, payment_method, category:expense_categories(name)")
-        .order("date", { ascending: true })
-        .limit(10000),
-    ]);
+  // The full-page loader shows only the first time; later refreshes are quiet.
+  const hasLoadedOnce = React.useRef(false);
+  const [loadError, setLoadError] = React.useState(false);
 
-    setRooms((roomsRes.data as Room[]) ?? []);
-    setBookings((bookingsRes.data as unknown as ReportBooking[]) ?? []);
-    setTransactions((txRes.data as unknown as ReportTransaction[]) ?? []);
-    setExpenses((expensesRes.data as unknown as ReportExpense[]) ?? []);
+  const load = React.useCallback(async () => {
+    // Reports must reconcile to the cent, unlike the Dashboard's "recent
+    // trend" feed, so everything here is fetched with no lower date bound,
+    // and page by page (one request returns at most 1,000 rows).
+    try {
+      const [roomsRes, allBookings, allTransactions, allExpenses] = await Promise.all([
+        supabase.from("rooms").select("*"),
+        fetchAll<ReportBooking>((from, to) =>
+          supabase
+            .from("bookings")
+            .select(
+              "id, room_id, guest_id, check_in, check_out, booking_status, total_amount, advance_paid, remaining_balance, created_at, payment_status, guest:guests(full_name)"
+            )
+            .order("created_at", { ascending: true })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll<ReportTransaction>((from, to) =>
+          supabase
+            .from("transactions")
+            .select("id, booking_id, amount, created_at, payment_method, transaction_type, booking:bookings(booking_number), guest:guests(full_name)")
+            .order("created_at", { ascending: true })
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAll<ReportExpense>((from, to) =>
+          supabase
+            .from("expenses")
+            .select("id, title, amount, date, payment_method, category:expense_categories(name)")
+            .order("date", { ascending: true })
+            .order("id")
+            .range(from, to)
+        ),
+      ]);
+      if (roomsRes.error) throw new Error(roomsRes.error.message);
+
+      setRooms((roomsRes.data as Room[]) ?? []);
+      setBookings(allBookings);
+      setTransactions(allTransactions);
+      setExpenses(allExpenses);
+      setLoadError(false);
+      hasLoadedOnce.current = true;
+    } catch {
+      // Never show totals from half of the rows. Before the first load there is
+      // nothing to show; after it, keep the last complete numbers.
+      if (hasLoadedOnce.current) toast.error("Couldn't refresh the reports. The numbers shown may be out of date.");
+      else setLoadError(true);
+    }
     setLoading(false);
   }, []);
 
@@ -162,18 +189,35 @@ export default function Reports() {
   // expense change anywhere in the app should update these figures without
   // a manual reload, since this page is meant to be trusted at a glance.
   React.useEffect(() => {
+    // Wait for a burst of changes to settle, then refresh once.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => load(), 600);
+    };
     const channel = supabase
       .channel("reports-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, refresh)
       .subscribe();
     return () => {
+      clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [load]);
 
   if (loading) return <PageLoader />;
+  if (loadError)
+    return (
+      <LoadError
+        message="Couldn't load the reports."
+        onRetry={() => {
+          setLoading(true);
+          load();
+        }}
+      />
+    );
 
   // ---- Fixed today / month / year figures (independent of the filter bar) ----
   const todayRange = getPresetRange("today");
@@ -191,9 +235,8 @@ export default function Reports() {
   const expensesYear = expenseTotal(yearRange.from, yearRange.to);
 
   const today = todayRange.from;
-  const activeBookings = bookings.filter((b) => b.booking_status !== "cancelled");
   const occupiedTodayRoomIds = new Set(
-    activeBookings.filter((b) => b.booking_status !== "checked_out" && b.check_in <= today && b.check_out > today).map((b) => b.room_id)
+    bookings.filter((b) => isLive(b) && b.check_in <= today && b.check_out > today).map((b) => b.room_id)
   );
   const underMaintenanceRooms = rooms.filter((r) => r.status === "maintenance").length;
   const occupiedRooms = rooms.filter((r) => occupiedTodayRoomIds.has(r.id)).length;
@@ -201,8 +244,10 @@ export default function Reports() {
 
   const totalBookings = bookings.length;
   const activeGuests = bookings.filter((b) => b.booking_status === "checked_in").length;
-  const pendingBookings = bookings.filter((b) => Number(b.remaining_balance) > 0 && !["cancelled", "checked_out"].includes(b.booking_status));
-  const pendingAmount = pendingBookings.reduce((s, b) => s + Number(b.remaining_balance), 0);
+  const pendingBookings = bookings.filter((b) => amountToCollect(b) > 0);
+  const pendingAmount = pendingBookings.reduce((s, b) => s + amountToCollect(b), 0);
+  const unpaidLeftBookings = bookings.filter((b) => unpaidAfterCheckout(b) > 0);
+  const unpaidLeftAmount = unpaidLeftBookings.reduce((s, b) => s + unpaidAfterCheckout(b), 0);
 
   // ---- P&L trend series ----
   const n = PL_WINDOW[plGranularity];
@@ -258,7 +303,7 @@ export default function Reports() {
   const yearlyCombinedSeries = yearlyIncomeSeries.map((y, i) => ({ label: y.label, income: y.total, expenses: yearlyExpenseSeries[i]?.total ?? 0 }));
   const yearlyProfitSeries = yearlyIncomeSeries.map((y, i) => ({ label: y.label, total: y.total - (yearlyExpenseSeries[i]?.total ?? 0) }));
 
-  const allTimeRoomAgg = aggregateByRoom(activeBookings);
+  const allTimeRoomAgg = aggregateByRoom(bookings);
   const roomRevenueShare = Array.from(allTimeRoomAgg.values())
     .map((agg) => ({ name: roomById.get(agg.roomId)?.room_number ?? "Unknown", value: agg.revenue }))
     .sort((a, b) => b.value - a.value);
@@ -277,8 +322,8 @@ export default function Reports() {
     .map((n) => ({ value: n, label: n }));
 
   // ---- Calendar tab data ----
-  const monthStart = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, "0")}-01`;
-  const monthEnd = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).toISOString().slice(0, 10);
+  const monthStart = monthStartISO(calendarDateISO(calendarMonth));
+  const monthEnd = addDaysISO(addMonthsISO(monthStart, 1), -1);
   const dailyNet = buildDailyNet(
     transactions,
     (t) => t.created_at,
@@ -289,8 +334,8 @@ export default function Reports() {
     monthStart,
     monthEnd
   );
-  const dayTransactions = selectedDay ? transactions.filter((t) => t.created_at.slice(0, 10) === selectedDay) : [];
-  const dayExpenses = selectedDay ? expenses.filter((e) => e.date.slice(0, 10) === selectedDay) : [];
+  const dayTransactions = selectedDay ? transactions.filter((t) => nepalDay(t.created_at) === selectedDay) : [];
+  const dayExpenses = selectedDay ? expenses.filter((e) => e.date === selectedDay) : [];
 
   // ---- Ledger tab data ----
   // Room/Guest/Category are each only meaningful for one side of the
@@ -325,7 +370,7 @@ export default function Reports() {
   const exportLedgerCsv = () => {
     const header = ["Date", "Type", "Description", "Income", "Expense", "Running Balance", "Payment Method", "Reference", "Guest", "Booking"];
     const rows = ledger.map((r) => [
-      r.date.slice(0, 10),
+      r.date,
       r.type,
       r.description,
       r.income || "",
@@ -364,7 +409,7 @@ export default function Reports() {
           { header: "Booking", key: "booking" },
         ],
         rows: ledger.map((r) => ({
-          date: r.date.slice(0, 10),
+          date: r.date,
           type: r.type,
           description: r.description,
           income: r.income,
@@ -395,7 +440,7 @@ export default function Reports() {
         {
           columns: ["Date", "Type", "Description", "Income", "Expense", "Balance", "Guest/Booking"],
           rows: ledger.map((r) => [
-            r.date.slice(0, 10),
+            r.date,
             r.type,
             r.description,
             r.income ? formatCurrency(r.income) : "—",
@@ -437,6 +482,8 @@ export default function Reports() {
           { metric: "Occupancy Rate Today (%)", value: occupancyRate },
           { metric: "Pending Payments (count)", value: pendingBookings.length },
           { metric: "Pending Payments (amount)", value: pendingAmount },
+          { metric: "Unpaid After Check-out (count)", value: unpaidLeftBookings.length },
+          { metric: "Unpaid After Check-out (amount)", value: unpaidLeftAmount },
         ],
       },
       {
@@ -472,7 +519,7 @@ export default function Reports() {
           date: formatDateTime(t.created_at),
           guest: t.guest?.full_name ?? "",
           booking: t.booking?.booking_number ?? "",
-          amount: Number(t.amount),
+          amount: netTransactionAmount(t),
           method: PAYMENT_METHOD_LABELS[t.payment_method] ?? t.payment_method,
           type: t.transaction_type,
         })),
@@ -543,8 +590,8 @@ export default function Reports() {
   // reflect the live snapshot rather than a historical reconstruction, which
   // is the right behaviour when closing out today but is a known simplification
   // if an admin picks a past date to re-print a closing report.
-  const closingTransactions = transactions.filter((t) => t.created_at.slice(0, 10) === closingDate);
-  const closingExpenses = expenses.filter((e) => e.date.slice(0, 10) === closingDate);
+  const closingTransactions = transactions.filter((t) => nepalDay(t.created_at) === closingDate);
+  const closingExpenses = expenses.filter((e) => e.date === closingDate);
   const closingRevenue = closingTransactions.reduce((s, t) => s + netTransactionAmount(t), 0);
   const closingExpenseTotal = closingExpenses.reduce((s, e) => s + Number(e.amount), 0);
   const closingProfit = closingRevenue - closingExpenseTotal;
@@ -553,10 +600,10 @@ export default function Reports() {
   const closingOnline = closingTransactions
     .filter((t) => t.payment_method === "esewa" || t.payment_method === "khalti")
     .reduce((s, t) => s + netTransactionAmount(t), 0);
-  const closingCheckIns = bookings.filter((b) => b.check_in === closingDate && b.booking_status !== "cancelled");
-  const closingCheckOuts = bookings.filter((b) => b.check_out === closingDate && b.booking_status !== "cancelled");
+  const closingCheckIns = bookings.filter((b) => b.check_in === closingDate && isStay(b));
+  const closingCheckOuts = bookings.filter((b) => b.check_out === closingDate && isStay(b));
   const closingOccupiedRoomIds = new Set(
-    activeBookings.filter((b) => b.booking_status !== "checked_out" && b.check_in <= closingDate && b.check_out > closingDate).map((b) => b.room_id)
+    bookings.filter((b) => isLive(b) && b.check_in <= closingDate && b.check_out > closingDate).map((b) => b.room_id)
   );
   const closingOccupancyRate = rooms.length > 0 ? Math.round((rooms.filter((r) => closingOccupiedRoomIds.has(r.id)).length / rooms.length) * 100) : 0;
 
@@ -575,6 +622,7 @@ export default function Reports() {
           { metric: "Bank Transfer", value: closingBank },
           { metric: "Online (eSewa/Khalti)", value: closingOnline },
           { metric: "Pending Payments (amount)", value: pendingAmount },
+          { metric: "Unpaid After Check-out (amount)", value: unpaidLeftAmount },
           { metric: "Check-ins", value: closingCheckIns.length },
           { metric: "Check-outs", value: closingCheckOuts.length },
           { metric: "Occupancy Rate (%)", value: closingOccupancyRate },
@@ -631,12 +679,13 @@ export default function Reports() {
       sections: [
         {
           title: "Cash Flow Split",
-          columns: ["Cash", "Bank Transfer", "Online (eSewa/Khalti)", "Pending Payments", "Check-ins", "Check-outs"],
+          columns: ["Cash", "Bank Transfer", "Online (eSewa/Khalti)", "Pending Payments", "Unpaid After Check-out", "Check-ins", "Check-outs"],
           rows: [[
             formatCurrency(closingCash),
             formatCurrency(closingBank),
             formatCurrency(closingOnline),
             formatCurrency(pendingAmount),
+            formatCurrency(unpaidLeftAmount),
             String(closingCheckIns.length),
             String(closingCheckOuts.length),
           ]],
@@ -734,8 +783,19 @@ export default function Reports() {
               numeric={pendingBookings.length}
               icon={<AlertCircle className="h-5 w-5" />}
               tone="amber"
-              subtext={`${formatCurrency(pendingAmount)} outstanding`}
+              subtext={`${formatCurrency(pendingAmount)} to collect`}
             />
+            {unpaidLeftAmount > 0 && (
+              <StatCard
+                label="Unpaid after check-out"
+                value={formatCurrency(unpaidLeftAmount)}
+                numeric={unpaidLeftAmount}
+                format={formatCurrency}
+                icon={<AlertCircle className="h-5 w-5" />}
+                tone="rose"
+                subtext={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}`}
+              />
+            )}
           </div>
 
           <Card className="p-5 sm:p-6">
@@ -906,12 +966,12 @@ export default function Reports() {
                   <TBody>
                     {ledger.map((r) => (
                       <TR key={r.id}>
-                        <TD>{r.date.slice(0, 10)}</TD>
+                        <TD>{r.date}</TD>
                         <TD>
                           <Badge tone={r.type === "income" ? "green" : "red"}>{r.type}</Badge>
                         </TD>
                         <TD>{r.description}</TD>
-                        <TD className={r.income ? "text-emerald-600 dark:text-emerald-400 font-medium" : ""}>{r.income ? formatCurrency(r.income) : "—"}</TD>
+                        <TD className={r.income > 0 ? "text-emerald-600 dark:text-emerald-400 font-medium" : r.income < 0 ? "text-rose-600 dark:text-rose-400 font-medium" : ""}>{r.income ? formatCurrency(r.income) : "—"}</TD>
                         <TD className={r.expense ? "text-rose-600 dark:text-rose-400 font-medium" : ""}>{r.expense ? formatCurrency(r.expense) : "—"}</TD>
                         <TD className={cn("font-semibold", r.runningBalance >= 0 ? "text-slate-800 dark:text-slate-200" : "text-rose-600 dark:text-rose-400")}>{formatCurrency(r.runningBalance)}</TD>
                         <TD>{PAYMENT_METHOD_LABELS[r.paymentMethod] ?? r.paymentMethod}</TD>
@@ -961,6 +1021,9 @@ export default function Reports() {
               <StatCard label="Bank Transfer" value={formatCurrency(closingBank)} numeric={closingBank} format={formatCurrency} icon={<Landmark className="h-5 w-5" />} tone="brand" />
               <StatCard label="Online" value={formatCurrency(closingOnline)} numeric={closingOnline} format={formatCurrency} icon={<CreditCard className="h-5 w-5" />} tone="amber" subtext="eSewa / Khalti" />
               <StatCard label="Pending Payments" value={formatCurrency(pendingAmount)} numeric={pendingAmount} format={formatCurrency} icon={<AlertCircle className="h-5 w-5" />} tone="rose" subtext={`${pendingBookings.length} bookings`} />
+              {unpaidLeftAmount > 0 && (
+                <StatCard label="Unpaid after check-out" value={formatCurrency(unpaidLeftAmount)} numeric={unpaidLeftAmount} format={formatCurrency} icon={<AlertCircle className="h-5 w-5" />} tone="rose" subtext={`${unpaidLeftBookings.length} booking${unpaidLeftBookings.length === 1 ? "" : "s"}`} />
+              )}
               <StatCard label="Check-ins" value={closingCheckIns.length} numeric={closingCheckIns.length} icon={<LogIn className="h-5 w-5" />} tone="green" />
               <StatCard label="Check-outs" value={closingCheckOuts.length} numeric={closingCheckOuts.length} icon={<LogOut className="h-5 w-5" />} tone="rose" />
             </div>

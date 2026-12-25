@@ -11,10 +11,15 @@ import type { BookingPriceQuote } from "@/lib/database.types";
 export function useBookingPrice(roomId: string | undefined, checkIn: string, checkOut: string) {
   const [quote, setQuote] = React.useState<BookingPriceQuote | null>(null);
   const [loading, setLoading] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
-    if (!roomId || !checkIn || !checkOut || new Date(checkOut) <= new Date(checkIn)) {
-      setQuote(null);
+    // Never leave the price of other dates on screen while the new one loads.
+    setQuote(null);
+    setFailed(false);
+    if (!roomId || !checkIn || !checkOut || checkOut <= checkIn) {
+      setLoading(false);
       return;
     }
     let cancelled = false;
@@ -24,7 +29,7 @@ export function useBookingPrice(roomId: string | undefined, checkIn: string, che
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          setQuote(null);
+          setFailed(true);
         } else {
           const row = Array.isArray(data) ? data[0] : data;
           setQuote((row as BookingPriceQuote) ?? null);
@@ -34,7 +39,8 @@ export function useBookingPrice(roomId: string | undefined, checkIn: string, che
     return () => {
       cancelled = true;
     };
-  }, [roomId, checkIn, checkOut]);
+  }, [roomId, checkIn, checkOut, attempt]);
 
-  return { quote, loading };
+  const retry = React.useCallback(() => setAttempt((n) => n + 1), []);
+  return { quote, loading, failed, retry };
 }

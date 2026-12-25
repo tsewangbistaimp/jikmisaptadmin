@@ -1,182 +1,101 @@
 // Small client-side aggregation helpers for the dashboard charts.
 // Everything here buckets real rows (bookings/transactions) into time series —
-// no synthetic/fake data.
+// no synthetic/fake data. Every bucket is a Nepal day, week, month or year.
+import {
+  addDaysISO,
+  addMonthsISO,
+  daysAgoISO,
+  formatCalendarDay,
+  monthStartISO,
+  nepalDay,
+  todayISO,
+  weekStartISO,
+} from "@/lib/nepal-time";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { daysAgoISO };
 
-function toDateOnly(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+type Unit = "day" | "week" | "month" | "year";
+
+/** The first day of the bucket that this day falls in. */
+function bucketStart(dateISO: string, unit: Unit) {
+  if (unit === "day") return dateISO;
+  if (unit === "week") return weekStartISO(dateISO);
+  if (unit === "month") return monthStartISO(dateISO);
+  return `${dateISO.slice(0, 4)}-01-01`;
 }
 
-export function daysAgoISO(n: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+function stepBack(startISO: string, unit: Unit, n: number) {
+  if (unit === "day") return addDaysISO(startISO, -n);
+  if (unit === "week") return addDaysISO(startISO, -7 * n);
+  return addMonthsISO(startISO, unit === "month" ? -n : -12 * n);
 }
 
-/** Add `n` days to a YYYY-MM-DD date string and return the result as YYYY-MM-DD. */
-export function addDaysISO(dateISO: string, n: number) {
-  const d = new Date(dateISO + "T00:00:00");
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Count how many items fall on each of the last `days` days, keyed by a date field (YYYY-MM-DD or ISO). */
-export function countByDay<T>(items: T[], dateField: (item: T) => string, days: number) {
+/** Add up `valueField` per bucket for the last `n` buckets, ending with the current one. */
+function sumBy<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, unit: Unit, n: number) {
+  const current = bucketStart(todayISO(), unit);
   const buckets = new Map<string, number>();
-  const today = toDateOnly(new Date());
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today.getTime() - i * DAY_MS);
-    buckets.set(d.toISOString().slice(0, 10), 0);
-  }
+  for (let i = n - 1; i >= 0; i--) buckets.set(stepBack(current, unit, i), 0);
   for (const item of items) {
     const raw = dateField(item);
     if (!raw) continue;
-    const key = raw.slice(0, 10);
-    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+    const key = bucketStart(nepalDay(raw), unit);
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + valueField(item));
   }
-  return Array.from(buckets.entries()).map(([date, count]) => ({
+  return Array.from(buckets.entries()).map(([date, total]) => ({ date, total }));
+}
+
+const one = () => 1;
+
+/** Count how many items fall on each of the last `days` days. */
+export function countByDay<T>(items: T[], dateField: (item: T) => string, days: number) {
+  return sumBy(items, dateField, one, "day", days).map(({ date, total }) => ({
     date,
-    label: new Date(date + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short" }),
-    count,
+    label: formatCalendarDay(date, { weekday: "short" }),
+    count: total,
   }));
 }
 
 /** Sum a numeric field per day for the last `days` days. */
 export function sumByDay<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, days: number) {
-  const buckets = new Map<string, number>();
-  const today = toDateOnly(new Date());
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today.getTime() - i * DAY_MS);
-    buckets.set(d.toISOString().slice(0, 10), 0);
-  }
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const key = raw.slice(0, 10);
-    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + valueField(item));
-  }
-  return Array.from(buckets.entries()).map(([date, total]) => ({
+  return sumBy(items, dateField, valueField, "day", days).map(({ date, total }) => ({
     date,
-    label: new Date(date + "T00:00:00").getDate().toString(),
+    label: String(Number(date.slice(8, 10))),
     total,
   }));
 }
 
-/** Count items per ISO week for the last `weeks` weeks. */
+/** Count items per week (Sun–Sat) for the last `weeks` weeks. */
 export function countByWeek<T>(items: T[], dateField: (item: T) => string, weeks: number) {
-  const today = toDateOnly(new Date());
-  const startOfThisWeek = new Date(today);
-  startOfThisWeek.setDate(today.getDate() - today.getDay());
-
-  const buckets: { start: Date; label: string; count: number }[] = [];
-  for (let i = weeks - 1; i >= 0; i--) {
-    const start = new Date(startOfThisWeek.getTime() - i * 7 * DAY_MS);
-    buckets.push({
-      start,
-      label: start.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
-      count: 0,
-    });
-  }
-
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const d = toDateOnly(new Date(raw));
-    for (const bucket of buckets) {
-      const end = new Date(bucket.start.getTime() + 7 * DAY_MS);
-      if (d >= bucket.start && d < end) {
-        bucket.count += 1;
-        break;
-      }
-    }
-  }
-
-  return buckets.map((b) => ({ label: b.label, count: b.count }));
+  return sumByWeek(items, dateField, one, weeks).map(({ label, total }) => ({ label, count: total }));
 }
 
 /** Count items per calendar month for the last `months` months. */
 export function countByMonth<T>(items: T[], dateField: (item: T) => string, months: number) {
-  const now = new Date();
-  const buckets: { year: number; month: number; label: string; count: number }[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    buckets.push({ year: d.getFullYear(), month: d.getMonth(), label: d.toLocaleDateString("en-GB", { month: "short" }), count: 0 });
-  }
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const d = new Date(raw);
-    const bucket = buckets.find((b) => b.year === d.getFullYear() && b.month === d.getMonth());
-    if (bucket) bucket.count += 1;
-  }
-  return buckets.map((b) => ({ label: b.label, count: b.count }));
+  return sumByMonth(items, dateField, one, months).map(({ label, total }) => ({ label, count: total }));
 }
 
 /** Sum a numeric field per calendar month for the last `months` months. */
 export function sumByMonth<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, months: number) {
-  const now = new Date();
-  const buckets: { year: number; month: number; label: string; total: number }[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    buckets.push({ year: d.getFullYear(), month: d.getMonth(), label: d.toLocaleDateString("en-GB", { month: "short" }), total: 0 });
-  }
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const d = new Date(raw);
-    const bucket = buckets.find((b) => b.year === d.getFullYear() && b.month === d.getMonth());
-    if (bucket) bucket.total += valueField(item);
-  }
-  return buckets.map((b) => ({ label: b.label, total: b.total }));
+  return sumBy(items, dateField, valueField, "month", months).map(({ date, total }) => ({
+    label: formatCalendarDay(date, { month: "short" }),
+    total,
+  }));
 }
 
 export function monthOverMonthChange(current: number, previous: number) {
   if (previous === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - previous) / previous) * 100);
+  return Math.round(((current - previous) / Math.abs(previous)) * 100);
 }
 
-/** Sum a numeric field per ISO week (Sun–Sat) for the last `weeks` weeks. Mirrors countByWeek's bucketing. */
+/** Sum a numeric field per week (Sun–Sat) for the last `weeks` weeks. */
 export function sumByWeek<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, weeks: number) {
-  const today = toDateOnly(new Date());
-  const startOfThisWeek = new Date(today);
-  startOfThisWeek.setDate(today.getDate() - today.getDay());
-
-  const buckets: { start: Date; label: string; total: number }[] = [];
-  for (let i = weeks - 1; i >= 0; i--) {
-    const start = new Date(startOfThisWeek.getTime() - i * 7 * DAY_MS);
-    buckets.push({ start, label: start.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }), total: 0 });
-  }
-
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const d = toDateOnly(new Date(raw));
-    for (const bucket of buckets) {
-      const end = new Date(bucket.start.getTime() + 7 * DAY_MS);
-      if (d >= bucket.start && d < end) {
-        bucket.total += valueField(item);
-        break;
-      }
-    }
-  }
-
-  return buckets.map((b) => ({ label: b.label, total: b.total }));
+  return sumBy(items, dateField, valueField, "week", weeks).map(({ date, total }) => ({
+    label: formatCalendarDay(date, { day: "2-digit", month: "short" }),
+    total,
+  }));
 }
 
 /** Sum a numeric field per calendar year for the last `years` years (inclusive of the current year). */
 export function sumByYear<T>(items: T[], dateField: (item: T) => string, valueField: (item: T) => number, years: number) {
-  const currentYear = new Date().getFullYear();
-  const buckets: { year: number; label: string; total: number }[] = [];
-  for (let i = years - 1; i >= 0; i--) {
-    buckets.push({ year: currentYear - i, label: String(currentYear - i), total: 0 });
-  }
-  for (const item of items) {
-    const raw = dateField(item);
-    if (!raw) continue;
-    const y = new Date(raw).getFullYear();
-    const bucket = buckets.find((b) => b.year === y);
-    if (bucket) bucket.total += valueField(item);
-  }
-  return buckets.map((b) => ({ label: b.label, total: b.total }));
+  return sumBy(items, dateField, valueField, "year", years).map(({ date, total }) => ({ label: date.slice(0, 4), total }));
 }

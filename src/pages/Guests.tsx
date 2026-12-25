@@ -14,7 +14,9 @@ import { Badge } from "@/components/ui/badge";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { InvoiceDialog } from "@/components/bookings/BookingDialogs";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDate, formatDateTime, initials } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, initials } from "@/lib/utils";
+import { amountToCollect, bookingBalance, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
+import { fetchAll } from "@/lib/fetch-all";
 import { bookingStatusTone } from "@/lib/badge-tones";
 import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { guestFormSchema, type GuestFormValues } from "@/lib/schemas";
@@ -30,8 +32,11 @@ export default function Guests() {
   const [invoicing, setInvoicing] = React.useState<BookingWithRelations | null>(null);
 
   const load = React.useCallback(async () => {
-    const { data } = await supabase.from("guests").select("*").order("full_name");
-    setGuests((data as Guest[]) ?? []);
+    try {
+      setGuests(await fetchAll<Guest>((from, to) => supabase.from("guests").select("*").order("full_name").order("id").range(from, to)));
+    } catch {
+      toast.error("Couldn't load the guests. Check your connection and refresh.");
+    }
     setLoading(false);
   }, []);
 
@@ -228,7 +233,8 @@ function GuestProfileDialog({
   const totalSpending = totalPayments - totalRefunded;
 
   const totalVisits = bookings.length;
-  const outstanding = bookings.reduce((s, b) => s + Number(b.remaining_balance), 0);
+  const outstanding = bookings.reduce((s, b) => s + amountToCollect(b), 0);
+  const unpaidLeft = bookings.reduce((s, b) => s + unpaidAfterCheckout(b), 0);
   const current = bookings.find((b) => b.booking_status === "checked_in");
 
   const exportStatementCsv = () => {
@@ -238,7 +244,7 @@ function GuestProfileDialog({
       t.transaction_type,
       bookings.find((b) => b.id === t.booking_id)?.booking_number ?? "",
       PAYMENT_METHOD_LABELS[t.payment_method],
-      t.transaction_type === "refund" ? -t.amount : t.amount,
+      netTransactionAmount(t),
     ]);
     const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -267,7 +273,7 @@ function GuestProfileDialog({
           type: t.transaction_type,
           booking: bookings.find((b) => b.id === t.booking_id)?.booking_number ?? "",
           method: PAYMENT_METHOD_LABELS[t.payment_method],
-          amount: t.transaction_type === "refund" ? -t.amount : t.amount,
+          amount: netTransactionAmount(t),
         })),
       },
     ]);
@@ -280,7 +286,8 @@ function GuestProfileDialog({
       subtitle: `${guest.full_name} · ${guest.phone ?? "—"}`,
       summary: [
         { label: "Total Spending", value: formatCurrency(totalSpending), tone: "positive" },
-        { label: "Outstanding Balance", value: formatCurrency(outstanding), tone: outstanding > 0 ? "negative" : "default" },
+        { label: "Outstanding Balance", value: formatExact(outstanding), tone: outstanding > 0 ? "negative" : "default" },
+        ...(unpaidLeft > 0 ? [{ label: "Unpaid after check-out", value: formatExact(unpaidLeft), tone: "negative" as const }] : []),
         { label: "Total Refunded", value: formatCurrency(totalRefunded) },
         { label: "Total Visits", value: String(totalVisits) },
       ],
@@ -293,7 +300,7 @@ function GuestProfileDialog({
             t.transaction_type,
             bookings.find((b) => b.id === t.booking_id)?.booking_number ?? "",
             PAYMENT_METHOD_LABELS[t.payment_method],
-            formatCurrency(t.transaction_type === "refund" ? -t.amount : t.amount),
+            formatCurrency(netTransactionAmount(t)),
           ]),
         },
         {
@@ -306,7 +313,7 @@ function GuestProfileDialog({
             formatDate(b.check_out),
             formatCurrency(b.total_amount),
             formatCurrency(b.advance_paid),
-            formatCurrency(b.remaining_balance),
+            formatExact(bookingBalance(b)),
             b.booking_status,
           ]),
         },
@@ -328,7 +335,8 @@ function GuestProfileDialog({
         <div className="grid grid-cols-2 gap-3 text-sm">
           <StatBox label="Total Visits" value={String(totalVisits)} />
           <StatBox label="Total Spending" value={formatCurrency(totalSpending)} />
-          <StatBox label="Outstanding Balance" value={formatCurrency(outstanding)} />
+          <StatBox label="Outstanding Balance" value={formatExact(outstanding)} />
+          {unpaidLeft > 0 && <StatBox label="Unpaid after check-out" value={formatExact(unpaidLeft)} />}
           <StatBox label="Current Booking" value={current ? current.booking_number : "None"} />
           {totalRefunded > 0 && <StatBox label="Total Refunded" value={formatCurrency(totalRefunded)} />}
         </div>
@@ -434,7 +442,7 @@ function GuestProfileDialog({
                     <p className="font-medium text-rose-700 dark:text-rose-400">{PAYMENT_METHOD_LABELS[t.payment_method]}</p>
                     <p className="text-xs text-rose-400 dark:text-rose-500">{formatDateTime(t.created_at)}</p>
                   </div>
-                  <p className="font-semibold text-rose-600 dark:text-rose-400">-{formatCurrency(t.amount)}</p>
+                  <p className="font-semibold text-rose-600 dark:text-rose-400">−{formatCurrency(t.amount)}</p>
                 </li>
               ))}
             </ul>

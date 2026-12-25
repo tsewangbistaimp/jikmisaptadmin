@@ -7,9 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
-import { formatCurrency, formatDate, formatDateTime, cn } from "@/lib/utils";
-import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
-import { paymentStatusTone, bookingStatusTone } from "@/lib/badge-tones";
+import { formatCurrency, formatDate, formatDateTime, formatExact, cn } from "@/lib/utils";
+import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { LIVE_STATUSES, amountToCollect, bookingBalance, isCalledOff, isLive, paymentBadge, readAmount, toPaisa } from "@/lib/money";
+import { invoiceContent } from "@/lib/invoice";
+import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
+import { StayPriceChange } from "@/components/bookings/StayPriceChange";
+import { bookingStatusTone } from "@/lib/badge-tones";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 import { WhatsAppInvoiceStatus } from "@/components/bookings/WhatsAppInvoiceStatus";
 import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
@@ -32,6 +36,7 @@ export function BookingDetailDialog({
   onRecordRefund?: (booking: BookingWithRelations) => void;
 }) {
   const [transactions, setTransactions] = React.useState<TransactionWithStaff[]>([]);
+  const [historyFailed, setHistoryFailed] = React.useState(false);
   const [addOns, setAddOns] = React.useState<BookingService[]>([]);
   const [idPhotoUrl, setIdPhotoUrl] = React.useState<string | null>(null);
   const [idPhotoUploading, setIdPhotoUploading] = React.useState(false);
@@ -91,7 +96,9 @@ export function BookingDetailDialog({
       .eq("booking_id", booking.id)
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load payment history: " + error.message);
+        // Never say "no payments" when we do not know: staff check this list
+        // to see if a payment was saved.
+        setHistoryFailed(!!error);
         setTransactions((data as TransactionWithStaff[]) ?? []);
       });
   }, [booking]);
@@ -121,9 +128,7 @@ export function BookingDetailDialog({
           <Badge tone={bookingStatusTone(booking.booking_status)} className="capitalize">
             {booking.booking_status.replace("_", " ")}
           </Badge>
-          <Badge tone={paymentStatusTone(booking.payment_status)} className="capitalize">
-            {booking.payment_status}
-          </Badge>
+          <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
           {canShareMessage(booking) && (
             <Button size="sm" variant="outline" className="ml-auto" onClick={() => setReminding(true)}>
               <Share2 className="h-3.5 w-3.5" /> Share message
@@ -140,9 +145,9 @@ export function BookingDetailDialog({
           <Info label="Check-out" value={formatDate(booking.check_out)} />
           <Info label="Nights" value={String(booking.nights)} />
           <Info label="Source" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
-          <Info label="Total" value={formatCurrency(booking.total_amount)} />
-          <Info label="Paid" value={formatCurrency(booking.advance_paid)} />
-          <Info label="Balance" value={formatCurrency(booking.remaining_balance)} />
+          <Info label="Total" value={formatExact(booking.total_amount)} />
+          <Info label={isCalledOff(booking) ? "Amount kept" : "Paid"} value={formatExact(booking.advance_paid)} />
+          <Info label="Balance" value={formatExact(bookingBalance(booking))} />
           <Info label="Method" value={booking.payment_method ? PAYMENT_METHOD_LABELS[booking.payment_method] : "—"} />
           {booking.discount > 0 && <Info label="Discount" value={formatCurrency(booking.discount)} />}
           {booking.tax > 0 && <Info label="Tax" value={formatCurrency(booking.tax)} />}
@@ -219,7 +224,7 @@ export function BookingDetailDialog({
                   <Undo2 className="h-3.5 w-3.5" /> Refund
                 </button>
               )}
-              {onRecordPayment && booking.remaining_balance > 0 && (booking.booking_status === "confirmed" || booking.booking_status === "checked_in") && (
+              {onRecordPayment && amountToCollect(booking) > 0 && (
                 <button
                   onClick={() => onRecordPayment(booking)}
                   className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
@@ -229,7 +234,14 @@ export function BookingDetailDialog({
               )}
             </div>
           </div>
-          {transactions.length === 0 ? (
+          {historyFailed ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+              <span>Couldn't load the payment history.</span>
+              <Button size="sm" variant="outline" onClick={reloadTransactions}>
+                Try again
+              </Button>
+            </div>
+          ) : transactions.length === 0 ? (
             <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
           ) : (
             <ul className="space-y-2">
@@ -247,8 +259,8 @@ export function BookingDetailDialog({
                       </p>
                     </div>
                     <p className={`shrink-0 font-semibold ${isRefund ? "text-rose-600" : "text-slate-900 dark:text-slate-100"}`}>
-                      {isRefund ? "-" : ""}
-                      {formatCurrency(t.amount)}
+                      {isRefund ? "−" : ""}
+                      {formatExact(t.amount)}
                     </p>
                   </li>
                 );
@@ -288,6 +300,8 @@ export function EditBookingDialog({
   const [checkIn, setCheckIn] = React.useState("");
   const [checkOut, setCheckOut] = React.useState("");
   const [totalAmount, setTotalAmount] = React.useState(0);
+  // The total as it is in the database, to see if this form changes it.
+  const [savedTotal, setSavedTotal] = React.useState(0);
   const [discount, setDiscount] = React.useState(0);
   const [tax, setTax] = React.useState(0);
   const [notes, setNotes] = React.useState("");
@@ -311,6 +325,8 @@ export function EditBookingDialog({
     setCheckIn(booking.check_in);
     setCheckOut(booking.check_out);
     setTotalAmount(booking.total_amount);
+    setSavedTotal(booking.total_amount);
+    setError(null);
     setDiscount(booking.discount ?? 0);
     setTax(booking.tax ?? 0);
     setNotes(booking.notes ?? "");
@@ -390,6 +406,7 @@ export function EditBookingDialog({
 
     setAddOns((prev) => [...prev, inserted as BookingService]);
     setTotalAmount(newTotal);
+    setSavedTotal(newTotal);
     setSelectedServiceId("");
     setCustomName("");
     setCustomPrice("");
@@ -415,6 +432,7 @@ export function EditBookingDialog({
     const newTotal = (result as { total_amount: number }).total_amount;
     setAddOns((prev) => prev.filter((a) => a.id !== item.id));
     setTotalAmount(newTotal);
+    setSavedTotal(newTotal);
     toast.success("Item removed");
     onSaved();
   };
@@ -426,12 +444,12 @@ export function EditBookingDialog({
       setError("Guest name is required");
       return;
     }
-    if (new Date(checkOut) <= new Date(checkIn)) {
+    if (!checkIn || !checkOut || checkOut <= checkIn) {
       setError("Check-out must be after check-in");
       return;
     }
-    if (totalAmount < booking.advance_paid) {
-      setError("Total amount can't be less than the amount already paid");
+    if (toPaisa(totalAmount) < toPaisa(booking.advance_paid)) {
+      setError(`The total can't be less than the ${formatExact(booking.advance_paid)} already paid. Record a refund first, or keep a higher total.`);
       return;
     }
     setSaving(true);
@@ -450,19 +468,31 @@ export function EditBookingDialog({
       }
     }
 
-    const { error } = await supabase
+    // The total is sent only when staff changed it here, and only if nobody
+    // else changed it in the meantime.
+    const totalChanged = toPaisa(totalAmount) !== toPaisa(savedTotal);
+    let update = supabase
       .from("bookings")
       .update({
         check_in: checkIn,
         check_out: checkOut,
-        total_amount: totalAmount,
+        ...(totalChanged && { total_amount: totalAmount }),
         discount: discount || 0,
         tax: tax || 0,
         notes: notes || null,
         booking_source: bookingSource,
       })
       .eq("id", booking.id);
+    if (totalChanged) update = update.eq("total_amount", savedTotal);
+    const { data: changed, error } = await update.select("id");
     setSaving(false);
+    if (!error && changed.length === 0) {
+      setError(
+        "Nothing was changed. The booking may have been changed by someone else, or your account may not be allowed to edit it. Close this and open it again, or ask an admin."
+      );
+      onSaved();
+      return;
+    }
     if (error) {
       if (error.code === "23P01") setError("This room is already booked for the selected dates.");
       else setError(error.message);
@@ -493,10 +523,22 @@ export function EditBookingDialog({
             <Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
           </div>
         </div>
+        {(checkIn !== booking.check_in || checkOut !== booking.check_out) && (
+          <StayPriceChange
+            roomId={booking.room_id}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            oldTotal={savedTotal}
+            paid={booking.advance_paid}
+            extras={addOns.reduce((sum, a) => sum + a.unit_price * a.quantity, 0)}
+            chosenTotal={totalAmount}
+            onUseTotal={setTotalAmount}
+          />
+        )}
         <div>
           <Label>Total Amount</Label>
-          <Input type="number" min={0} value={totalAmount} onChange={(e) => setTotalAmount(Number(e.target.value))} />
-          <p className="mt-1.5 text-xs text-slate-400">Updates automatically when you add or remove an item below.</p>
+          <Input type="number" min={0} step="0.01" value={totalAmount} onChange={(e) => setTotalAmount(Number(e.target.value))} />
+          <p className="mt-1.5 text-xs text-slate-400">Updates automatically when you add or remove an item below. Changing the dates does not change it.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -631,121 +673,203 @@ export function EditBookingDialog({
 }
 
 // ---------------------------------------------------------------------------
+// Small pieces shared by the money dialogs below
+// ---------------------------------------------------------------------------
+function PaymentMethodSelect({ label, value, onChange }: { label: string; value: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <Select value={value} onChange={(e) => onChange(e.target.value as PaymentMethod)} aria-label={label}>
+        {Object.entries(PAYMENT_METHOD_LABELS).map(([method, name]) => (
+          <option key={method} value={method}>
+            {name}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
+}
+
+/** Shown when the answer to a save never came. The save button is gone on
+ *  purpose: sending it again could record the money twice. */
+function MaybeSavedNotice({ onOpenHistory, onClose }: { onOpenHistory?: () => void; onClose: () => void }) {
+  return (
+    <div className="space-y-4" role="alert">
+      <div className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+        <p className="font-semibold">We lost the connection.</p>
+        <p className="mt-0.5">{MAYBE_SAVED_MESSAGE}</p>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+        {onOpenHistory && <Button onClick={onOpenHistory}>Open payment history</Button>}
+      </div>
+    </div>
+  );
+}
+
+const statusText = (status: string) => (BOOKING_STATUS_LABELS[status] ?? status).toLowerCase();
+const saveTimeout = () => AbortSignal.timeout(SAVE_TIMEOUT_MS);
+
+// ---------------------------------------------------------------------------
 // Checkout
 // ---------------------------------------------------------------------------
 export function CheckoutDialog({
   booking,
   onClose,
   onDone,
+  onOpenHistory,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onDone: () => void;
+  onOpenHistory?: (booking: BookingWithRelations) => void;
 }) {
-  const [amount, setAmount] = React.useState(0);
+  const [amount, setAmount] = React.useState("");
   const [method, setMethod] = React.useState<PaymentMethod>("cash");
   const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [maybeSaved, setMaybeSaved] = React.useState(false);
+  // The payment already saved by this dialog. When the check-out itself then
+  // fails, the next try must only finish the check-out.
+  const [paidNow, setPaidNow] = React.useState<number | null>(null);
 
   React.useEffect(() => {
-    if (booking) setAmount(booking.remaining_balance);
+    if (!booking) return;
+    setAmount(String(bookingBalance(booking)));
+    setError(null);
+    setMaybeSaved(false);
+    setPaidNow(null);
   }, [booking]);
 
   if (!booking) return null;
 
-  const confirmCheckout = async () => {
-    if (!Number.isFinite(amount) || amount < 0) {
-      toast.error("Enter a valid amount (0 or more)");
-      return;
+  const balance = bookingBalance(booking);
+  const close = () => {
+    if (!saving) onClose();
+  };
+
+  const finish = () => {
+    toast.success(`${booking.guest?.full_name ?? "Guest"} checked out`);
+    onDone();
+    onClose();
+  };
+
+  const run = async () => {
+    let payNow = 0;
+    if (paidNow === null && balance > 0) {
+      const read = readAmount(amount, balance, `Amount can't exceed the balance of ${formatExact(balance)}`, { allowZero: true });
+      if (read.error !== null) return setError(read.error);
+      payNow = read.amount;
     }
-    setSaving(true);
-    let paymentRecorded = false;
-    try {
-      // The final payment goes through the record_payment() database
-      // function, the same one the Record Payment dialog uses. It locks the
-      // booking, rejects amounts larger than the remaining balance, inserts
-      // the transaction and updates advance_paid/payment_status in one
-      // atomic step, so the browser never calculates or writes money totals.
-      if (amount > 0) {
-        const { error: paymentError } = await supabase.rpc("record_payment", {
+
+    // Check the booking as it is right now, before any money is recorded.
+    const fresh = await supabase.from("bookings").select("booking_status, advance_paid").eq("id", booking.id).abortSignal(saveTimeout()).maybeSingle();
+    if (fresh.error) return setError("Couldn't check the booking, so nothing was saved now. Check your connection and try again.");
+    if (!fresh.data) return setError("This booking no longer exists.");
+    if (fresh.data.booking_status === "checked_out") return finish();
+    if (!isLive(fresh.data)) {
+      onDone();
+      return setError(`This booking is now ${statusText(fresh.data.booking_status)}, so it can't be checked out. Nothing was changed.`);
+    }
+    if (payNow > 0 && toPaisa(fresh.data.advance_paid) !== toPaisa(booking.advance_paid)) {
+      onDone();
+      return setError("The payments on this booking have just changed. Close this and open Check out again to see the new balance.");
+    }
+
+    // The final payment goes through the record_payment() database function,
+    // the same one the Record Payment dialog uses. It locks the booking,
+    // rejects too much, and saves the payment and the new totals in one step.
+    if (payNow > 0) {
+      const payment = await supabase
+        .rpc("record_payment", {
           p_booking_id: booking.id,
-          p_amount: amount,
+          p_amount: payNow,
           p_payment_method: method,
           p_notes: "Final payment at checkout",
-        });
-        if (paymentError) throw paymentError;
-        paymentRecorded = true;
-      }
-
-      // Only the stay status changes here; no money columns are written.
-      const { error: bookingError } = await supabase
-        .from("bookings")
-        .update({ booking_status: "checked_out" })
-        .eq("id", booking.id);
-      if (bookingError) throw bookingError;
-
-      // Room availability is calculated from booking dates, so once a
-      // booking is checked out it no longer blocks any future date range —
-      // no room status needs to change here.
-
-      toast.success(`${booking.guest?.full_name} checked out`);
-      if (paymentRecorded) notifyPaymentOnWhatsApp(booking);
-      onDone();
-      onClose();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : (err as { message?: string })?.message ?? "Checkout failed";
-      if (paymentRecorded) {
-        // The payment is safely saved; only the status change failed.
-        // Refresh so the list shows the new balance, and let staff retry.
-        toast.error(`Payment was recorded, but checkout did not finish: ${message}. Please try Checkout again.`);
+        })
+        .abortSignal(saveTimeout());
+      if (isUnconfirmed(payment)) {
+        setMaybeSaved(true);
         onDone();
-      } else {
-        toast.error(message);
+        return;
       }
-    } finally {
-      setSaving(false);
+      if (payment.error) return setError(payment.error.message);
+      setPaidNow(payNow);
+      notifyPaymentOnWhatsApp(booking);
     }
+
+    // Only the stay status changes here. The status is checked again at the
+    // moment of saving, and .select() tells us if a row really changed.
+    const saved = await supabase
+      .from("bookings")
+      .update({ booking_status: "checked_out" })
+      .eq("id", booking.id)
+      .in("booking_status", [...LIVE_STATUSES])
+      .select("id")
+      .abortSignal(saveTimeout());
+    if (!saved.error && saved.data.length > 0) return finish();
+
+    onDone();
+    if (saved.error) {
+      return setError(isUnconfirmed(saved) ? "We lost the connection before the check-out was confirmed. Try again." : saved.error.message);
+    }
+    const now = await supabase.from("bookings").select("booking_status").eq("id", booking.id).maybeSingle();
+    if (now.data?.booking_status === "checked_out") return finish();
+    setError(
+      now.data && isLive(now.data)
+        ? "The booking was not checked out. Your account may not be allowed to change this booking. Ask an admin to check it out."
+        : "The booking was not checked out, because it was changed by someone else. Close this and look at it again."
+    );
+  };
+
+  const confirmCheckout = async () => {
+    setSaving(true);
+    setError(null);
+    await run();
+    setSaving(false);
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Confirm Checkout" description={booking.booking_number} className="max-w-sm">
-      <div className="space-y-4">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number}
-        </p>
+    <Dialog open={!!booking} onClose={close} title="Confirm Checkout" description={booking.booking_number} className="max-w-sm">
+      {maybeSaved ? (
+        <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {booking.guest?.full_name} · Room {booking.room?.room_number}
+          </p>
 
-        {booking.remaining_balance > 0 ? (
-          <>
-            <div>
-              <Label>Collect Remaining Payment</Label>
-              <Input type="number" min={0} max={booking.remaining_balance} value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
-              <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Outstanding balance: {formatCurrency(booking.remaining_balance)}</p>
-            </div>
-            {amount > 0 && (
+          {paidNow !== null ? (
+            <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-500/10 dark:text-green-400">
+              The payment of {formatExact(paidNow)} is saved. It will not be recorded again.
+            </p>
+          ) : balance > 0 ? (
+            <>
               <div>
-                <Label>Payment Method</Label>
-                <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                  {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
+                <Label htmlFor="checkout-amount">Collect Remaining Payment</Label>
+                <Input id="checkout-amount" type="number" inputMode="decimal" min={0} max={balance} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">Full balance: {formatExact(balance)}</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Enter 0 if the guest pays nothing now. The rest is shown as "Unpaid after check-out".</p>
               </div>
-            )}
-          </>
-        ) : (
-          <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
-        )}
+              {Number(amount) > 0 && <PaymentMethodSelect label="Payment Method" value={method} onChange={setMethod} />}
+            </>
+          ) : (
+            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
+          )}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={confirmCheckout} loading={saving}>
-            Confirm Checkout
-          </Button>
+          <FieldError message={error ?? undefined} />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={close} disabled={saving}>
+              {paidNow !== null ? "Close" : "Cancel"}
+            </Button>
+            <Button onClick={confirmCheckout} loading={saving}>
+              {paidNow !== null ? "Finish check-out" : "Confirm Checkout"}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </Dialog>
   );
 }
@@ -755,81 +879,106 @@ export function CheckoutDialog({
 // and doesn't want the rest). All server-side validation and totals happen
 // inside cancel_booking(): the room is freed immediately (a 'cancelled'
 // booking no longer blocks the no_overlapping_room_bookings exclusion
-// constraint), and whatever was already paid stays as non-refundable
-// revenue — total_amount is clipped down to advance_paid so the remaining
-// balance is waived, not owed. This does not refund anything; use the
-// separate Refund action for that.
+// constraint), and whatever was already paid stays as income. This never
+// refunds anything: when money was paid, the next step offers the separate
+// Refund action.
 // ---------------------------------------------------------------------------
 export function CancelBookingDialog({
   booking,
   onClose,
   onDone,
+  onRecordRefund,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onDone: () => void;
+  onRecordRefund?: (booking: BookingWithRelations) => void;
 }) {
   const [reason, setReason] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // The booking as the server returned it after cancelling.
+  const [cancelled, setCancelled] = React.useState<BookingWithRelations | null>(null);
 
   React.useEffect(() => {
     setReason("");
     setError(null);
+    setCancelled(null);
   }, [booking]);
 
   if (!booking) return null;
 
+  const room = booking.room?.room_number ?? "—";
+  const close = () => {
+    if (!saving) onClose();
+  };
+
   const confirmCancel = async () => {
     setError(null);
     setSaving(true);
-    const { error: rpcError } = await supabase.rpc("cancel_booking", {
-      p_booking_id: booking.id,
-      p_reason: reason.trim() || null,
-    });
+    const result = await supabase
+      .rpc("cancel_booking", { p_booking_id: booking.id, p_reason: reason.trim() || null })
+      .abortSignal(saveTimeout());
     setSaving(false);
-    if (rpcError) {
-      setError(rpcError.message);
+    if (isUnconfirmed(result)) {
+      setError("We lost the connection. The booking may already be cancelled. Close this and check its status first.");
+      onDone();
       return;
     }
-    toast.success(`${booking.booking_number} cancelled — room is now free for those dates`);
+    if (result.error) {
+      setError(result.error.message);
+      return;
+    }
     onDone();
+    const after = { ...booking, ...(result.data as Partial<BookingWithRelations>) };
+    if (after.advance_paid > 0 && onRecordRefund) {
+      setCancelled(after);
+      return;
+    }
+    toast.success(`${booking.booking_number} cancelled. Room ${room} is free.`);
     onClose();
   };
 
+  if (cancelled && onRecordRefund) {
+    return (
+      <Dialog open onClose={onClose} title="Booking cancelled" description={booking.booking_number} className="max-w-sm">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Room {room} is free. {formatExact(cancelled.advance_paid)} is kept as income. If you give money back, record it as a refund now.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Done
+            </Button>
+            <Button onClick={() => onRecordRefund(cancelled)}>
+              <Undo2 className="h-4 w-4" /> Record a refund
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
-    <Dialog open={!!booking} onClose={onClose} title={`Cancel ${booking.booking_number}?`} className="max-w-sm">
+    <Dialog open={!!booking} onClose={close} title={`Cancel ${booking.booking_number}?`} className="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number} · {formatDate(booking.check_in)} – {formatDate(booking.check_out)}
-        </p>
-
-        <div className="space-y-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-sm">
-          <p className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-            <span>Already paid (kept as revenue)</span>
-            <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(booking.advance_paid)}</span>
-          </p>
-          {booking.remaining_balance > 0 && (
-            <p className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-              <span>Remaining balance (will be waived)</span>
-              <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(booking.remaining_balance)}</span>
-            </p>
-          )}
-        </div>
-
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          The room becomes available for these dates immediately. This does not refund anything already paid — the payment is treated as
-          non-refundable and stays in revenue. Use Refund separately if money actually needs to go back.
+          {booking.guest?.full_name} · Room {room} · {formatDate(booking.check_in)} – {formatDate(booking.check_out)}
         </p>
 
         <div>
-          <Label>Reason (optional)</Label>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Guest checked out early, staying 2 of 5 nights" />
+          <Label htmlFor="cancel-reason">Reason (optional)</Label>
+          <Textarea id="cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Guest left early, after 2 of 5 nights" />
         </div>
+
+        <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          Room {room} becomes free. The {formatExact(booking.advance_paid)} already paid is kept as income. If you give money back, record a
+          refund as well. This cannot be undone.
+        </p>
 
         <FieldError message={error ?? undefined} />
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={close} disabled={saving}>
             Back
           </Button>
           <Button variant="destructive" onClick={confirmCancel} loading={saving}>
@@ -851,111 +1000,130 @@ export function RecordPaymentDialog({
   booking,
   onClose,
   onDone,
+  onOpenHistory,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onDone: () => void;
+  onOpenHistory?: (booking: BookingWithRelations) => void;
 }) {
-  const [amount, setAmount] = React.useState(0);
+  const [amount, setAmount] = React.useState("");
   const [method, setMethod] = React.useState<PaymentMethod>("cash");
   const [notes, setNotes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [maybeSaved, setMaybeSaved] = React.useState(false);
+  const [refunded, setRefunded] = React.useState(0);
 
   React.useEffect(() => {
-    if (booking) {
-      setAmount(booking.remaining_balance);
-      setNotes("");
-      setError(null);
-    }
+    if (!booking) return;
+    setAmount("");
+    setNotes("");
+    setError(null);
+    setMaybeSaved(false);
+    setRefunded(0);
+    // Fill in the full balance, but not after a refund: one tap would then
+    // record the refunded money as paid again.
+    let stale = false;
+    supabase
+      .from("transactions")
+      .select("amount")
+      .eq("booking_id", booking.id)
+      .eq("transaction_type", "refund")
+      .then(({ data, error: loadError }) => {
+        if (stale || loadError) return;
+        const total = (data ?? []).reduce((sum, t) => sum + Number(t.amount), 0);
+        setRefunded(total);
+        if (total === 0) setAmount((typed) => typed || String(bookingBalance(booking)));
+      });
+    return () => {
+      stale = true;
+    };
   }, [booking]);
 
   if (!booking) return null;
 
-  const fullyPaid = booking.remaining_balance <= 0;
+  const balance = bookingBalance(booking);
+  const fullyPaid = balance <= 0;
+  const close = () => {
+    if (!saving) onClose();
+  };
 
   const submit = async () => {
-    setError(null);
-    if (!amount || amount <= 0) {
-      setError("Enter an amount greater than zero");
-      return;
-    }
-    if (amount > booking.remaining_balance) {
-      setError(`Amount can't exceed the remaining balance of ${formatCurrency(booking.remaining_balance)}`);
-      return;
-    }
+    const read = readAmount(amount, balance, `Amount can't exceed the balance of ${formatExact(balance)}`);
+    setError(read.error);
+    if (read.error !== null) return;
     setSaving(true);
-    const { error: rpcError } = await supabase.rpc("record_payment", {
-      p_booking_id: booking.id,
-      p_amount: amount,
-      p_payment_method: method,
-      p_notes: notes || null,
-    });
+    const result = await supabase
+      .rpc("record_payment", {
+        p_booking_id: booking.id,
+        p_amount: read.amount,
+        p_payment_method: method,
+        p_notes: notes || null,
+      })
+      .abortSignal(saveTimeout());
     setSaving(false);
-    if (rpcError) {
-      setError(rpcError.message);
+    if (isUnconfirmed(result)) {
+      setMaybeSaved(true);
+      onDone();
       return;
     }
-    toast.success(`Payment of ${formatCurrency(amount)} recorded`);
+    if (result.error) {
+      setError(result.error.message);
+      return;
+    }
+    toast.success(`Payment of ${formatExact(read.amount)} recorded`);
     notifyPaymentOnWhatsApp(booking);
     onDone();
     onClose();
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Record Payment" description={booking.booking_number} className="max-w-sm">
-      <div className="space-y-4">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number}
-        </p>
+    <Dialog open={!!booking} onClose={close} title="Record Payment" description={booking.booking_number} className="max-w-sm">
+      {maybeSaved ? (
+        <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {booking.guest?.full_name} · Room {booking.room?.room_number}
+          </p>
 
-        {fullyPaid ? (
-          <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
-        ) : (
-          <>
-            <div>
-              <Label>Amount</Label>
-              <Input
-                type="number"
-                min={0}
-                max={booking.remaining_balance}
-                step="0.01"
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value))}
-              />
-              <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                Outstanding balance: {formatCurrency(booking.remaining_balance)}
-              </p>
-            </div>
-            <div>
-              <Label>Payment Method</Label>
-              <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label>Notes (optional)</Label>
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Paid remaining balance in cash" />
-            </div>
-            <FieldError message={error ?? undefined} />
-          </>
-        )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
-            {fullyPaid ? "Close" : "Cancel"}
-          </Button>
-          {!fullyPaid && (
-            <Button onClick={submit} loading={saving}>
-              <Wallet className="h-4 w-4" /> Record Payment
-            </Button>
+          {fullyPaid ? (
+            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
+          ) : (
+            <>
+              {refunded > 0 && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  {formatExact(refunded)} was refunded on this booking. Record a payment only if the guest has paid again. If the stay is over,
+                  cancel the booking instead.
+                </p>
+              )}
+              <div>
+                <Label htmlFor="payment-amount">Amount</Label>
+                <Input id="payment-amount" type="number" inputMode="decimal" min={0} max={balance} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Balance: {formatExact(balance)}</p>
+              </div>
+              <PaymentMethodSelect label="Payment Method" value={method} onChange={setMethod} />
+              <div>
+                <Label htmlFor="payment-notes">Notes (optional)</Label>
+                <Textarea id="payment-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Paid remaining balance in cash" />
+              </div>
+              <FieldError message={error ?? undefined} />
+            </>
           )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={close} disabled={saving}>
+              {fullyPaid ? "Close" : "Cancel"}
+            </Button>
+            {!fullyPaid && (
+              <Button onClick={submit} loading={saving}>
+                <Wallet className="h-4 w-4" /> Record Payment
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </Dialog>
   );
 }
@@ -964,101 +1132,116 @@ export function RecordPaymentDialog({
 // Record a refund against a booking — the mirror of RecordPaymentDialog.
 // All validation (can't refund more than was actually paid) happens inside
 // the record_refund() Postgres function; this dialog just collects input.
+// It only records the refund: staff send the money themselves.
 // ---------------------------------------------------------------------------
 export function RefundDialog({
   booking,
   onClose,
   onDone,
+  onOpenHistory,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onDone: () => void;
+  onOpenHistory?: (booking: BookingWithRelations) => void;
 }) {
-  const [amount, setAmount] = React.useState(0);
+  const [amount, setAmount] = React.useState("");
   const [method, setMethod] = React.useState<PaymentMethod>("cash");
   const [notes, setNotes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [maybeSaved, setMaybeSaved] = React.useState(false);
 
   React.useEffect(() => {
-    if (booking) {
-      setAmount(booking.advance_paid);
-      setNotes("");
-      setError(null);
-    }
+    setAmount("");
+    setNotes("");
+    setError(null);
+    setMaybeSaved(false);
   }, [booking]);
 
   if (!booking) return null;
 
+  const paid = Number(booking.advance_paid);
+  const close = () => {
+    if (!saving) onClose();
+  };
+
   const submit = async () => {
-    setError(null);
-    if (!amount || amount <= 0) {
-      setError("Enter an amount greater than zero");
-      return;
-    }
-    if (amount > booking.advance_paid) {
-      setError(`Amount can't exceed the amount paid (${formatCurrency(booking.advance_paid)})`);
-      return;
-    }
+    const read = readAmount(amount, paid, `Amount can't exceed the amount paid (${formatExact(paid)})`);
+    setError(read.error);
+    if (read.error !== null) return;
     setSaving(true);
-    const { error: rpcError } = await supabase.rpc("record_refund", {
-      p_booking_id: booking.id,
-      p_amount: amount,
-      p_payment_method: method,
-      p_notes: notes || null,
-    });
+    const result = await supabase
+      .rpc("record_refund", {
+        p_booking_id: booking.id,
+        p_amount: read.amount,
+        p_payment_method: method,
+        p_notes: notes || null,
+      })
+      .abortSignal(saveTimeout());
     setSaving(false);
-    if (rpcError) {
-      setError(rpcError.message);
+    if (isUnconfirmed(result)) {
+      setMaybeSaved(true);
+      onDone();
       return;
     }
-    toast.success(`Refund of ${formatCurrency(amount)} recorded`);
+    if (result.error) {
+      setError(result.error.message);
+      return;
+    }
+    toast.success(`Refund of ${formatExact(read.amount)} recorded`);
     onDone();
     onClose();
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Record Refund" description={booking.booking_number} className="max-w-sm">
-      <div className="space-y-4">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number}
-        </p>
-        <div>
-          <Label>Refund Amount</Label>
-          <Input
-            type="number"
-            min={0}
-            max={booking.advance_paid}
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(Number(e.target.value))}
-          />
-          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Amount paid so far: {formatCurrency(booking.advance_paid)}</p>
+    <Dialog open={!!booking} onClose={close} title="Record Refund" description={booking.booking_number} className="max-w-sm">
+      {maybeSaved ? (
+        <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {booking.guest?.full_name} · Room {booking.room?.room_number}
+          </p>
+          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+            Send the money yourself, then record it here.
+          </p>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="refund-amount">Refund Amount</Label>
+              <button
+                type="button"
+                onClick={() => setAmount(String(paid))}
+                className="mb-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
+              >
+                Refund everything
+              </button>
+            </div>
+            <Input id="refund-amount" type="number" inputMode="decimal" min={0} max={paid} step="0.01" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Amount paid: {formatExact(paid)}</p>
+          </div>
+          {(isLive(booking) || booking.booking_status === "checked_out") && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+              The guest will owe this amount again.{" "}
+              {isLive(booking) ? "To end the stay, cancel the booking as well." : 'It will be shown as "Unpaid after check-out".'}
+            </p>
+          )}
+          <PaymentMethodSelect label="Refund Method" value={method} onChange={setMethod} />
+          <div>
+            <Label htmlFor="refund-notes">Reason (optional)</Label>
+            <Textarea id="refund-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Early checkout, guest complaint" />
+          </div>
+          <FieldError message={error ?? undefined} />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={close} disabled={saving}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={submit} loading={saving}>
+              <Undo2 className="h-4 w-4" /> Record Refund
+            </Button>
+          </div>
         </div>
-        <div>
-          <Label>Refund Method</Label>
-          <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-            {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label>Reason (optional)</Label>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Early checkout, guest complaint" />
-        </div>
-        <FieldError message={error ?? undefined} />
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={submit} loading={saving}>
-            <Undo2 className="h-4 w-4" /> Record Refund
-          </Button>
-        </div>
-      </div>
+      )}
     </Dialog>
   );
 }
@@ -1183,19 +1366,28 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
   const [addOns, setAddOns] = React.useState<BookingService[]>([]);
   const [refundTotal, setRefundTotal] = React.useState(0);
   const [downloadingInvoice, setDownloadingInvoice] = React.useState(false);
+  const [loadedParts, setLoadedParts] = React.useState(0);
+  const ready = loadedParts === 2;
 
   React.useEffect(() => {
     if (!booking) return;
     // Both feed into the printed invoice total, so a failed fetch here isn't
     // cosmetic — it could print a financial document that's missing add-ons
-    // or a refund deduction. Surface it instead of silently printing wrong.
+    // or a refund deduction. So block printing until both have loaded.
+    setAddOns([]);
+    setRefundTotal(0);
+    setLoadedParts(0);
+    const loaded = () => setLoadedParts((n) => n + 1);
+    let stale = false;
     supabase
       .from("booking_services")
       .select("*")
       .eq("booking_id", booking.id)
       .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load add-ons for the invoice: " + error.message);
+        if (stale) return;
+        if (error) return void toast.error("Couldn't load add-ons for the invoice: " + error.message);
         setAddOns((data as BookingService[]) ?? []);
+        loaded();
       });
     supabase
       .from("transactions")
@@ -1203,23 +1395,19 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
       .eq("booking_id", booking.id)
       .eq("transaction_type", "refund")
       .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load refund total for the invoice: " + error.message);
+        if (stale) return;
+        if (error) return void toast.error("Couldn't load refund total for the invoice: " + error.message);
         setRefundTotal((data ?? []).reduce((s, t) => s + Number(t.amount), 0));
+        loaded();
       });
+    return () => {
+      stale = true;
+    };
   }, [booking]);
 
   if (!booking) return null;
 
-  const addOnsTotal = addOns.reduce((sum, a) => sum + a.unit_price * a.quantity, 0);
-  const roomCharge = Math.max(booking.total_amount - addOnsTotal, 0);
-  const ratePerNight = booking.nights > 0 ? roomCharge / booking.nights : roomCharge;
-  // "Net revenue" — total charged minus discount minus anything refunded back
-  // to the guest. There's no per-booking cost basis tracked in this system
-  // (no room-cost or allocated-expense data), so this is an honest revenue
-  // figure rather than a fabricated profit/margin number.
-  const netRevenue = booking.total_amount - booking.discount - refundTotal;
-
-  const isPaidInFull = booking.remaining_balance <= 0;
+  const invoice = invoiceContent(booking, addOns, refundTotal);
 
   const downloadInvoiceAsPdf = async () => {
     if (downloadingInvoice) return;
@@ -1269,8 +1457,8 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
             <Info label="Issue Date" value={formatDate(booking.created_at)} />
             <Info label="Source" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
           </div>
-          <Badge tone={isPaidInFull ? "green" : paymentStatusTone(booking.payment_status)} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide">
-            {isPaidInFull ? "Paid in Full" : booking.payment_status === "partial" ? "Partially Paid" : "Unpaid"}
+          <Badge tone={invoice.status.tone} className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide">
+            {invoice.status.label}
           </Badge>
         </div>
 
@@ -1308,18 +1496,11 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              <tr>
-                <td className="px-3 py-2.5 text-slate-700">
-                  Room Charge <span className="text-xs text-slate-400">({formatCurrency(ratePerNight)}/night)</span>
-                </td>
-                <td className="px-3 py-2.5 text-center text-slate-500">{booking.nights}</td>
-                <td className="px-3 py-2.5 text-right font-medium text-slate-800">{formatCurrency(roomCharge)}</td>
-              </tr>
-              {addOns.map((a, i) => (
-                <tr key={a.id} className={i % 2 === 0 ? undefined : "bg-slate-50/60"}>
-                  <td className="px-3 py-2.5 text-slate-700">{a.name}</td>
-                  <td className="px-3 py-2.5 text-center text-slate-500">{a.quantity}</td>
-                  <td className="px-3 py-2.5 text-right font-medium text-slate-800">{formatCurrency(a.unit_price * a.quantity)}</td>
+              {invoice.charges.map((c, i) => (
+                <tr key={i} className={i % 2 === 0 ? undefined : "bg-slate-50/60"}>
+                  <td className="px-3 py-2.5 text-slate-700">{c.description}</td>
+                  <td className="px-3 py-2.5 text-center text-slate-500">{c.quantity}</td>
+                  <td className="px-3 py-2.5 text-right font-medium text-slate-800">{formatExact(c.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -1329,47 +1510,26 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
         {/* Totals */}
         <div className="mt-5 flex justify-end">
           <div className="w-full max-w-xs space-y-1.5">
-            {booking.discount > 0 && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Discount</span>
-                <span className="font-medium text-slate-800">-{formatCurrency(booking.discount)}</span>
+            {invoice.lines.map((l) => (
+              <div key={l.label} className="flex justify-between">
+                <span className="text-slate-500">{l.label}</span>
+                <span className={cn("font-medium", l.minus && l.refund ? "text-rose-600" : "text-slate-800")}>
+                  {l.minus ? "−" : ""}
+                  {formatExact(l.amount)}
+                </span>
               </div>
-            )}
-            {booking.tax > 0 && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Tax</span>
-                <span className="font-medium text-slate-800">+{formatCurrency(booking.tax)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-slate-500">Total Amount</span>
-              <span className="font-medium text-slate-800">{formatCurrency(booking.total_amount)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Amount Paid</span>
-              <span className="font-medium text-slate-800">{formatCurrency(booking.advance_paid)}</span>
-            </div>
-            {refundTotal > 0 && (
-              <div className="flex justify-between">
-                <span className="text-slate-500">Refunded</span>
-                <span className="font-medium text-rose-600">-{formatCurrency(refundTotal)}</span>
-              </div>
-            )}
+            ))}
             <div
               className={cn(
                 "mt-2 flex items-center justify-between rounded-lg px-3 py-2.5 text-base font-semibold",
-                isPaidInFull ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                invoice.balance <= 0 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
               )}
             >
               <span className="flex items-center gap-1.5">
-                {isPaidInFull && <CheckCircle2 className="h-4 w-4" />}
-                {isPaidInFull ? "Paid in Full" : "Balance Due"}
+                {invoice.balance <= 0 && <CheckCircle2 className="h-4 w-4" />}
+                Balance due
               </span>
-              <span>{isPaidInFull ? formatCurrency(0) : formatCurrency(booking.remaining_balance)}</span>
-            </div>
-            <div className="flex justify-between pt-1 text-xs text-slate-400">
-              <span>Net Revenue (after discount &amp; refunds)</span>
-              <span>{formatCurrency(netRevenue)}</span>
+              <span>{formatExact(invoice.balance)}</span>
             </div>
           </div>
         </div>
@@ -1385,10 +1545,10 @@ export function InvoiceDialog({ booking, onClose }: { booking: BookingWithRelati
         <Button variant="outline" onClick={onClose}>
           Close
         </Button>
-        <Button variant="outline" onClick={downloadInvoiceAsPdf} loading={downloadingInvoice}>
+        <Button variant="outline" onClick={downloadInvoiceAsPdf} loading={downloadingInvoice} disabled={!ready}>
           <Download className="h-4 w-4" /> Download PDF
         </Button>
-        <Button onClick={() => window.print()}>
+        <Button onClick={() => window.print()} disabled={!ready}>
           <Printer className="h-4 w-4" /> Print
         </Button>
       </div>
