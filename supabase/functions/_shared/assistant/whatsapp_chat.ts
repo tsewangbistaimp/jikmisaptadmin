@@ -12,7 +12,8 @@
 //   2. Reception has taken over: stay quiet, mark "Needs reception".
 //   3. A message older than 15 minutes (Meta retried late): don't answer
 //      with the AI, mark "Needs reception".
-//   4. A photo, voice note, etc.: a fixed "text only, please" reply.
+//   4. A voice message: a fixed reply, and reception is asked to listen to
+//      it. A photo, file, etc.: a fixed "text only, please" reply.
 //   5. The main AI switch is off, too many messages, or the monthly budget
 //      is used up: a fixed reply (or none), and reception is asked to help.
 //   6. Otherwise the same AI as the website chat answers (chat.ts), with
@@ -52,6 +53,8 @@ export const WHATSAPP_REPLIES = {
   off: "Sorry, our assistant can't answer right now. A receptionist will reply to you here as soon as possible.",
   paused: "Sorry, our assistant is taking a short break. A receptionist will reply to you here as soon as possible.",
   error: "Sorry, I'm having trouble answering right now. A receptionist will reply to you here as soon as possible.",
+  voice:
+    "Sorry, I can't listen to voice messages yet. A receptionist will listen to it and reply to you here as soon as possible. For a faster answer, please type your question.",
   unsupported: "Sorry, I can only read text messages. Please type your question.",
 } as const;
 
@@ -64,6 +67,8 @@ export interface IncomingWhatsApp {
   /** "text", "image", "audio", ... */
   type: string;
   text?: string;
+  /** WhatsApp's id for the recording of a voice message. */
+  audioId?: string;
   /** When the guest sent it (Unix seconds, from Meta). */
   timestamp?: number;
 }
@@ -75,8 +80,10 @@ export interface WhatsAppChatRepo extends ChatRepo {
    *  message, returns that one instead. */
   createWhatsAppConversation(phone: string): Promise<Conversation>;
   countNewWhatsAppConversationsSince(sinceIso: string): Promise<number>;
-  /** Saves the guest's message. false if this WhatsApp message id was already saved. */
-  saveWhatsAppGuestMessage(conversationId: string, content: string, whatsappMessageId: string): Promise<boolean>;
+  /** Saves the guest's message. false if this WhatsApp message id was already
+   *  saved. A voice message is marked as "saving" until its recording is kept
+   *  (../whatsapp_audio.ts). */
+  saveWhatsAppGuestMessage(conversationId: string, content: string, whatsappMessageId: string, isAudio: boolean): Promise<boolean>;
   /** Saves our reply as "sending" and returns its id. */
   saveWhatsAppReply(conversationId: string, content: string): Promise<string>;
   /** Is this the last text the guest sent in this chat? */
@@ -144,6 +151,7 @@ export interface ReceivedWhatsApp {
   crowded: boolean;
 }
 
+export const isAudio = (input: IncomingWhatsApp) => input.type === "audio";
 const isText = (input: IncomingWhatsApp) => input.type === "text";
 const hourBefore = (now: Date) => new Date(now.getTime() - HOUR_MS).toISOString();
 
@@ -172,7 +180,7 @@ export async function receiveWhatsAppMessage(
     crowded = (await repo.countNewWhatsAppConversationsSince(hourBefore(now()))) >= MAX_NEW_CHATS_PER_HOUR;
     conversation = await repo.createWhatsAppConversation(input.from);
   }
-  if (!(await repo.saveWhatsAppGuestMessage(conversation.id, text, input.messageId))) return "duplicate";
+  if (!(await repo.saveWhatsAppGuestMessage(conversation.id, text, input.messageId, isAudio(input)))) return "duplicate";
   return { input, settings, conversation, text, crowded };
 }
 
@@ -213,6 +221,7 @@ export async function answerWhatsAppMessage(received: ReceivedWhatsApp, deps: An
   if (now().getTime() - sentAt > MAX_MESSAGE_AGE_MS) return await leaveToReception("stale");
 
   // 4. Not text.
+  if (isAudio(input)) return await fixed("unsupported", WHATSAPP_REPLIES.voice, true);
   if (!isText(input)) return await fixed("unsupported", WHATSAPP_REPLIES.unsupported, false);
 
   // 5. Main switch, limits, budget.

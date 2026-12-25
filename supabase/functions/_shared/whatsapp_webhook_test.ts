@@ -159,6 +159,7 @@ Deno.test("guest messages to our number are read; others are skipped", () => {
   const payload = messagePayload([
     { from: "9779812345678", id: "wamid.1", timestamp: "1765618200", type: "text", text: { body: "Hello" } },
     { from: "9779812345678", id: "wamid.2", timestamp: "1765618200", type: "image", image: { id: "M" } },
+    { from: "9779812345678", id: "wamid.6", timestamp: "1765618200", type: "audio", audio: { id: "A1", voice: true } },
     { from: "9779812345678", id: "wamid.3", type: "reaction", reaction: { emoji: "👍" } },
     { from: "9779812345678", id: "wamid.4", type: "unsupported" },
     { id: "wamid.5", type: "text", text: { body: "no sender" } },
@@ -166,6 +167,7 @@ Deno.test("guest messages to our number are read; others are skipped", () => {
   assertEquals(parseIncomingMessages(payload, "PHONE-1"), [
     { from: "9779812345678", messageId: "wamid.1", type: "text", text: "Hello", timestamp: 1765618200 },
     { from: "9779812345678", messageId: "wamid.2", type: "image", timestamp: 1765618200 },
+    { from: "9779812345678", messageId: "wamid.6", type: "audio", audioId: "A1", timestamp: 1765618200 },
   ]);
   assertEquals(parseIncomingMessages(payload, "OTHER"), []);
   assertEquals(parseIncomingMessages(payload, ""), []);

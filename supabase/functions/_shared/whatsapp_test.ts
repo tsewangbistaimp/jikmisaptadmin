@@ -276,3 +276,31 @@ Deno.test("a refused message is tried once more, but only for a short problem at
   assertEquals(await attempt([new DOMException("timed out", "TimeoutError"), sent()]), [false, 1]);
   assertEquals(await attempt([new TypeError("connection reset"), sent()]), [false, 1]);
 });
+
+Deno.test("downloadMedia asks for the address, then fetches the file with our token", async () => {
+  const url = "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1";
+  const info = (over = {}) => json({ url, mime_type: "audio/ogg; codecs=opus", file_size: 3, ...over });
+  const file = () => new Response(new Uint8Array([1, 2, 3]));
+  const fake = fakeFetch([info(), file()]);
+  const r = await createWhatsAppClient(CONFIG, fake.impl).downloadMedia("MEDIA-9", 10);
+  assertEquals(r, { ok: true, bytes: new Uint8Array([1, 2, 3]), type: "audio/ogg; codecs=opus" });
+  assertEquals(fake.calls[0].url, "https://graph.facebook.com/v25.0/MEDIA-9?phone_number_id=1575027919017103");
+  assertEquals(fake.calls[1].url, url);
+  assertEquals((fake.calls[1].init?.headers as Record<string, string>).Authorization, "Bearer TEST-TOKEN-123");
+
+  const attempt = async (id: string, answers: (Response | Error)[], max = 10) => {
+    const f = fakeFetch(answers);
+    const r = await createWhatsAppClient(CONFIG, f.impl).downloadMedia(id, max);
+    return [r.ok, !r.ok && r.error.retryable, f.calls.length];
+  };
+  // The token never goes to another server, or over plain http.
+  for (const bad of ["https://evil.example/x", "http://lookaside.fbsbx.com/x", "https://fbsbx.com.evil.example/x", "https://evilfbsbx.com/x"]) {
+    assertEquals(await attempt("M", [info({ url: bad }), file()]), [false, false, 1]);
+  }
+  assertEquals(await attempt("../me", [info(), file()]), [false, false, 0]);
+  assertEquals(await attempt("M", [info({ file_size: 11 }), file()]), [false, false, 1]);
+  assertEquals(await attempt("M", [info(), file()], 2), [false, false, 1]);
+  assertEquals(await attempt("M", [info({ file_size: undefined }), file()], 2), [false, false, 2]);
+  assertEquals(await attempt("M", [info(), new Response("", { status: 404 })]), [false, true, 2]);
+  assertEquals(await attempt("M", [info(), new TypeError("reset")]), [false, true, 2]);
+});

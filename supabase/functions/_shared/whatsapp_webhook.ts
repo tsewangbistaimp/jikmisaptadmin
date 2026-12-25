@@ -9,8 +9,7 @@
 //        App Secret first, then read the delivery "statuses". Incoming guest
 //        messages are only passed on (AI assistant, Step 16) when the caller
 //        asks for them; whether they are saved or answered is decided by
-//        assistant/whatsapp_chat.ts (nothing happens while the WhatsApp AI
-//        switch is off).
+//        assistant/whatsapp_chat.ts.
 //
 // Docs: https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/components
 //       https://developers.facebook.com/docs/graph-api/webhooks/getting-started
@@ -97,7 +96,7 @@ export function parseIncomingMessages(payload: unknown, phoneNumberId: string): 
       if (c?.field !== "messages" || !Array.isArray(c.value?.messages)) continue;
       if (String(c.value?.metadata?.phone_number_id ?? "") !== phoneNumberId) continue;
       for (const m of c.value.messages) {
-        const msg = m as { from?: unknown; id?: unknown; type?: unknown; timestamp?: unknown; text?: { body?: unknown } };
+        const msg = m as { from?: unknown; id?: unknown; type?: unknown; timestamp?: unknown; text?: { body?: unknown }; audio?: { id?: unknown } };
         if (typeof msg?.from !== "string" || typeof msg.id !== "string" || typeof msg.type !== "string") continue;
         // Meta's own notices (e.g. "unsupported") and reactions are skipped.
         if (msg.type === "reaction" || msg.type === "unsupported" || msg.type === "system") continue;
@@ -107,6 +106,7 @@ export function parseIncomingMessages(payload: unknown, phoneNumberId: string): 
           messageId: msg.id,
           type: msg.type,
           ...(msg.type === "text" && typeof msg.text?.body === "string" ? { text: msg.text.body } : {}),
+          ...(msg.type === "audio" && typeof msg.audio?.id === "string" ? { audioId: msg.audio.id } : {}),
           ...(Number.isFinite(seconds) && seconds > 0 ? { timestamp: seconds } : {}),
         });
       }

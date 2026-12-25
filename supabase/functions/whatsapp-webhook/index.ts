@@ -10,7 +10,8 @@
 // is lost. Once saved, Meta gets its "ok" straight away, and Jikmis Assistant
 // (../_shared/assistant/whatsapp_chat.ts) answers in the background. While the
 // "WhatsApp AI" switch on the AI Settings page is off, messages are only saved
-// and marked "Needs you" for reception.
+// and marked "Needs you" for reception. Voice messages are also fetched from
+// WhatsApp and kept in a private folder (../_shared/whatsapp_audio.ts).
 //
 // Security:
 //   - GET (connecting the webhook in Meta): answered only when Meta sends
@@ -38,12 +39,14 @@ import {
   answerWhatsAppMessage,
   deliverWhatsAppReply,
   type IncomingWhatsApp,
+  isAudio,
   type ReceivedWhatsApp,
   receiveWhatsAppMessage,
   type WhatsAppChatRepo,
   type WhatsAppSender,
 } from "../_shared/assistant/whatsapp_chat.ts";
 import { createWhatsAppClient, readWhatsAppConfig, type SendResult } from "../_shared/whatsapp.ts";
+import { keepGuestAudio } from "../_shared/whatsapp_audio.ts";
 import { applyChatStatus, saveSendOutcome, type SendOutcome } from "../_shared/whatsapp_delivery.ts";
 import {
   type DeliveryStatus,
@@ -105,7 +108,12 @@ Deno.serve(async (req: Request) => {
         }
       }
       // Answer Meta now; the AI can take a few seconds.
-      if (received.length > 0) await inBackground(answerGuests(received, repo, db, startedMs));
+      if (received.length > 0) {
+        await inBackground(Promise.all([
+          answerGuests(received, repo, db, startedMs),
+          ...received.filter((m) => isAudio(m.input)).map((m) => keepAudio(m, db)),
+        ]));
+      }
     }
     // Anything but 200 makes Meta send it again. What was saved is not saved twice.
     if (result.status === 200 && !allSaved) return new Response("Not saved", { status: 500 });
@@ -122,6 +130,26 @@ async function inBackground(work: Promise<unknown>): Promise<void> {
   const runtime = (globalThis as any).EdgeRuntime;
   if (runtime?.waitUntil) runtime.waitUntil(work);
   else await work;
+}
+
+/** Keeps the recording of a voice message, so staff can play it. */
+async function keepAudio(message: ReceivedWhatsApp, db: SupabaseClient): Promise<void> {
+  try {
+    const client = createWhatsAppClient(readWhatsAppConfig());
+    await keepGuestAudio(message.input.audioId, message.conversation.id, {
+      download: (id, maxBytes) => client.downloadMedia(id, maxBytes),
+      upload: async (path, bytes, type) => {
+        const { error } = await db.storage.from("chat-audio").upload(path, bytes, { contentType: type });
+        if (error) throw new Error("could not store the file");
+      },
+      save: async (record) => {
+        const { error } = await db.from("ai_messages").update(record).eq("whatsapp_message_id", message.input.messageId);
+        if (error) throw new Error("could not update the message");
+      },
+    });
+  } catch (err) {
+    console.error("whatsapp-audio failure:", err instanceof Error ? err.message : typeof err);
+  }
 }
 
 /** Step 16: lets Jikmis Assistant answer each saved message, one by one. */
