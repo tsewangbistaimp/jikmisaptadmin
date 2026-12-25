@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   XCircle,
   Pencil,
-  TrendingDown,
   IdCard,
   RotateCw,
   Bell,
@@ -21,6 +20,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
 import { supabase } from "@/lib/supabase";
 import { StayPriceChange } from "@/components/bookings/StayPriceChange";
 import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
@@ -93,7 +93,7 @@ function describeDispatch(summary: DispatchSummary, action: "approved" | "reject
 }
 
 export function NotificationStatusBadge({ status }: { status: NotificationLog["status"] }) {
-  const label = status === "sent" ? "Notification Sent" : status === "failed" ? "Notification Failed" : status === "retrying" ? "Pending Retry" : "Notification Pending";
+  const label = status === "sent" ? "Sent" : status === "failed" ? "Not sent" : status === "retrying" ? "Trying again" : "Waiting";
   return (
     <Badge tone={notificationStatusTone(status)} className="w-fit">
       {label}
@@ -120,17 +120,17 @@ function VerificationStatus({ booking }: { booking: BookingWithRelations }) {
   return (
     <div className="space-y-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800">
       <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-        <ShieldCheck className="h-3.5 w-3.5" /> Verification Status
+        <ShieldCheck className="h-3.5 w-3.5" /> Email and phone check
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={booking.email_verified ? "green" : "red"} className="flex items-center gap-1">
-          <Mail className="h-3 w-3" /> Email {booking.email_verified ? "Verified" : "Not Verified"}
+          <Mail className="h-3 w-3" /> Email {booking.email_verified ? "checked" : "not checked"}
         </Badge>
         <Badge tone={booking.phone_verified ? "green" : "slate"} className="flex items-center gap-1">
-          <PhoneIcon className="h-3 w-3" /> Phone {booking.phone_verified ? "Verified" : "Not Verified"}
+          <PhoneIcon className="h-3 w-3" /> Phone {booking.phone_verified ? "checked" : "not checked"}
         </Badge>
       </div>
-      {booking.verified_at && <p className="text-xs text-slate-400 dark:text-slate-500">Verified {formatDateTime(booking.verified_at)}</p>}
+      {booking.verified_at && <p className="text-xs text-slate-400 dark:text-slate-500">Checked {formatDateTime(booking.verified_at)}</p>}
     </div>
   );
 }
@@ -180,7 +180,7 @@ function NotificationHistorySection({ bookingId }: { bookingId: string }) {
   return (
     <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
       <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-        <Bell className="h-3.5 w-3.5" /> Notification History
+        <Bell className="h-3.5 w-3.5" /> Messages to the guest
       </p>
       {rows.map((row) => (
         <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800">
@@ -234,41 +234,25 @@ export function OnlineBookingDetailDialog({
             {BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status}
           </Badge>
           <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
-          {booking.pricing_method && (
-            <Badge tone="slate" className="flex items-center gap-1">
-              <TrendingDown className="h-3 w-3" /> {PRICING_METHOD_LABELS[booking.pricing_method]}
-            </Badge>
-          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-sm">
           <Info label="Guest" value={booking.guest?.full_name} />
           <Info label="Phone" value={booking.guest?.phone ?? "—"} />
           <Info label="Room" value={`${booking.room?.room_number} · ${booking.room?.room_type}`} />
-          <Info label="Guests" value={String(booking.guest_count)} />
+          <Info label="Total" value={formatExact(booking.total_amount)} />
           <Info label="Check-in" value={formatDate(booking.check_in)} />
           <Info label="Check-out" value={formatDate(booking.check_out)} />
-          <Info label="Nights" value={String(booking.nights)} />
-          <Info label="Source" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
-          <Info label="Pricing Method" value={booking.pricing_method ? PRICING_METHOD_LABELS[booking.pricing_method] : "—"} />
-          <Info label="Calculated Total" value={formatExact(booking.total_amount)} />
-          <Info label="Payment Status" value={paymentBadge(booking).label} />
-          <Info label="Booking Status" value={BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status} />
         </div>
-
-        {booking.guest?.nationality && <Info label="Nationality" value={booking.guest.nationality} />}
-        {booking.guest?.passport_number && <Info label="Passport / ID" value={booking.guest.passport_number} />}
-
-        <VerificationStatus booking={booking} />
 
         {(booking.payment_verified_at || booking.payment_screenshot_path) && (
           <div className="space-y-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-500/10">
             <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700">
-              <Wallet className="h-3.5 w-3.5" /> Payment Verification
+              <Wallet className="h-3.5 w-3.5" /> Payment check
             </p>
             {booking.payment_verified_at && (
               <p className="text-xs text-emerald-700">
-                Verified {formatDateTime(booking.payment_verified_at)}
+                Payment checked {formatDateTime(booking.payment_verified_at)}
                 {booking.payment_verified_by_name && ` by ${booking.payment_verified_by_name}`}
               </p>
             )}
@@ -278,7 +262,7 @@ export function OnlineBookingDetailDialog({
         {booking.admin_notes && (
           <div>
             <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-              <StickyNote className="h-3 w-3" /> Internal Notes
+              <StickyNote className="h-3 w-3" /> Staff notes
             </p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.admin_notes}</p>
           </div>
@@ -286,14 +270,14 @@ export function OnlineBookingDetailDialog({
 
         {booking.notes && (
           <div>
-            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Special Notes</p>
+            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes from the guest</p>
             <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.notes}</p>
           </div>
         )}
 
         {booking.booking_status === "rejected" && booking.rejection_reason && (
           <div className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:bg-red-500/10">
-            <p className="text-[13px] font-semibold">Rejection Reason</p>
+            <p className="text-[13px] font-semibold">Why it was rejected</p>
             <p className="mt-0.5">{booking.rejection_reason}</p>
             {booking.rejected_by_name && <p className="mt-1 text-xs text-red-500 dark:text-red-400">Rejected by {booking.rejected_by_name}</p>}
           </div>
@@ -306,30 +290,42 @@ export function OnlineBookingDetailDialog({
           </p>
         )}
 
-        <p className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
-          <IdCard className="h-3 w-3" /> Guest-submitted request — no ID photo attached from the website.
-        </p>
-
-        {booking.booking_status !== "pending_approval" && <NotificationHistorySection bookingId={booking.id} />}
+        <MoreSection title="More details" hint="Guests, price type, email check, messages" icon={IdCard}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <Info label="Guests" value={String(booking.guest_count)} />
+              <Info label="Nights" value={String(booking.nights)} />
+              <Info label="Price type" value={booking.pricing_method ? PRICING_METHOD_LABELS[booking.pricing_method] : "—"} />
+              <Info label="Booked through" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
+              {booking.guest?.nationality && <Info label="Nationality" value={booking.guest.nationality} />}
+              {booking.guest?.passport_number && <Info label="Passport / ID" value={booking.guest.passport_number} />}
+            </div>
+            <VerificationStatus booking={booking} />
+            <p className="text-xs text-slate-500 dark:text-slate-400">Website requests come without an ID photo.</p>
+            {booking.booking_status !== "pending_approval" && <NotificationHistorySection bookingId={booking.id} />}
+          </div>
+        </MoreSection>
 
         {isPending && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <Button variant="outline" size="sm" onClick={() => onModify(booking)}>
-              <Pencil className="h-3.5 w-3.5" /> Modify
+          <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <Button className="w-full" onClick={() => onApprove(booking)}>
+              <CheckCircle2 className="h-5 w-5" /> Approve
             </Button>
-            <Button variant="destructive" size="sm" onClick={() => onReject(booking)}>
-              <XCircle className="h-3.5 w-3.5" /> Reject
-            </Button>
-            <Button size="sm" onClick={() => onApprove(booking)}>
-              <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => onModify(booking)}>
+                <Pencil className="h-4 w-4" /> Change room or dates
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => onReject(booking)}>
+                <XCircle className="h-4 w-4" /> Reject
+              </Button>
+            </div>
           </div>
         )}
 
         {isPaymentReview && (
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
             <Button size="sm" onClick={() => onReviewPayment(booking)}>
-              <Wallet className="h-3.5 w-3.5" /> Review Payment
+              <Wallet className="h-3.5 w-3.5" /> Check payment
             </Button>
           </div>
         )}
@@ -370,20 +366,19 @@ export function ApproveBookingDialog({
       setError(rpcError.message);
       return;
     }
-    toast.success("Booking approved — now awaiting advance payment verification.");
+    toast.success("Approved. Next, check the advance payment.");
     onDone();
     onClose();
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Approve Booking Request" description={booking.booking_number} className="max-w-sm">
+    <Dialog open={!!booking} onClose={onClose} title="Approve this request?" description={booking.booking_number} className="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
           {booking.guest?.full_name} · Room {booking.room?.room_number} · {formatDate(booking.check_in)} → {formatDate(booking.check_out)}
         </p>
         <div className="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700 dark:bg-emerald-500/10">
-          This approves the request and moves it to Payment Under Review. The room is only reserved once you verify the guest's
-          advance payment from the Payment Review screen.
+          Next, the guest pays the advance. The room is kept for them only after you check that payment.
         </div>
         <FieldError message={error ?? undefined} />
         <div className="flex justify-end gap-2 pt-2">
@@ -391,7 +386,7 @@ export function ApproveBookingDialog({
             Cancel
           </Button>
           <Button onClick={confirm} loading={saving}>
-            <CheckCircle2 className="h-4 w-4" /> Approve Booking
+            <CheckCircle2 className="h-4 w-4" /> Approve
           </Button>
         </div>
       </div>
@@ -449,21 +444,17 @@ export function RejectBookingDialog({
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Reject Booking Request" description={booking.booking_number} className="max-w-sm">
+    <Dialog open={!!booking} onClose={onClose} title="Reject this request?" description={booking.booking_number} className="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
           {booking.guest?.full_name} · Room {booking.room?.room_number}
         </p>
-        <div>
-          <Label>Reason</Label>
-          <Select value={preset} onChange={(e) => setPreset(e.target.value)}>
-            {REJECTION_REASON_PRESETS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <ChoiceButtons
+          legend="Why? The guest will see this."
+          options={Object.fromEntries(REJECTION_REASON_PRESETS.map((r) => [r, r]))}
+          value={preset}
+          onChange={setPreset}
+        />
         {isOther && (
           <div>
             <Label>Details</Label>
@@ -476,7 +467,7 @@ export function RejectBookingDialog({
             Cancel
           </Button>
           <Button variant="destructive" onClick={confirm} loading={saving}>
-            <XCircle className="h-4 w-4" /> Reject Booking
+            <XCircle className="h-4 w-4" /> Reject
           </Button>
         </div>
       </div>
@@ -564,7 +555,7 @@ export function ModifyBookingStayDialog({
   };
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Modify Booking" description={booking.booking_number} className="max-w-md">
+    <Dialog open={!!booking} onClose={onClose} title="Change room or dates" description={booking.booking_number} className="max-w-md">
       <div className="space-y-4">
         <div>
           <Label>Room</Label>
@@ -805,18 +796,17 @@ export function PaymentReviewDialog({
   const advance = advanceAmount(booking.total_amount);
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title="Review Payment" description={booking.booking_number} className="max-w-lg">
+    <Dialog open={!!booking} onClose={onClose} title="Check payment" description={booking.booking_number} className="max-w-lg">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
           {booking.guest?.full_name} · Room {booking.room?.room_number} · Total {formatExact(booking.total_amount)}
         </p>
         <div className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-700 dark:bg-amber-500/10">
-          50% advance due: <span className="font-semibold">{formatExact(advance)}</span>. Guest sends the screenshot via
-          WhatsApp — upload it below once you've received it.
+          The guest should pay <span className="font-semibold">{formatExact(advance)}</span> (half) and send you a screenshot on WhatsApp.
         </div>
 
         <div>
-          <Label>Payment Screenshot (optional)</Label>
+          <Label>Screenshot (optional)</Label>
           {screenshotUrl ? (
             <a
               href={screenshotUrl}
@@ -828,18 +818,19 @@ export function PaymentReviewDialog({
             </a>
           ) : (
             <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-400 dark:text-slate-500 dark:border-slate-700">
-              <ImageOff className="h-4 w-4" /> No screenshot uploaded yet
+              <ImageOff className="h-4 w-4" /> No screenshot yet
             </div>
           )}
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
           <Button variant="outline" size="sm" className="mt-2" onClick={() => fileInputRef.current?.click()} loading={uploading}>
-            <ImagePlus className="h-3.5 w-3.5" /> {screenshotUrl ? "Replace Screenshot" : "Upload Screenshot"}
+            <ImagePlus className="h-3.5 w-3.5" /> {screenshotUrl ? "Change screenshot" : "Add screenshot"}
           </Button>
         </div>
 
         <div>
-          <Label>Amount Received</Label>
+          <Label htmlFor="amount-received">How much did the guest pay?</Label>
           <Input
+            id="amount-received"
             type="number"
             min={0}
             step="0.01"
@@ -847,56 +838,50 @@ export function PaymentReviewDialog({
             onChange={(e) => setAmountReceived(e.target.value)}
           />
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            Enter the amount shown on the guest&apos;s payment screenshot.
+            Write the amount you see on the screenshot.
           </p>
         </div>
 
-        <div>
-          <Label>Payment Method</Label>
-          <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
-            {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <ChoiceButtons
+          legend="How did they pay?"
+          options={PAYMENT_METHOD_LABELS as Record<PaymentMethod, string>}
+          value={paymentMethod}
+          onChange={setPaymentMethod}
+        />
 
-        <div>
-          <div className="flex items-center justify-between">
-            <Label>Internal Notes</Label>
-            <Button variant="ghost" size="sm" onClick={saveNotesOnly} loading={saving === "notes"}>
-              <StickyNote className="h-3.5 w-3.5" /> Save Notes
-            </Button>
-          </div>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Visible to staff only" />
-        </div>
+        <MoreSection title="Staff notes" hint={notes || "Optional. Only staff see these."} icon={StickyNote}>
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} aria-label="Staff notes" />
+          <Button variant="outline" size="sm" className="mt-2" onClick={saveNotesOnly} loading={saving === "notes"}>
+            Save note only
+          </Button>
+        </MoreSection>
 
         {showRejectReason && (
           <div>
-            <Label>Rejection Reason</Label>
+            <Label>Why do you reject this payment?</Label>
             <Textarea
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               rows={2}
-              placeholder="Why is this payment being rejected?"
+              placeholder="The guest will see this"
             />
           </div>
         )}
 
         <FieldError message={error ?? undefined} />
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <Button variant="outline" size="sm" onClick={requestNew} loading={saving === "request"} disabled={maybeSaved}>
-            <RefreshCcw className="h-3.5 w-3.5" /> Request New Screenshot
+        <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <Button className="w-full" onClick={approve} loading={saving === "approve"} disabled={maybeSaved}>
+            <CheckCircle2 className="h-4 w-4" /> Payment is OK, confirm booking
           </Button>
-          <Button variant="destructive" size="sm" onClick={reject} loading={saving === "reject"} disabled={maybeSaved}>
-            <XCircle className="h-3.5 w-3.5" /> Reject Payment
-          </Button>
-          <Button size="sm" onClick={approve} loading={saving === "approve"} disabled={maybeSaved}>
-            <CheckCircle2 className="h-3.5 w-3.5" /> Approve Payment
-          </Button>
-        
+          <div className="flex flex-wrap gap-2 [&>button]:flex-1">
+            <Button variant="outline" size="sm" onClick={requestNew} loading={saving === "request"} disabled={maybeSaved}>
+              <RefreshCcw className="h-4 w-4" /> Ask for new screenshot
+            </Button>
+            <Button variant="destructive" size="sm" onClick={reject} loading={saving === "reject"} disabled={maybeSaved}>
+              <XCircle className="h-4 w-4" /> Reject
+            </Button>
+          </div>
         </div>
       </div>
     </Dialog>

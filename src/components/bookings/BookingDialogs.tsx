@@ -1,10 +1,11 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban, LogIn } from "lucide-react";
+import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban, LogIn, Info as InfoIcon, MessageCircle, Percent, StickyNote, ShoppingBag } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, formatDateTime, formatExact, todayISO, cn } from "@/lib/utils";
@@ -128,15 +129,10 @@ export function BookingDetailDialog({
     <Dialog open={!!booking} onClose={onClose} title={booking.booking_number} description="Booking details" className="max-w-lg">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={bookingStatusTone(booking.booking_status)} className="capitalize">
-            {booking.booking_status.replace("_", " ")}
+          <Badge tone={bookingStatusTone(booking.booking_status)} >
+            {BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status}
           </Badge>
           <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
-          {canShareMessage(booking) && (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setReminding(true)}>
-              <Share2 className="h-3.5 w-3.5" /> Share message
-            </Button>
-          )}
         </div>
 
         {onCheckIn && canCheckIn(booking, todayISO()) && (
@@ -149,50 +145,32 @@ export function BookingDetailDialog({
           <Info label="Guest" value={booking.guest?.full_name} />
           <Info label="Phone" value={booking.guest?.phone ?? "—"} />
           <Info label="Room" value={`${booking.room?.room_number} · ${booking.room?.room_type}`} />
-          <Info label="Guests" value={String(booking.guest_count)} />
+          <Info label="Stay" value={`${booking.nights} ${booking.nights === 1 ? "night" : "nights"}`} />
           <Info label="Check-in" value={formatDate(booking.check_in)} />
           <Info label="Check-out" value={formatDate(booking.check_out)} />
-          <Info label="Nights" value={String(booking.nights)} />
-          <Info label="Source" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
-          <Info label="Total" value={formatExact(booking.total_amount)} />
-          <Info label={isCalledOff(booking) ? "Amount kept" : "Paid"} value={formatExact(booking.advance_paid)} />
-          <Info label="Balance" value={formatExact(bookingBalance(booking))} />
-          <Info label="Method" value={booking.payment_method ? PAYMENT_METHOD_LABELS[booking.payment_method] : "—"} />
-          {booking.discount > 0 && <Info label="Discount" value={formatCurrency(booking.discount)} />}
-          {booking.tax > 0 && <Info label="Tax" value={formatCurrency(booking.tax)} />}
         </div>
 
-        <div>
-          <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-            <IdCard className="h-3.5 w-3.5" /> Guest ID
-          </p>
-          <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
-          {idPhotoUrl ? (
-            <div className="flex items-center gap-3">
-              <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-                <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 hover:opacity-90" />
-              </a>
-              <button
-                type="button"
-                onClick={() => idFileInputRef.current?.click()}
-                disabled={idPhotoUploading}
-                className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 disabled:opacity-50"
-              >
-                {idPhotoUploading ? "Uploading…" : "Replace photo"}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => idFileInputRef.current?.click()}
-              disabled={idPhotoUploading}
-              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 hover:border-brand-300 hover:bg-brand-50"
-            >
-              {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-              <span className="text-sm font-medium">
-                {idPhotoUploading ? "Uploading…" : "Add guest ID photo"}
-              </span>
-            </button>
+        <div className="grid grid-cols-3 gap-3 rounded-2xl bg-slate-50 p-4 text-sm dark:bg-slate-800">
+          <Info label="Total" value={formatExact(booking.total_amount)} />
+          <Info label={isCalledOff(booking) ? "Amount kept" : "Paid"} value={formatExact(booking.advance_paid)} />
+          <Info label="Still to pay" value={formatExact(bookingBalance(booking))} />
+        </div>
+
+        <div className="flex flex-wrap gap-2 [&>button]:flex-1">
+          {onRecordPayment && amountToCollect(booking) > 0 && (
+            <Button size="sm" variant="secondary" onClick={() => onRecordPayment(booking)}>
+              <Wallet className="h-4 w-4" /> Record payment
+            </Button>
+          )}
+          {canShareMessage(booking) && (
+            <Button size="sm" variant="outline" onClick={() => setReminding(true)}>
+              <Share2 className="h-4 w-4" /> Message guest
+            </Button>
+          )}
+          {onRecordRefund && booking.advance_paid > 0 && (
+            <Button size="sm" variant="outline" onClick={() => onRecordRefund(booking)}>
+              <Undo2 className="h-4 w-4" /> Refund
+            </Button>
           )}
         </div>
 
@@ -219,30 +197,8 @@ export function BookingDetailDialog({
           </div>
         )}
 
-        <WhatsAppInvoiceStatus booking={booking} />
-
         <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payment History</p>
-            <div className="flex flex-wrap items-center gap-3">
-              {onRecordRefund && booking.advance_paid > 0 && (
-                <button
-                  onClick={() => onRecordRefund(booking)}
-                  className="flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700"
-                >
-                  <Undo2 className="h-3.5 w-3.5" /> Refund
-                </button>
-              )}
-              {onRecordPayment && amountToCollect(booking) > 0 && (
-                <button
-                  onClick={() => onRecordPayment(booking)}
-                  className="flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
-                >
-                  <Wallet className="h-3.5 w-3.5" /> Record Payment
-                </button>
-              )}
-            </div>
-          </div>
+          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payments</p>
           {historyFailed ? (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
               <span>Couldn't load the payment history.</span>
@@ -276,6 +232,51 @@ export function BookingDetailDialog({
               })}
             </ul>
           )}
+        </div>
+
+        <div className="space-y-2">
+          <MoreSection title="Guest ID photo" hint={idPhotoUrl ? "Photo saved" : "No photo yet"} icon={IdCard}>
+            <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
+            {idPhotoUrl ? (
+              <div className="flex items-center gap-3">
+                <a href={idPhotoUrl} target="_blank" rel="noreferrer">
+                  <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 hover:opacity-90" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => idFileInputRef.current?.click()}
+                  disabled={idPhotoUploading}
+                  className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 disabled:opacity-50"
+                >
+                  {idPhotoUploading ? "Uploading…" : "Replace photo"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => idFileInputRef.current?.click()}
+                disabled={idPhotoUploading}
+                className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 hover:border-brand-300 hover:bg-brand-50"
+              >
+                {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                <span className="text-sm font-medium">
+                  {idPhotoUploading ? "Uploading…" : "Add guest ID photo"}
+                </span>
+              </button>
+            )}
+          </MoreSection>
+          <MoreSection title="WhatsApp invoice" hint="See if it was sent, or send it again" icon={MessageCircle}>
+            <WhatsAppInvoiceStatus booking={booking} />
+          </MoreSection>
+          <MoreSection title="More details" hint="Guests, source, payment method" icon={InfoIcon}>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <Info label="Guests" value={String(booking.guest_count)} />
+              <Info label="Booked through" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
+              <Info label="Payment method" value={booking.payment_method ? PAYMENT_METHOD_LABELS[booking.payment_method] : "—"} />
+              {booking.discount > 0 && <Info label="Discount" value={formatCurrency(booking.discount)} />}
+              {booking.tax > 0 && <Info label="Tax" value={formatCurrency(booking.tax)} />}
+            </div>
+          </MoreSection>
         </div>
       </div>
     </Dialog>
@@ -519,7 +520,7 @@ export function EditBookingDialog({
           <div>
             <Label>Guest name</Label>
             <Input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Full name" />
-            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Changes the name on this guest's profile, so their other bookings show it too.</p>
+            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">The new name shows on all bookings of this guest.</p>
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -545,37 +546,26 @@ export function EditBookingDialog({
           />
         )}
         <div>
-          <Label>Total Amount</Label>
+          <Label>Total amount</Label>
           <Input type="number" min={0} step="0.01" value={totalAmount} onChange={(e) => setTotalAmount(Number(e.target.value))} />
-          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Updates automatically when you add or remove an item below. Changing the dates does not change it.</p>
+          <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">Adding or removing a service changes this for you. Changing the dates does not.</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label>Discount</Label>
-            <Input type="number" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value))} />
+        <MoreSection title="Discount and tax" hint={discount || tax ? `Discount ${formatCurrency(discount || 0)} · Tax ${formatCurrency(tax || 0)}` : "None"} icon={Percent}>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Discount</Label>
+              <Input type="number" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value))} />
+            </div>
+            <div>
+              <Label>Tax</Label>
+              <Input type="number" min={0} step="0.01" value={tax} onChange={(e) => setTax(Number(e.target.value))} />
+            </div>
           </div>
-          <div>
-            <Label>Tax</Label>
-            <Input type="number" min={0} step="0.01" value={tax} onChange={(e) => setTax(Number(e.target.value))} />
-          </div>
-        </div>
-        <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Shown on the invoice as line items. Adjust Total Amount above to match if needed.</p>
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">These are shown on the invoice. They do not change the total above, so change the total too if needed.</p>
+        </MoreSection>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <Label className="mb-0">Services & Add-ons</Label>
-            {!addingItem && (
-              <button
-                type="button"
-                onClick={() => setAddingItem(true)}
-                className="flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Item
-              </button>
-            )}
-          </div>
-
+        <MoreSection title="Services and extras" hint={addOns.length ? addOns.map((a) => a.name).join(", ") : "None"} icon={ShoppingBag}>
           {addOns.length > 0 && (
             <ul className="mb-2 space-y-1.5">
               {addOns.map((a) => (
@@ -590,9 +580,9 @@ export function EditBookingDialog({
                       onClick={() => removeItem(a)}
                       disabled={itemBusy}
                       aria-label={`Remove ${a.name}`}
-                      className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 disabled:opacity-50"
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-red-500 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-500/10"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </li>
@@ -602,22 +592,7 @@ export function EditBookingDialog({
 
           {addingItem && (
             <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setItemMode("catalog")}
-                  className={`rounded-full px-3.5 py-2 text-xs font-medium ${itemMode === "catalog" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
-                >
-                  From catalog
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setItemMode("custom")}
-                  className={`rounded-full px-3.5 py-2 text-xs font-medium ${itemMode === "custom" ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
-                >
-                  Custom item
-                </button>
-              </div>
+              <ChoiceButtons legend="What to add" options={{ catalog: "From our services", custom: "Something else" }} value={itemMode} onChange={setItemMode} />
 
               {itemMode === "catalog" ? (
                 <Select value={selectedServiceId} onChange={(e) => setSelectedServiceId(e.target.value)}>
@@ -651,22 +626,22 @@ export function EditBookingDialog({
               </div>
             </div>
           )}
-        </div>
+          {!addingItem && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setAddingItem(true)}>
+              <Plus className="h-4 w-4" /> Add item
+            </Button>
+          )}
+        </MoreSection>
 
-        <div>
-          <Label>Booking Source</Label>
-          <Select value={bookingSource} onChange={(e) => setBookingSource(e.target.value)}>
-            {Object.entries(BOOKING_SOURCE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label>Notes</Label>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </div>
+        <MoreSection title="Notes and how they booked" hint={[BOOKING_SOURCE_LABELS[bookingSource], notes].filter(Boolean).join(" · ")} icon={StickyNote}>
+          <div className="space-y-4">
+            <ChoiceButtons legend="How did they book?" options={BOOKING_SOURCE_LABELS} value={bookingSource} onChange={setBookingSource} />
+            <div>
+              <Label htmlFor="edit-notes">Notes</Label>
+              <Textarea id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </div>
+        </MoreSection>
         <FieldError message={error ?? undefined} />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" onClick={onClose}>
@@ -685,18 +660,7 @@ export function EditBookingDialog({
 // Small pieces shared by the money dialogs below
 // ---------------------------------------------------------------------------
 function PaymentMethodSelect({ label, value, onChange }: { label: string; value: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
-  return (
-    <div>
-      <Label>{label}</Label>
-      <Select value={value} onChange={(e) => onChange(e.target.value as PaymentMethod)} aria-label={label}>
-        {Object.entries(PAYMENT_METHOD_LABELS).map(([method, name]) => (
-          <option key={method} value={method}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </div>
-  );
+  return <ChoiceButtons legend={label} options={PAYMENT_METHOD_LABELS as Record<PaymentMethod, string>} value={value} onChange={onChange} />;
 }
 
 /** Shown when the answer to a save never came. The save button is gone on
@@ -841,7 +805,7 @@ export function CheckoutDialog({
   };
 
   return (
-    <Dialog open={!!booking} onClose={close} title="Confirm Checkout" description={booking.booking_number} className="max-w-sm">
+    <Dialog open={!!booking} onClose={close} title="Check out" description={booking.booking_number} className="max-w-sm">
       {maybeSaved ? (
         <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
       ) : (
@@ -857,15 +821,15 @@ export function CheckoutDialog({
           ) : balance > 0 ? (
             <>
               <div>
-                <Label htmlFor="checkout-amount">Collect Remaining Payment</Label>
+                <Label htmlFor="checkout-amount">How much does the guest pay now?</Label>
                 <Input id="checkout-amount" type="number" inputMode="decimal" min={0} max={balance} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">Full balance: {formatExact(balance)}</p>
-                <p className="text-xs text-slate-400 dark:text-slate-500">Enter 0 if the guest pays nothing now. The rest is shown as "Unpaid after check-out".</p>
+                <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-300">Still to pay: {formatExact(balance)}</p>
+                <p className="text-xs text-slate-400 dark:text-slate-500">Write 0 if they pay nothing now. The rest shows as "Unpaid after check-out".</p>
               </div>
-              {Number(amount) > 0 && <PaymentMethodSelect label="Payment Method" value={method} onChange={setMethod} />}
+              {Number(amount) > 0 && <PaymentMethodSelect label="How did they pay?" value={method} onChange={setMethod} />}
             </>
           ) : (
-            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
+            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Paid in full. Nothing more to pay.</p>
           )}
 
           <FieldError message={error ?? undefined} />
@@ -874,7 +838,7 @@ export function CheckoutDialog({
               {paidNow !== null ? "Close" : "Cancel"}
             </Button>
             <Button onClick={confirmCheckout} loading={saving}>
-              {paidNow !== null ? "Finish check-out" : "Confirm Checkout"}
+              {paidNow !== null ? "Finish check-out" : "Check out"}
             </Button>
           </div>
         </div>
@@ -1088,7 +1052,7 @@ export function RecordPaymentDialog({
   };
 
   return (
-    <Dialog open={!!booking} onClose={close} title="Record Payment" description={booking.booking_number} className="max-w-sm">
+    <Dialog open={!!booking} onClose={close} title="Record payment" description={booking.booking_number} className="max-w-sm">
       {maybeSaved ? (
         <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
       ) : (
@@ -1098,7 +1062,7 @@ export function RecordPaymentDialog({
           </p>
 
           {fullyPaid ? (
-            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Fully paid — no balance due.</p>
+            <p className="rounded-lg bg-green-50 dark:bg-green-500/10 px-3 py-2 text-sm text-green-700">Paid in full. Nothing more to pay.</p>
           ) : (
             <>
               {refunded > 0 && (
@@ -1108,11 +1072,11 @@ export function RecordPaymentDialog({
                 </p>
               )}
               <div>
-                <Label htmlFor="payment-amount">Amount</Label>
+                <Label htmlFor="payment-amount">How much did the guest pay?</Label>
                 <Input id="payment-amount" type="number" inputMode="decimal" min={0} max={balance} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Balance: {formatExact(balance)}</p>
+                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Still to pay: {formatExact(balance)}</p>
               </div>
-              <PaymentMethodSelect label="Payment Method" value={method} onChange={setMethod} />
+              <PaymentMethodSelect label="How did they pay?" value={method} onChange={setMethod} />
               <div>
                 <Label htmlFor="payment-notes">Notes (optional)</Label>
                 <Textarea id="payment-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Paid remaining balance in cash" />
@@ -1127,7 +1091,7 @@ export function RecordPaymentDialog({
             </Button>
             {!fullyPaid && (
               <Button onClick={submit} loading={saving}>
-                <Wallet className="h-4 w-4" /> Record Payment
+                <Wallet className="h-4 w-4" /> Record payment
               </Button>
             )}
           </div>
@@ -1204,7 +1168,7 @@ export function RefundDialog({
   };
 
   return (
-    <Dialog open={!!booking} onClose={close} title="Record Refund" description={booking.booking_number} className="max-w-sm">
+    <Dialog open={!!booking} onClose={close} title="Record refund" description={booking.booking_number} className="max-w-sm">
       {maybeSaved ? (
         <MaybeSavedNotice onClose={onClose} onOpenHistory={onOpenHistory && (() => onOpenHistory(booking))} />
       ) : (
@@ -1217,11 +1181,11 @@ export function RefundDialog({
           </p>
           <div>
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="refund-amount">Refund Amount</Label>
+              <Label htmlFor="refund-amount">How much do you give back?</Label>
               <button
                 type="button"
                 onClick={() => setAmount(String(paid))}
-                className="mb-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400"
+                className="mb-1.5 flex min-h-9 items-center text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400"
               >
                 Refund everything
               </button>
@@ -1235,7 +1199,7 @@ export function RefundDialog({
               {isLive(booking) ? "To end the stay, cancel the booking as well." : 'It will be shown as "Unpaid after check-out".'}
             </p>
           )}
-          <PaymentMethodSelect label="Refund Method" value={method} onChange={setMethod} />
+          <PaymentMethodSelect label="How do you give it back?" value={method} onChange={setMethod} />
           <div>
             <Label htmlFor="refund-notes">Reason (optional)</Label>
             <Textarea id="refund-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Early checkout, guest complaint" />
@@ -1246,7 +1210,7 @@ export function RefundDialog({
               Cancel
             </Button>
             <Button variant="destructive" onClick={submit} loading={saving}>
-              <Undo2 className="h-4 w-4" /> Record Refund
+              <Undo2 className="h-4 w-4" /> Record refund
             </Button>
           </div>
         </div>
@@ -1316,7 +1280,7 @@ export function DeleteBookingDialog({
   const confirmWithCode = async () => {
     setError(null);
     if (!code.trim()) {
-      setError("Enter the authorization code your admin gave you");
+      setError("Enter the code your admin gave you");
       return;
     }
     setLoading(true);
@@ -1339,10 +1303,10 @@ export function DeleteBookingDialog({
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
           This will permanently remove the booking and its payment records. Ask your admin for a temporary
-          authorization code to continue.
+          code to continue.
         </p>
         <div>
-          <Label>Authorization Code</Label>
+          <Label>Code from your admin</Label>
           <div className="relative">
             <ShieldCheck className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input

@@ -2,7 +2,7 @@ import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { NumberField, SelectField, ToolHeader, Button, Callout } from "../components/shared";
+import { NumberField, SelectField, ToolHeader, MoreInputs, FIELD_GRID, Button } from "../components/shared";
 import { type ComparisonPropertyInput, type PropertyType, compareProperties } from "../lib/calculations";
 import { formatNPR, formatNPRShort, formatPercent } from "../lib/format";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,8 @@ export default function PropertyComparison() {
   const results = React.useMemo(() => compareProperties(properties), [properties]);
 
   const bestIndex = (values: number[], mode: "min" | "max"): number => {
-    if (values.length === 0) return -1;
+    // No winner when every property has the same number.
+    if (values.length === 0 || values.every((v) => v === values[0])) return -1;
     let idx = 0;
     for (let i = 1; i < values.length; i++) {
       if (mode === "min" ? values[i] < values[idx] : values[i] > values[idx]) idx = i;
@@ -63,36 +64,36 @@ export default function PropertyComparison() {
   };
 
   const rows: { label: string; mode: "min" | "max"; format: (v: number) => string; values: number[] }[] = [
-    { label: "Purchase Price", mode: "min", format: formatNPR, values: results.map((r) => r.price) },
-    { label: "Down Payment", mode: "min", format: formatNPR, values: results.map((r) => r.downPayment) },
-    { label: "Loan Amount", mode: "min", format: formatNPR, values: results.map((r) => r.loanAmount) },
-    { label: "Monthly EMI", mode: "min", format: formatNPR, values: results.map((r) => r.monthlyEMI) },
-    { label: "Total Interest (Full Term)", mode: "min", format: formatNPR, values: results.map((r) => r.totalInterestFullTerm) },
-    { label: "Monthly Rent", mode: "max", format: formatNPR, values: results.map((r) => r.monthlyRent) },
-    { label: "Annual Rent", mode: "max", format: formatNPR, values: results.map((r) => r.annualRent) },
-    { label: "Rental Yield", mode: "max", format: (v) => formatPercent(v), values: results.map((r) => r.rentalYieldPct) },
-    { label: "Monthly Cash Flow", mode: "max", format: formatNPR, values: results.map((r) => r.monthlyCashFlow) },
-    { label: "5-Year Property Value", mode: "max", format: formatNPR, values: results.map((r) => r.value5yr) },
-    { label: "10-Year Property Value", mode: "max", format: formatNPR, values: results.map((r) => r.value10yr) },
-    { label: "Remaining Loan (5-Yr)", mode: "min", format: formatNPR, values: results.map((r) => r.remainingLoan5yr) },
-    { label: "Remaining Loan (10-Yr)", mode: "min", format: formatNPR, values: results.map((r) => r.remainingLoan10yr) },
-    { label: "Owner Equity (5-Yr)", mode: "max", format: formatNPR, values: results.map((r) => r.equity5yr) },
-    { label: "Owner Equity (10-Yr)", mode: "max", format: formatNPR, values: results.map((r) => r.equity10yr) },
-    { label: "Total Rental Income (10-Yr)", mode: "max", format: formatNPR, values: results.map((r) => r.totalRentalIncome10yr) },
-    { label: "Total Expenses (10-Yr)", mode: "min", format: formatNPR, values: results.map((r) => r.totalExpenses10yr) },
-    { label: "Estimated Return (10-Yr)", mode: "max", format: formatNPR, values: results.map((r) => r.estimatedReturn10yr) },
+    { label: "Price", mode: "min", format: formatNPR, values: results.map((r) => r.price) },
+    { label: "Down payment", mode: "min", format: formatNPR, values: results.map((r) => r.downPayment) },
+    { label: "Loan", mode: "min", format: formatNPR, values: results.map((r) => r.loanAmount) },
+    { label: "Loan payment a month", mode: "min", format: formatNPR, values: results.map((r) => r.monthlyEMI) },
+    { label: "All interest", mode: "min", format: formatNPR, values: results.map((r) => r.totalInterestFullTerm) },
+    { label: "Rent a month", mode: "max", format: formatNPR, values: results.map((r) => r.monthlyRent) },
+    { label: "Rent a year", mode: "max", format: formatNPR, values: results.map((r) => r.annualRent) },
+    { label: "Rent compared with price", mode: "max", format: (v) => formatPercent(v), values: results.map((r) => r.rentalYieldPct) },
+    { label: "Money left a month", mode: "max", format: formatNPR, values: results.map((r) => r.monthlyCashFlow) },
+    { label: "Value after 5 years", mode: "max", format: formatNPR, values: results.map((r) => r.value5yr) },
+    { label: "Value after 10 years", mode: "max", format: formatNPR, values: results.map((r) => r.value10yr) },
+    { label: "Loan left after 5 years", mode: "min", format: formatNPR, values: results.map((r) => r.remainingLoan5yr) },
+    { label: "Loan left after 10 years", mode: "min", format: formatNPR, values: results.map((r) => r.remainingLoan10yr) },
+    { label: "Your part after 5 years", mode: "max", format: formatNPR, values: results.map((r) => r.equity5yr) },
+    { label: "Your part after 10 years", mode: "max", format: formatNPR, values: results.map((r) => r.equity10yr) },
+    { label: "Rent in 10 years", mode: "max", format: formatNPR, values: results.map((r) => r.totalRentalIncome10yr) },
+    { label: "Costs in 10 years", mode: "min", format: formatNPR, values: results.map((r) => r.totalExpenses10yr) },
+    { label: "Return in 10 years", mode: "max", format: formatNPR, values: results.map((r) => r.estimatedReturn10yr) },
   ];
 
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="Property Comparison Calculator"
-        description="Compare 2–5 properties side by side to see which looks financially stronger, based on your assumptions."
+        title="Compare properties"
+        description="Put 2 to 5 properties next to each other."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={addProperty} disabled={properties.length >= 5}>
               <Plus className="h-4 w-4" />
-              Add Property
+              Add property
             </Button>
             <GenerateReportButton buildContent={() => buildComparisonReportContent(results)} />
           </div>
@@ -107,37 +108,63 @@ export default function PropertyComparison() {
                 <input
                   value={p.name}
                   onChange={(e) => updateProperty(p.id, "name", e.target.value)}
-                  className="w-full rounded-lg border border-transparent bg-transparent text-sm font-semibold text-slate-900 focus:border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-400 dark:text-slate-100 dark:focus:border-slate-700 dark:focus:bg-slate-900"
+                  className="w-full rounded-lg border border-transparent bg-transparent h-11 px-1 text-lg font-bold text-slate-900 focus:border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-400 dark:text-slate-100 dark:focus:border-slate-700 dark:focus:bg-slate-900"
                   placeholder="Property name"
+                  aria-label="Property name"
                 />
                 {properties.length > 2 && (
                   <button
                     type="button"
                     onClick={() => removeProperty(p.id)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 dark:hover:bg-red-500/10"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:text-red-400 dark:hover:bg-red-500/10"
                     aria-label={`Remove ${p.name}`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
               </div>
-              <SelectField label="Type" value={p.type} onChange={(v) => updateProperty(p.id, "type", v)} options={TYPE_OPTIONS} />
-              <NumberField label="Purchase Price" value={p.price} min={0} onChange={(v) => updateProperty(p.id, "price", v)} hint={formatNPRShort(p.price)} />
-              <div className="grid grid-cols-2 gap-3">
-                <NumberField label="Down Payment %" value={p.downPaymentPct} min={0} max={100} onChange={(v) => updateProperty(p.id, "downPaymentPct", v)} />
-                <NumberField label="Interest Rate" value={p.annualRatePct} min={0} step="0.1" onChange={(v) => updateProperty(p.id, "annualRatePct", v)} suffix="%" />
-                <NumberField label="Loan Term" value={p.termYears} min={1} max={40} onChange={(v) => updateProperty(p.id, "termYears", v)} suffix="yrs" />
-                <NumberField label="Vacancy Rate" value={p.vacancyRatePct} min={0} max={100} onChange={(v) => updateProperty(p.id, "vacancyRatePct", v)} suffix="%" />
-                <NumberField label="Monthly Rent" value={p.monthlyRent} min={0} onChange={(v) => updateProperty(p.id, "monthlyRent", v)} />
-                <NumberField label="Monthly Expenses" value={p.monthlyExpenses} min={0} onChange={(v) => updateProperty(p.id, "monthlyExpenses", v)} />
+              <div className={FIELD_GRID}>
+                <div className="col-span-2">
+                  <NumberField label="Price" value={p.price} min={0} onChange={(v) => updateProperty(p.id, "price", v)} hint={formatNPRShort(p.price)} />
+                </div>
+                <NumberField label="Rent each month" value={p.monthlyRent} min={0} onChange={(v) => updateProperty(p.id, "monthlyRent", v)} />
+                <NumberField label="Costs each month" value={p.monthlyExpenses} min={0} onChange={(v) => updateProperty(p.id, "monthlyExpenses", v)} />
+              </div>
+              <MoreInputs>
+                <SelectField label="Type" value={p.type} onChange={(v) => updateProperty(p.id, "type", v)} options={TYPE_OPTIONS} />
                 <NumberField
-                  label="Appreciation"
+                  label="Down payment"
+                  value={p.downPaymentPct}
+                  min={0}
+                  max={100}
+                  onChange={(v) => updateProperty(p.id, "downPaymentPct", v)}
+                  suffix="%"
+                />
+                <NumberField
+                  label="Interest a year"
+                  value={p.annualRatePct}
+                  min={0}
+                  step="0.1"
+                  onChange={(v) => updateProperty(p.id, "annualRatePct", v)}
+                  suffix="%"
+                />
+                <NumberField label="Loan years" value={p.termYears} min={1} max={40} onChange={(v) => updateProperty(p.id, "termYears", v)} suffix="yrs" />
+                <NumberField
+                  label="Time empty"
+                  value={p.vacancyRatePct}
+                  min={0}
+                  max={100}
+                  onChange={(v) => updateProperty(p.id, "vacancyRatePct", v)}
+                  suffix="%"
+                />
+                <NumberField
+                  label="Price growth"
                   value={p.annualAppreciationPct}
                   step="0.1"
                   onChange={(v) => updateProperty(p.id, "annualAppreciationPct", v)}
                   suffix="%"
                 />
-              </div>
+              </MoreInputs>
             </CardContent>
           </Card>
         ))}
@@ -145,43 +172,62 @@ export default function PropertyComparison() {
 
       <Card>
         <CardContent className="p-0">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Metric</TH>
-                {results.map((r) => (
-                  <TH key={r.id}>{r.name}</TH>
-                ))}
-              </TR>
-            </THead>
-            <TBody>
-              {rows.map((row) => {
-                const best = bestIndex(row.values, row.mode);
-                return (
-                  <TR key={row.label}>
-                    <TD className="font-medium text-slate-700 dark:text-slate-300">{row.label}</TD>
+          {/* A phone is too narrow for a column per property. */}
+          <ul className="divide-y divide-slate-100 px-5 py-2 md:hidden dark:divide-slate-800">
+            {rows.map((row) => {
+              const best = bestIndex(row.values, row.mode);
+              return (
+                <li key={row.label} className="py-3">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{row.label}</p>
+                  <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2">
                     {row.values.map((v, i) => (
-                      <TD
-                        key={results[i]?.id ?? i}
-                        className={cn(i === best && "font-semibold text-green-700 dark:text-green-400")}
-                      >
-                        {row.format(v)}
-                        {i === best && <span className="ml-1.5 text-[10px] font-semibold text-green-600 dark:text-green-400">Best</span>}
-                      </TD>
+                      <div key={results[i]?.id ?? i}>
+                        <p className="truncate text-[13px] text-slate-500 dark:text-slate-400">{results[i]?.name}</p>
+                        <p
+                          className={cn("text-[15px]", i === best ? "font-semibold text-green-700 dark:text-green-400" : "text-slate-900 dark:text-slate-100")}
+                        >
+                          {row.format(v)}
+                          {i === best && " · Best"}
+                        </p>
+                      </div>
                     ))}
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block">
+            <Table>
+              <THead>
+                <TR>
+                  <TH></TH>
+                  {results.map((r) => (
+                    <TH key={r.id}>{r.name}</TH>
+                  ))}
+                </TR>
+              </THead>
+              <TBody>
+                {rows.map((row) => {
+                  const best = bestIndex(row.values, row.mode);
+                  return (
+                    <TR key={row.label}>
+                      <TD className="font-medium text-slate-700 dark:text-slate-300">{row.label}</TD>
+                      {row.values.map((v, i) => (
+                        <TD key={results[i]?.id ?? i} className={cn(i === best && "font-semibold text-green-700 dark:text-green-400")}>
+                          {row.format(v)}
+                          {i === best && <span className="ml-1.5 text-[10px] font-semibold text-green-600 dark:text-green-400">Best</span>}
+                        </TD>
+                      ))}
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
 
-      <Callout title="How to read this table">
-        "Best" simply marks the strongest number in each row based on the assumptions you entered — it isn't a recommendation. A property
-        that looks weaker on one metric (e.g. a higher price) may still be the stronger overall choice depending on what matters most to
-        you.
-      </Callout>
+      <p className="px-1 text-sm text-slate-500 dark:text-slate-400">&quot;Best&quot; is only the best number in that line, not advice.</p>
     </div>
   );
 }

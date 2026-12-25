@@ -13,18 +13,6 @@ export { netTransactionAmount };
 
 export type DateRangePreset = "today" | "yesterday" | "week" | "lastWeek" | "month" | "lastMonth" | "year" | "all" | "custom";
 
-export const DATE_RANGE_PRESET_LABELS: Record<DateRangePreset, string> = {
-  today: "Today",
-  yesterday: "Yesterday",
-  week: "This Week",
-  lastWeek: "Last Week",
-  month: "This Month",
-  lastMonth: "Last Month",
-  year: "This Year",
-  all: "All Time",
-  custom: "Custom Range",
-};
-
 /** A date far enough in the past to safely stand in for "the start of all our data" (the app launched in mid-2026). */
 const EPOCH = "2020-01-01";
 

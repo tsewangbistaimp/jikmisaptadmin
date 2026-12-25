@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy } from "lucide-react";
+import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy, ClipboardList, CreditCard, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { MoreSection, SectionTiles } from "@/components/ui/choice";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { InvoiceDialog } from "@/components/bookings/BookingDialogs";
 import { supabase } from "@/lib/supabase";
@@ -18,7 +19,7 @@ import { formatCurrency, formatDate, formatDateTime, formatExact, initials } fro
 import { amountToCollect, bookingBalance, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
 import { fetchAll } from "@/lib/fetch-all";
 import { bookingStatusTone } from "@/lib/badge-tones";
-import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { BOOKING_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { guestFormSchema, type GuestFormValues } from "@/lib/schemas";
 import type { Booking, BookingWithRelations, Guest, Room, Transaction } from "@/lib/database.types";
 
@@ -75,15 +76,13 @@ export default function Guests() {
     <div className="space-y-5">
       <div>
         <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Guests</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{guests.length} guests on record</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{guests.length} guests. Tap a guest to see everything.</p>
       </div>
 
-      <Card className="p-4">
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search guests…" className="pl-9" />
-        </div>
-      </Card>
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, phone or ID number" aria-label="Search guests" className="pl-10" />
+      </div>
 
       <Card className="overflow-hidden">
         {loading ? (
@@ -92,7 +91,7 @@ export default function Guests() {
           <EmptyState title="No guests found" description="Guests are created automatically from new bookings." />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <Table>
                 <THead>
                   <TR>
@@ -100,7 +99,7 @@ export default function Guests() {
                     <TH>Phone</TH>
                     <TH>Nationality</TH>
                     <TH>Passport / ID</TH>
-                    <TH>Guests</TH>
+                    <TH>People</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -124,7 +123,7 @@ export default function Guests() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
               {filtered.map((g) => (
                 <button
                   key={g.id}
@@ -138,7 +137,7 @@ export default function Guests() {
                     <p className="truncate font-medium text-slate-900 dark:text-slate-100">{g.full_name}</p>
                     <p className="truncate text-sm text-slate-500 dark:text-slate-400">{g.phone ?? "—"}</p>
                     <p className="truncate text-xs text-slate-400 dark:text-slate-500">
-                      {g.nationality ?? "—"} · {g.passport_number ?? "No ID"}
+                      {[g.nationality, g.passport_number].filter(Boolean).join(" · ") || "No ID saved"}
                     </p>
                   </div>
                   <div className="shrink-0 text-right text-sm text-slate-500 dark:text-slate-400">
@@ -185,6 +184,9 @@ function GuestProfileDialog({
   const [transactions, setTransactions] = React.useState<Transaction[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [idPhotoUrl, setIdPhotoUrl] = React.useState<string | null>(null);
+  const [part, setPart] = React.useState<"details" | "bookings" | "payments">("details");
+
+  React.useEffect(() => setPart("details"), [guest?.id]);
 
   React.useEffect(() => {
     if (!guest) return;
@@ -325,128 +327,133 @@ function GuestProfileDialog({
   return (
     <Dialog open={!!guest} onClose={onClose} title={guest.full_name} description={guest.phone ?? undefined} className="max-w-lg">
       <div className="space-y-5">
-        <div className="-mt-2 flex flex-wrap justify-end gap-2">
-          <ExportMenu label="Statement" onCsv={exportStatementCsv} onExcel={exportStatementExcel} onPdf={exportStatementPdf} />
-          <Button size="sm" variant="outline" onClick={() => onEdit(guest)}>
-            <Pencil className="h-3.5 w-3.5" /> Edit Guest
-          </Button>
-        </div>
+        <SectionTiles
+          inset
+          label="Guest parts"
+          tiles={[
+            { value: "details", label: "Details", icon: User },
+            { value: "bookings", label: "Bookings", icon: ClipboardList },
+            { value: "payments", label: "Payments", icon: CreditCard },
+          ]}
+          value={part}
+          onChange={setPart}
+        />
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <StatBox label="Total Visits" value={String(totalVisits)} />
-          <StatBox label="Total Spending" value={formatCurrency(totalSpending)} />
-          <StatBox label="Outstanding Balance" value={formatExact(outstanding)} />
-          {unpaidLeft > 0 && <StatBox label="Unpaid after check-out" value={formatExact(unpaidLeft)} />}
-          <StatBox label="Current Booking" value={current ? current.booking_number : "None"} />
-          {totalRefunded > 0 && <StatBox label="Total Refunded" value={formatCurrency(totalRefunded)} />}
-        </div>
-
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Guest Details (from booking)</p>
+        {part === "details" && (
+          <>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Info label="Phone" value={guest.phone ?? "—"} />
             <Info label="Guests" value={String(guest.guest_count)} />
             <Info label="Nationality" value={guest.nationality ?? "—"} />
             <Info label="Passport / ID" value={guest.passport_number ?? "—"} />
           </div>
-        </div>
-
-        <div>
-          <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-            <IdCard className="h-3.5 w-3.5" /> Guest ID Photo
-          </p>
-          {idPhotoUrl ? (
-            <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-              <img src={idPhotoUrl} alt="Guest ID" className="h-24 w-24 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
-            </a>
-          ) : (
-            <p className="text-sm text-slate-400 dark:text-slate-500">No ID photo on file</p>
-          )}
-        </div>
-
-        <DoorPassword value={guest.door_password} />
-
-        {guest.notes && (
-          <div>
-            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
-            <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{guest.notes}</p>
-          </div>
+            <div>
+              <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                <IdCard className="h-3.5 w-3.5" /> Guest ID Photo
+              </p>
+              {idPhotoUrl ? (
+                <a href={idPhotoUrl} target="_blank" rel="noreferrer">
+                  <img src={idPhotoUrl} alt="Guest ID" className="h-24 w-24 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
+                </a>
+              ) : (
+                <p className="text-sm text-slate-400 dark:text-slate-500">No ID photo on file</p>
+              )}
+            </div>
+            <DoorPassword value={guest.door_password} />
+            {guest.notes && (
+              <div>
+                <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
+                <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{guest.notes}</p>
+              </div>
+            )}
+            <Button size="sm" variant="outline" className="w-full" onClick={() => onEdit(guest)}>
+              <Pencil className="h-4 w-4" /> Edit guest
+            </Button>
+          </>
         )}
 
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booking History &amp; Invoices</p>
-          {loading ? (
-            <PageLoader />
-          ) : bookings.length === 0 ? (
-            <EmptyState title="No bookings yet" icon={<User className="h-5 w-5" />} />
-          ) : (
-            <ul className="max-h-64 space-y-2 overflow-y-auto scrollbar-thin">
-              {bookings.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-800 dark:text-slate-200">
-                      {b.booking_number} · Room {b.room?.room_number}
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">
-                      {formatDate(b.check_in)} → {formatDate(b.check_out)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge tone={bookingStatusTone(b.booking_status)} className="capitalize">
-                      {b.booking_status.replace("_", " ")}
-                    </Badge>
-                    <button
-                      title="View Invoice"
-                      onClick={() => onInvoice({ ...b, guest } as BookingWithRelations)}
-                      className="text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
-                    >
-                      <Receipt className="h-4 w-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {part === "bookings" && (
+          <>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <StatBox label="Visits" value={String(totalVisits)} />
+              <StatBox label="Staying now" value={current ? current.booking_number : "No"} />
+            </div>
+            {loading ? (
+              <PageLoader />
+            ) : bookings.length === 0 ? (
+              <EmptyState title="No bookings yet" icon={<User className="h-5 w-5" />} />
+            ) : (
+              <ul className="space-y-2">
+                {bookings.map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                        {b.booking_number} · Room {b.room?.room_number}
+                      </p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">
+                        {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge tone={bookingStatusTone(b.booking_status)} >
+                        {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
+                      </Badge>
+                      <Button size="sm" variant="outline" onClick={() => onInvoice({ ...b, guest } as BookingWithRelations)}>
+                        <Receipt className="h-4 w-4" /> Invoice
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
 
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payment History</p>
-          {payments.length === 0 ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
-          ) : (
-            <ul className="max-h-48 space-y-1.5 overflow-y-auto scrollbar-thin">
-              {payments.map((t) => (
-                <li key={t.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                  <div>
-                    <p className="font-medium capitalize text-slate-800 dark:text-slate-200">
-                      {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
-                    </p>
-                    <p className="text-xs text-slate-400 dark:text-slate-500">{formatDateTime(t.created_at)}</p>
-                  </div>
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(t.amount)}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {refunds.length > 0 && (
-          <div>
-            <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-              <Undo2 className="h-3.5 w-3.5" /> Refund History
-            </p>
-            <ul className="max-h-40 space-y-1.5 overflow-y-auto scrollbar-thin">
-              {refunds.map((t) => (
-                <li key={t.id} className="flex items-center justify-between rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-sm">
-                  <div>
-                    <p className="font-medium text-rose-700 dark:text-rose-400">{PAYMENT_METHOD_LABELS[t.payment_method]}</p>
-                    <p className="text-xs text-rose-600 dark:text-rose-400">{formatDateTime(t.created_at)}</p>
-                  </div>
-                  <p className="font-semibold text-rose-600 dark:text-rose-400">−{formatCurrency(t.amount)}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
+        {part === "payments" && (
+          <>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <StatBox label="Paid in total" value={formatCurrency(totalSpending)} />
+              <StatBox label="Still to pay" value={formatExact(outstanding)} />
+              {unpaidLeft > 0 && <StatBox label="Unpaid after check-out" value={formatExact(unpaidLeft)} />}
+              {totalRefunded > 0 && <StatBox label="Given back" value={formatCurrency(totalRefunded)} />}
+            </div>
+            <ExportMenu label="Download statement" onCsv={exportStatementCsv} onExcel={exportStatementExcel} onPdf={exportStatementPdf} />
+            {payments.length === 0 ? (
+              <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {payments.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
+                    <div>
+                      <p className="font-medium capitalize text-slate-800 dark:text-slate-200">
+                        {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
+                      </p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">{formatDateTime(t.created_at)}</p>
+                    </div>
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(t.amount)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {refunds.length > 0 && (
+              <div>
+                <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                  <Undo2 className="h-3.5 w-3.5" /> Refunds
+                </p>
+                <ul className="space-y-1.5">
+                  {refunds.map((t) => (
+                    <li key={t.id} className="flex items-center justify-between rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-sm">
+                      <div>
+                        <p className="font-medium text-rose-700 dark:text-rose-400">{PAYMENT_METHOD_LABELS[t.payment_method]}</p>
+                        <p className="text-xs text-rose-600 dark:text-rose-400">{formatDateTime(t.created_at)}</p>
+                      </div>
+                      <p className="font-semibold text-rose-600 dark:text-rose-400">−{formatCurrency(t.amount)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </div>
     </Dialog>
@@ -562,40 +569,8 @@ function GuestEditDialog({
   if (!guest) return null;
 
   return (
-    <Dialog open={open} onClose={onClose} title={`Edit ${guest.full_name}`} description="Update guest details" className="max-w-lg">
+    <Dialog open={open} onClose={onClose} title={`Edit ${guest.full_name}`} className="max-w-lg">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div>
-          <Label className="flex items-center gap-1">
-            <IdCard className="h-3.5 w-3.5" /> Guest ID
-          </Label>
-          <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
-          {idPhotoUrl ? (
-            <div className="flex items-center gap-3">
-              <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-                <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
-              </a>
-              <button
-                type="button"
-                onClick={() => idFileInputRef.current?.click()}
-                disabled={idPhotoUploading}
-                className="text-sm font-medium text-brand-600 hover:text-brand-700 disabled:opacity-50 dark:text-brand-400 dark:hover:text-brand-300"
-              >
-                {idPhotoUploading ? "Uploading…" : "Replace photo"}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => idFileInputRef.current?.click()}
-              disabled={idPhotoUploading}
-              className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 hover:border-brand-300 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/15"
-            >
-              {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-              <span className="text-sm font-medium">{idPhotoUploading ? "Uploading…" : "Add guest ID photo"}</span>
-            </button>
-          )}
-        </div>
-
         <div>
           <Label>Full Name</Label>
           <Input {...register("full_name")} error={errors.full_name?.message} />
@@ -608,38 +583,81 @@ function GuestEditDialog({
           <FieldError message={errors.phone?.message} />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label>Nationality</Label>
-            <Input {...register("nationality")} error={errors.nationality?.message} />
-            <FieldError message={errors.nationality?.message} />
-          </div>
-          <div>
-            <Label>Passport / ID No.</Label>
-            <Input {...register("passport_number")} error={errors.passport_number?.message} />
-            <FieldError message={errors.passport_number?.message} />
-          </div>
-        </div>
-
         <div>
-          <Label>Guest Count</Label>
+          <Label>How many people</Label>
           <Input type="number" min={1} {...register("guest_count", { valueAsNumber: true })} error={errors.guest_count?.message} />
           <FieldError message={errors.guest_count?.message} />
         </div>
 
-        <div>
-          <Label className="flex items-center gap-1">
-            <KeyRound className="h-3.5 w-3.5" /> Door Password
-          </Label>
-          <Input {...register("door_password")} placeholder="e.g. 4821#" autoComplete="off" error={errors.door_password?.message} />
-          <FieldError message={errors.door_password?.message} />
-        </div>
+        <MoreSection title="ID, photo and nationality" hint={[guest.nationality, guest.passport_number].filter(Boolean).join(" · ") || "Optional"} icon={IdCard}>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Nationality</Label>
+                <Input {...register("nationality")} error={errors.nationality?.message} />
+                <FieldError message={errors.nationality?.message} />
+              </div>
+              <div>
+                <Label>Passport / ID No.</Label>
+                <Input {...register("passport_number")} error={errors.passport_number?.message} />
+                <FieldError message={errors.passport_number?.message} />
+              </div>
+            </div>
+            <div>
+              <Label className="flex items-center gap-1">
+                <IdCard className="h-3.5 w-3.5" /> Guest ID
+              </Label>
+              <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
+              {idPhotoUrl ? (
+                <div className="flex items-center gap-3">
+                  <a href={idPhotoUrl} target="_blank" rel="noreferrer">
+                    <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => idFileInputRef.current?.click()}
+                    disabled={idPhotoUploading}
+                    className="text-sm font-medium text-brand-600 hover:text-brand-700 disabled:opacity-50 dark:text-brand-400 dark:hover:text-brand-300"
+                  >
+                    {idPhotoUploading ? "Uploading…" : "Replace photo"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => idFileInputRef.current?.click()}
+                  disabled={idPhotoUploading}
+                  className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 hover:border-brand-300 hover:bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-400 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/15"
+                >
+                  {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                  <span className="text-sm font-medium">{idPhotoUploading ? "Uploading…" : "Add guest ID photo"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </MoreSection>
 
-        <div>
-          <Label>Notes</Label>
-          <Textarea {...register("notes")} rows={3} error={errors.notes?.message} />
-          <FieldError message={errors.notes?.message} />
-        </div>
+        <MoreSection title="Door password and notes" hint={guest.door_password || guest.notes ? "Saved" : "Optional"} icon={FileText}>
+          <div className="space-y-4">
+            <div>
+              <Label className="flex items-center gap-1">
+                <KeyRound className="h-3.5 w-3.5" /> Door Password
+              </Label>
+              <Input {...register("door_password")} placeholder="e.g. 4821#" autoComplete="off" error={errors.door_password?.message} />
+              <FieldError message={errors.door_password?.message} />
+            </div>
+
+            <div>
+              <Label>Notes</Label>
+              <Textarea {...register("notes")} rows={3} error={errors.notes?.message} />
+              <FieldError message={errors.notes?.message} />
+            </div>
+          </div>
+        </MoreSection>
+
+        {(errors.nationality || errors.passport_number || errors.door_password || errors.notes) && (
+          <FieldError message="Something in the closed parts above needs fixing. Open them to see it." />
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>

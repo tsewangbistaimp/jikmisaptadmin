@@ -4,7 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ListTodo } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
-import { Input, Label, Select, FieldError } from "@/components/ui/input";
+import { ChoiceButtons } from "@/components/ui/choice";
+import { Input, Label, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { reminderFormSchema, type ReminderFormValues } from "@/lib/schemas";
@@ -30,6 +31,7 @@ export function ReminderFormDialog({
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ReminderFormValues>({
     resolver: zodResolver(reminderFormSchema),
@@ -70,62 +72,54 @@ export function ReminderFormDialog({
       toast.error(error.message);
       return;
     }
-    toast.success(reminder ? "Reminder updated" : "Reminder added");
+    toast.success(reminder ? "Bill updated" : "Bill added");
     onSaved();
     onClose();
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title={reminder ? "Edit Reminder" : "Add Expense Reminder"} className="max-w-sm">
+    <Dialog open={open} onClose={onClose} title={reminder ? "Edit bill" : "Add a bill to pay"} className="max-w-sm">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
-          <Label>Title</Label>
+          <Label>Which bill?</Label>
           <Input {...register("title")} placeholder="e.g. Pay Electricity Bill" error={errors.title?.message} />
           <FieldError message={errors.title?.message} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label>Due Date</Label>
+            <Label>Pay by</Label>
             <Input type="date" {...register("due_date")} />
           </div>
           <div>
             <Label>Amount (optional)</Label>
-            <Input type="number" min={0} step="0.01" {...register("amount", { valueAsNumber: true })} error={errors.amount?.message} />
+            <Input type="number" min={0} step="0.01" {...register("amount", { setValueAs: (v) => (v === "" || v == null ? undefined : Number(v)) })} error={errors.amount?.message} />
             <FieldError message={errors.amount?.message} />
           </div>
         </div>
+        <ChoiceButtons
+          legend="How important?"
+          options={{ low: "Not urgent", medium: "Normal", high: "Important" }}
+          value={watch("priority")}
+          onChange={(v) => setValue("priority", v, { shouldDirty: true })}
+        />
         <div>
-          <Label>Priority</Label>
-          <Select {...register("priority")}>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </Select>
-        </div>
-        <div>
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-            <input type="checkbox" {...register("is_recurring")} className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 dark:text-brand-400 focus:ring-brand-400" />
-            Repeats
-          </label>
-          {isRecurring && (
-            <div className="mt-2">
-              <Select {...register("recurrence_interval")}>
-                {Object.entries(RECURRENCE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-              <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">A new reminder is created automatically each time this one is marked done.</p>
-            </div>
-          )}
+          <ChoiceButtons
+            legend="Does it repeat?"
+            options={{ none: "No", ...RECURRENCE_LABELS } as Record<string, string>}
+            value={isRecurring ? watch("recurrence_interval") : "none"}
+            onChange={(v) => {
+              setValue("is_recurring", v !== "none", { shouldDirty: true });
+              if (v !== "none") setValue("recurrence_interval", v as ReminderFormValues["recurrence_interval"], { shouldDirty: true });
+            }}
+          />
+          {isRecurring && <p className="mt-2 text-[13px] text-slate-500 dark:text-slate-400">When you mark it as done, the next one is added for you.</p>}
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" loading={isSubmitting}>
-            <ListTodo className="h-4 w-4" /> {reminder ? "Save Changes" : "Add Reminder"}
+            <ListTodo className="h-4 w-4" /> {reminder ? "Save Changes" : "Add bill"}
           </Button>
         </div>
       </form>
@@ -157,7 +151,7 @@ export function DeleteReminderDialog({
       toast.error(error.message);
       return;
     }
-    toast.success("Reminder deleted");
+    toast.success("Bill deleted");
     onDeleted();
     onClose();
   };

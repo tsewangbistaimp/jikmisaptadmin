@@ -71,12 +71,6 @@ export const EXPENSE_STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
 };
 
-export const EXPENSE_PRIORITY_LABELS: Record<string, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
-
 export const RECURRENCE_LABELS: Record<string, string> = {
   weekly: "Weekly",
   monthly: "Monthly",

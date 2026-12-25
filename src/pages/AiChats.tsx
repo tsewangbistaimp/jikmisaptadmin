@@ -4,7 +4,8 @@ import { Bot, Hand, Send, UserRound, ArrowLeft } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, Textarea } from "@/components/ui/input";
+import { FilterChips } from "@/components/ui/choice";
+import { Textarea } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { cn, formatDateTime } from "@/lib/utils";
@@ -109,20 +110,23 @@ export default function AiChats() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Guest chats with the AI assistant. Press Take over to answer yourself (the AI goes quiet), and Hand back to
-            AI when you're done.
-          </p>
-        </div>
-        <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Show">
-          <option value="all">All chats</option>
-          <option value="needs">Needs reception</option>
-          <option value="human">Taken over</option>
-        </Select>
+      <div>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Guests talk with the AI here. Press Take over to answer yourself.
+        </p>
       </div>
+
+      <FilterChips
+        label="Show chats"
+        options={[
+          { value: "all", label: "All" },
+          { value: "needs", label: "Needs you" },
+          { value: "human", label: "Staff answering" },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
         <Card className={cn("overflow-hidden", selected && "hidden lg:block")}>
@@ -148,11 +152,11 @@ export default function AiChats() {
                       <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{formatDateTime(c.last_message_at)}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      {c.needs_human && <Badge tone="red">Needs reception</Badge>}
+                      {c.needs_human && <Badge tone="red">Needs you</Badge>}
                       {c.mode === "human" ? (
-                        <Badge tone="amber">Reception{c.handler ? `: ${c.handler.full_name}` : ""}</Badge>
+                        <Badge tone="amber">{c.handler?.full_name ?? "Staff"} answering</Badge>
                       ) : c.mode === "ai" ? (
-                        <Badge tone="violet">AI</Badge>
+                        <Badge tone="violet">AI answering</Badge>
                       ) : (
                         <Badge tone="slate">Closed</Badge>
                       )}
@@ -349,8 +353,8 @@ function ChatView({ chat, onBack, onChanged }: { chat: ChatRow; onBack: () => vo
               }
             }}
           />
-          <Button onClick={send} loading={busy} disabled={!draft.trim()} aria-label="Send">
-            <Send className="h-4 w-4" />
+          <Button onClick={send} loading={busy} disabled={!draft.trim()}>
+            <Send className="h-4 w-4" /> Send
           </Button>
         </div>
       ) : chat.mode === "ai" ? (

@@ -1,6 +1,6 @@
 import * as React from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { NumberField, ToolHeader, ResultGrid, SectionCard, Callout } from "../components/shared";
+import { FactRow } from "@/components/ui/fact-row";
+import { NumberField, ToolHeader, Results, SectionCard, FIELD_GRID } from "../components/shared";
 import { type RentalYieldInputs, calcRentalYield } from "../lib/calculations";
 import { formatNPR, formatPercent } from "../lib/format";
 import { GenerateReportButton } from "../reports/GenerateReportButton";
@@ -21,34 +21,48 @@ export default function RentalYieldCalculator() {
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="Rental Yield Calculator"
-        description="How much rental income a property generates compared with its value."
+        title="Rent compared with price"
+        description="Rent of one year as a part of the property price (rental yield)."
         actions={<GenerateReportButton buildContent={() => buildRentalYieldReportContent(inputs, results)} />}
       />
-
-      <SectionCard title="Inputs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <NumberField label="Property Price" value={inputs.propertyPrice} min={0} onChange={(v) => set("propertyPrice", v)} hint={formatNPR(inputs.propertyPrice)} />
-          <NumberField label="Monthly Rent" value={inputs.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(inputs.monthlyRent)} />
-          <NumberField label="Annual Expenses" value={inputs.annualExpenses} min={0} onChange={(v) => set("annualExpenses", v)} hint={formatNPR(inputs.annualExpenses)} />
+      <SectionCard title="Property and rent">
+        <div className={FIELD_GRID}>
+          <div className="col-span-2">
+            <NumberField
+              label="Property price"
+              value={inputs.propertyPrice}
+              min={0}
+              onChange={(v) => set("propertyPrice", v)}
+              hint={formatNPR(inputs.propertyPrice)}
+            />
+          </div>
+          <NumberField
+            label="Rent each month"
+            value={inputs.monthlyRent}
+            min={0}
+            onChange={(v) => set("monthlyRent", v)}
+            hint={formatNPR(inputs.monthlyRent)}
+          />
+          <NumberField
+            label="Costs each year"
+            value={inputs.annualExpenses}
+            min={0}
+            onChange={(v) => set("annualExpenses", v)}
+            hint={formatNPR(inputs.annualExpenses)}
+          />
         </div>
       </SectionCard>
-
-      <ResultGrid cols={3}>
-        <StatCard label="Annual Rent" value={formatNPR(results.annualRent)} />
-        <StatCard label="Gross Rental Yield" value={formatPercent(results.grossYieldPct)} tone="brand" />
-        <StatCard label="Net Rental Yield" value={formatPercent(results.netYieldPct)} tone={results.netYieldPct >= 0 ? "green" : "red"} />
-      </ResultGrid>
-
-      <Callout title="What's the difference?">
-        <p className="mb-1">
-          <strong>Gross yield</strong> looks at rent before expenses — annual rent divided by property price.
-        </p>
-        <p>
-          <strong>Net yield</strong> looks at rent after expenses — it subtracts annual expenses (maintenance, tax, insurance, etc.) before
-          dividing by property price, so it's a more realistic picture of the return.
-        </p>
-      </Callout>
+      <Results>
+        <FactRow
+          label="After costs"
+          value={formatPercent(results.netYieldPct)}
+          hint="Net yield, the more real number"
+          strong
+          tone={results.netYieldPct >= 0 ? "good" : "bad"}
+        />
+        <FactRow label="Before costs" value={formatPercent(results.grossYieldPct)} hint="Gross yield" />
+        <FactRow label="Rent each year" value={formatNPR(results.annualRent)} />
+      </Results>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { FileDown, Eye, RotateCcw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { FilterChips, MoreSection } from "@/components/ui/choice";
 import type { BusinessReportContent, ReportSettings } from "./types";
 import { downloadBusinessReportPdf, getBusinessReportPreviewUrl } from "./business-report-pdf";
 
@@ -138,43 +138,28 @@ export function GenerateReportButton({ buildContent, periodOptions, defaultPerio
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} className="shrink-0 max-sm:px-4 max-sm:text-sm">
+      <Button variant="outline" onClick={() => setOpen(true)} className="shrink-0">
         <FileDown className="h-4 w-4" />
-        Generate Professional Report
+        PDF report
       </Button>
 
       <Dialog
         open={open}
         onClose={handleClose}
-        title={step === "settings" ? "Report Settings" : "Report Preview"}
-        description={step === "settings" ? "All fields are optional — leave any blank to omit it from the report." : content?.reportKind}
+        title={step === "settings" ? "PDF report" : "Your report"}
+        description={step === "settings" ? "Press Show report. You can also add names first." : content?.reportKind}
         className={step === "preview" ? "max-w-3xl" : "max-w-lg"}
       >
         {step === "settings" ? (
           <div className="space-y-4">
             {periodOptions && periodOptions.length > 0 && (
               <div>
-                <Label>Analysis Period</Label>
-                <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
-                  {periodOptions.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => set("period", opt.value)}
-                      className={cn(
-                        "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
-                        form.period === opt.value
-                          ? "bg-brand-500 text-white"
-                          : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <Label>How many years?</Label>
+                <FilterChips inset label="How many years" options={periodOptions} value={form.period} onChange={(v) => set("period", v)} />
                 {form.period === "custom" && (
                   <Input
                     type="number"
+                    aria-label="Years"
                     min={1}
                     max={50}
                     value={form.customYears}
@@ -184,43 +169,45 @@ export function GenerateReportButton({ buildContent, periodOptions, defaultPerio
                 )}
               </div>
             )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Label>Report Title</Label>
-                <Input value={form.reportTitle} onChange={(e) => set("reportTitle", e.target.value)} placeholder="Real Estate Investment Analysis" />
+            <MoreSection title="Names on the report">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label>Title</Label>
+                  <Input value={form.reportTitle} onChange={(e) => set("reportTitle", e.target.value)} placeholder="Real Estate Investment Analysis" />
+                </div>
+                <div>
+                  <Label>For whom</Label>
+                  <Input value={form.clientName} onChange={(e) => set("clientName", e.target.value)} placeholder="Optional" />
+                </div>
+                <div>
+                  <Label>Property name</Label>
+                  <Input value={form.propertyName} onChange={(e) => set("propertyName", e.target.value)} placeholder="Optional" />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label>Property address</Label>
+                  <Input value={form.propertyAddress} onChange={(e) => set("propertyAddress", e.target.value)} placeholder="Optional" />
+                </div>
+                <div>
+                  <Label>Your business</Label>
+                  <Input value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Optional" />
+                </div>
+                <div>
+                  <Label>Made by</Label>
+                  <Input value={form.preparedBy} onChange={(e) => set("preparedBy", e.target.value)} placeholder="Optional" />
+                </div>
+                <div>
+                  <Label>Date</Label>
+                  <Input type="date" value={form.reportDate} onChange={(e) => set("reportDate", e.target.value)} />
+                </div>
               </div>
-              <div>
-                <Label>Client / Investor Name</Label>
-                <Input value={form.clientName} onChange={(e) => set("clientName", e.target.value)} placeholder="Optional" />
-              </div>
-              <div>
-                <Label>Property Name</Label>
-                <Input value={form.propertyName} onChange={(e) => set("propertyName", e.target.value)} placeholder="Optional" />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Property Address</Label>
-                <Input value={form.propertyAddress} onChange={(e) => set("propertyAddress", e.target.value)} placeholder="Optional" />
-              </div>
-              <div>
-                <Label>Company / Business Name</Label>
-                <Input value={form.companyName} onChange={(e) => set("companyName", e.target.value)} placeholder="Optional" />
-              </div>
-              <div>
-                <Label>Prepared By</Label>
-                <Input value={form.preparedBy} onChange={(e) => set("preparedBy", e.target.value)} placeholder="Optional" />
-              </div>
-              <div>
-                <Label>Report Date</Label>
-                <Input type="date" value={form.reportDate} onChange={(e) => set("reportDate", e.target.value)} />
-              </div>
-            </div>
+            </MoreSection>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={handleClose}>
                 Cancel
               </Button>
               <Button onClick={handlePreview} loading={generating}>
                 <Eye className="h-4 w-4" />
-                Preview Report
+                Show report
               </Button>
             </div>
           </div>
@@ -232,7 +219,7 @@ export function GenerateReportButton({ buildContent, periodOptions, defaultPerio
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={handleGenerateNew}>
                 <RotateCcw className="h-4 w-4" />
-                Generate New Report
+                Change
               </Button>
               <Button onClick={handleDownload}>
                 <FileDown className="h-4 w-4" />

@@ -2,7 +2,7 @@
 // Real Estate Investment Tools — shared, feature-local UI atoms.
 //
 // Built entirely from the app's existing design-system primitives (Card,
-// Input, Label, Button, StatCard) exactly as they already exist — nothing
+// Input, Label, Button) exactly as they already exist — nothing
 // here modifies those components. This file only composes them into a few
 // small helpers reused across the 10 tools so each tool page stays short.
 // ============================================================================
@@ -11,6 +11,8 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
+import { FilterChips, MoreSection } from "@/components/ui/choice";
+import { FactList } from "@/components/ui/fact-row";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -91,19 +93,21 @@ export function ToolHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-      <div>
-        <Link
-          to="/investment-tools"
-          className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Real Estate Investment Tools
-        </Link>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{description}</p>
+    <div>
+      <Link
+        to="/investment-tools"
+        className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-slate-600 hover:text-brand-600 dark:text-slate-300 dark:hover:text-brand-400"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        All tools
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{description}</p>
+        </div>
+        {actions && <div className="shrink-0">{actions}</div>}
       </div>
-      {actions && <div className="shrink-0">{actions}</div>}
     </div>
   );
 }
@@ -131,9 +135,36 @@ export function Callout({
   );
 }
 
-export function ResultGrid({ children, cols = 3 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) {
-  const colClass = cols === 2 ? "sm:grid-cols-2" : cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2 lg:grid-cols-3";
-  return <div className={cn("grid grid-cols-1 gap-3", colClass)}>{children}</div>;
+/** The answers of a calculator, one line each. Put the main answer first, with `strong`. */
+export function Results({ title = "Result", children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <Card className="px-5 pb-2 pt-5">
+      <h3 className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{title}</h3>
+      <FactList>{children}</FactList>
+    </Card>
+  );
+}
+
+export const FIELD_GRID = "grid grid-cols-2 items-start gap-3 sm:gap-4";
+
+/** The numbers that are already filled in with a usual value. */
+export function MoreInputs({ children }: { children: React.ReactNode }) {
+  return (
+    <MoreSection title="More details" hint="Already filled in with usual numbers" className="mt-4">
+      <div className={FIELD_GRID}>{children}</div>
+    </MoreSection>
+  );
+}
+
+const YEAR_OPTIONS = [
+  { value: "5", label: "After 5 years" },
+  { value: "10", label: "10 years" },
+  { value: "20", label: "20 years" },
+] as const;
+export type YearOption = (typeof YEAR_OPTIONS)[number]["value"];
+
+export function YearChips({ value, onChange }: { value: YearOption; onChange: (v: YearOption) => void }) {
+  return <FilterChips label="After how many years" options={YEAR_OPTIONS} value={value} onChange={onChange} />;
 }
 
 export function SectionCard({
@@ -155,22 +186,6 @@ export function SectionCard({
         <div className={title || description ? "mt-4" : undefined}>{children}</div>
       </CardContent>
     </Card>
-  );
-}
-
-/** Small "Positive"/"Negative" style pill used by the Cash Flow tool. */
-export function StatusPill({ positive, positiveLabel = "Positive", negativeLabel = "Negative" }: { positive: boolean; positiveLabel?: string; negativeLabel?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold",
-        positive
-          ? "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400"
-          : "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400"
-      )}
-    >
-      {positive ? positiveLabel : negativeLabel}
-    </span>
   );
 }
 

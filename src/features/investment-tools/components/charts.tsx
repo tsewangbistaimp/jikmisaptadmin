@@ -18,7 +18,6 @@ const TOOLTIP_STYLE = { borderRadius: 12, border: "1px solid #eaeaed", fontSize:
 const BRAND = "#c74e47";
 const TEAL = "#3f6fb0";
 const AMBER = "#b9770e";
-const ROSE = "#c01f45";
 
 function compactAxis(v: number) {
   return formatNPRShort(v).replace("NPR ", "");
@@ -27,7 +26,7 @@ function compactAxis(v: number) {
 export function PrincipalVsInterestChart({ principal, interest }: { principal: number; interest: number }) {
   const data = [{ label: "Loan Breakdown", principal, interest }];
   return (
-    <ChartCard title="Principal vs Interest" description="Over the full loan term">
+    <ChartCard title="Loan and interest" description="What you pay the bank in total">
       <div className="h-56 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
@@ -36,7 +35,7 @@ export function PrincipalVsInterestChart({ principal, interest }: { principal: n
             <YAxis type="category" dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} width={0} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="principal" name="Principal" stackId="a" fill={BRAND} radius={[4, 0, 0, 4]} />
+            <Bar dataKey="principal" name="Loan" stackId="a" fill={BRAND} radius={[4, 0, 0, 4]} />
             <Bar dataKey="interest" name="Interest" stackId="a" fill={AMBER} radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
@@ -47,7 +46,7 @@ export function PrincipalVsInterestChart({ principal, interest }: { principal: n
 
 export function AppreciationLineChart({ series }: { series: { year: number; value: number }[] }) {
   return (
-    <ChartCard title="Property Value Over Time" description="Year-by-year projected value">
+    <ChartCard title="Price each year">
       <div className="h-56 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={series} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -55,7 +54,7 @@ export function AppreciationLineChart({ series }: { series: { year: number; valu
             <XAxis dataKey="year" tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={(v) => `Yr ${v}`} />
             <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactAxis} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} labelFormatter={(l) => `Year ${l}`} contentStyle={TOOLTIP_STYLE} />
-            <Line type="monotone" dataKey="value" name="Property Value" stroke={BRAND} strokeWidth={2.5} dot={false} />
+            <Line type="monotone" dataKey="value" name="Property value" stroke={BRAND} strokeWidth={2.5} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -65,7 +64,7 @@ export function AppreciationLineChart({ series }: { series: { year: number; valu
 
 export function ProjectionValueEquityChart({ rows }: { rows: { year: number; propertyValue: number; ownerEquity: number; loanBalance: number }[] }) {
   return (
-    <ChartCard title="Property Value, Equity & Loan Balance" description="How ownership builds over time">
+    <ChartCard title="Value, loan and your part">
       <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -74,9 +73,9 @@ export function ProjectionValueEquityChart({ rows }: { rows: { year: number; pro
             <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactAxis} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} labelFormatter={(l) => `Year ${l}`} contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Line type="monotone" dataKey="propertyValue" name="Property Value" stroke={BRAND} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="ownerEquity" name="Owner Equity" stroke={TEAL} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="loanBalance" name="Loan Balance" stroke={AMBER} strokeWidth={2} dot={false} strokeDasharray="4 3" />
+            <Line type="monotone" dataKey="propertyValue" name="Property value" stroke={BRAND} strokeWidth={2.5} dot={false} />
+            <Line type="monotone" dataKey="ownerEquity" name="Your part" stroke={TEAL} strokeWidth={2.5} dot={false} />
+            <Line type="monotone" dataKey="loanBalance" name="Loan left" stroke={AMBER} strokeWidth={2} dot={false} strokeDasharray="4 3" />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -86,7 +85,7 @@ export function ProjectionValueEquityChart({ rows }: { rows: { year: number; pro
 
 export function ProjectionRentalCashFlowChart({ rows }: { rows: { year: number; rentalIncome: number; netCashFlow: number }[] }) {
   return (
-    <ChartCard title="Rental Income & Net Cash Flow" description="Per-year cash generated by the property">
+    <ChartCard title="Rent and money left each year">
       <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -95,8 +94,8 @@ export function ProjectionRentalCashFlowChart({ rows }: { rows: { year: number; 
             <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactAxis} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} labelFormatter={(l) => `Year ${l}`} contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Bar dataKey="rentalIncome" name="Rental Income" fill={TEAL} radius={[6, 6, 0, 0]} />
-            <Bar dataKey="netCashFlow" name="Net Cash Flow" fill={BRAND} radius={[6, 6, 0, 0]} />
+            <Bar dataKey="rentalIncome" name="Rent" fill={TEAL} radius={[6, 6, 0, 0]} />
+            <Bar dataKey="netCashFlow" name="Money left" fill={BRAND} radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -106,7 +105,7 @@ export function ProjectionRentalCashFlowChart({ rows }: { rows: { year: number; 
 
 export function BuyVsRentChart({ rows }: { rows: { year: number; buyNet: number; rentNet: number }[] }) {
   return (
-    <ChartCard title="Estimated Net Position Over Time" description="Buyer's equity vs renter's invested savings">
+    <ChartCard title="What you have, each year">
       <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -115,8 +114,8 @@ export function BuyVsRentChart({ rows }: { rows: { year: number; buyNet: number;
             <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactAxis} />
             <Tooltip formatter={(v) => formatNPRShort(Number(v))} labelFormatter={(l) => `Year ${l}`} contentStyle={TOOLTIP_STYLE} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
-            <Line type="monotone" dataKey="buyNet" name="Buy — Net Position" stroke={BRAND} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="rentNet" name="Rent — Net Position" stroke={ROSE} strokeWidth={2.5} dot={false} />
+            <Line type="monotone" dataKey="buyNet" name="Buy" stroke={BRAND} strokeWidth={2.5} dot={false} />
+            <Line type="monotone" dataKey="rentNet" name="Rent" stroke={TEAL} strokeWidth={2.5} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

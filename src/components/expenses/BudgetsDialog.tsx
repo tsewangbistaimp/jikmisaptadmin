@@ -52,7 +52,7 @@ export function BudgetsDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Manage Category Budgets" description="Set a monthly spending budget per category. Leave blank for no budget." className="max-w-md">
+    <Dialog open={open} onClose={onClose} title="Monthly budgets" description="The most you want to spend each month. Leave empty for no limit." className="max-w-md">
       <div className="max-h-[60vh] space-y-3 overflow-y-auto scrollbar-thin pr-1">
         {categories.map((c) => (
           <div key={c.id} className="flex items-center justify-between gap-3">
@@ -61,7 +61,7 @@ export function BudgetsDialog({
               type="number"
               min={0}
               step="0.01"
-              placeholder="No budget"
+              placeholder="No limit"
               value={values[c.id] ?? ""}
               onChange={(e) => setValues((v) => ({ ...v, [c.id]: e.target.value }))}
               className="h-11 w-32 md:h-11"
@@ -74,7 +74,7 @@ export function BudgetsDialog({
           Cancel
         </Button>
         <Button type="button" onClick={save} loading={saving}>
-          Save Budgets
+          Save budgets
         </Button>
       </div>
     </Dialog>
