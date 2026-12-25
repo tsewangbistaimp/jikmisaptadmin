@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { Search, PlusCircle, Eye, Pencil, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2, Globe } from "lucide-react";
+import { Search, PlusCircle, Eye, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2, Globe } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { formatDate, formatExact, todayISO, cn } from "@/lib/utils";
 import { amountToCollect, bookingBalance, isCalledOff, isLive, isRequest } from "@/lib/money";
+import { canCheckIn } from "@/lib/stays";
 import { fetchAll } from "@/lib/fetch-all";
 import { useLinkedBooking } from "@/hooks/useLinkedBooking";
 import { bookingStatusTone } from "@/lib/badge-tones";
@@ -28,6 +29,7 @@ import {
   RecordPaymentDialog,
   RefundDialog,
 } from "@/components/bookings/BookingDialogs";
+import { CheckInDialog } from "@/components/bookings/CheckInDialog";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 
 const PAGE_SIZE = 10;
@@ -48,6 +50,7 @@ export default function Bookings() {
 
   const [viewing, setViewing] = React.useState<BookingWithRelations | null>(null);
   const [editing, setEditing] = React.useState<BookingWithRelations | null>(null);
+  const [checkingIn, setCheckingIn] = React.useState<BookingWithRelations | null>(null);
   const [checkingOut, setCheckingOut] = React.useState<BookingWithRelations | null>(null);
   const [cancelling, setCancelling] = React.useState<BookingWithRelations | null>(null);
   const [deleting, setDeleting] = React.useState<BookingWithRelations | null>(null);
@@ -118,6 +121,7 @@ export default function Bookings() {
     return rows;
   }, [bookings, query, statusFilter, sortKey, sortDir]);
 
+  const today = todayISO();
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -359,6 +363,11 @@ export default function Bookings() {
                         <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit capitalize">
                           {b.booking_status.replace("_", " ")}
                         </Badge>
+                        {canCheckIn(b, today) && (
+                          <Button size="sm" className="mt-2 flex" onClick={() => setCheckingIn(b)}>
+                            <LogIn className="h-4 w-4" /> Check in
+                          </Button>
+                        )}
                       </TD>
                       <TD>
                         <div className="flex items-center justify-end gap-1">
@@ -410,6 +419,12 @@ export default function Bookings() {
                   </p>
 
                   <PaymentSummary b={b} />
+
+                  {canCheckIn(b, today) && (
+                    <Button size="sm" className="w-full" onClick={() => setCheckingIn(b)}>
+                      <LogIn className="h-4 w-4" /> Check in
+                    </Button>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1">
                     <Button size="sm" variant="outline" className="flex-1" onClick={() => setViewing(b)}>
@@ -473,8 +488,13 @@ export default function Bookings() {
           setViewing(null);
           setRefunding(b);
         }}
+        onCheckIn={(b) => {
+          setViewing(null);
+          setCheckingIn(b);
+        }}
       />
       <EditBookingDialog booking={editing} onClose={() => setEditing(null)} onSaved={load} />
+      <CheckInDialog booking={checkingIn} onClose={() => setCheckingIn(null)} onDone={load} />
       <CheckoutDialog booking={checkingOut} onClose={() => setCheckingOut(null)} onDone={load} onOpenHistory={openHistory} />
       <CancelBookingDialog
         booking={cancelling}

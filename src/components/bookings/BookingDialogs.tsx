@@ -1,13 +1,14 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban } from "lucide-react";
+import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban, LogIn } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
-import { formatCurrency, formatDate, formatDateTime, formatExact, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, todayISO, cn } from "@/lib/utils";
+import { canCheckIn } from "@/lib/stays";
 import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { LIVE_STATUSES, amountToCollect, bookingBalance, isCalledOff, isLive, paymentBadge, readAmount, toPaisa } from "@/lib/money";
 import { invoiceContent } from "@/lib/invoice";
@@ -29,11 +30,13 @@ export function BookingDetailDialog({
   onClose,
   onRecordPayment,
   onRecordRefund,
+  onCheckIn,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onRecordPayment?: (booking: BookingWithRelations) => void;
   onRecordRefund?: (booking: BookingWithRelations) => void;
+  onCheckIn?: (booking: BookingWithRelations) => void;
 }) {
   const [transactions, setTransactions] = React.useState<TransactionWithStaff[]>([]);
   const [historyFailed, setHistoryFailed] = React.useState(false);
@@ -135,6 +138,12 @@ export function BookingDetailDialog({
             </Button>
           )}
         </div>
+
+        {onCheckIn && canCheckIn(booking, todayISO()) && (
+          <Button className="w-full" onClick={() => onCheckIn(booking)}>
+            <LogIn className="h-4 w-4" /> Check in
+          </Button>
+        )}
 
         <div className="grid grid-cols-2 gap-3 text-sm">
           <Info label="Guest" value={booking.guest?.full_name} />

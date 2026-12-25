@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, FieldError } from "@/components/ui/input";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { RoomCalendar } from "@/components/rooms/RoomCalendar";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, todayISO, cn } from "@/lib/utils";
-import { addDaysISO } from "@/lib/nepal-time";
+import { LIVE_STATUSES } from "@/lib/money";
+import { firstFreeDay, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
 import { roomStatusTone } from "@/lib/badge-tones";
 import { ROOM_STATUS_LABELS, ADMIN_ROOM_STATUS_OPTIONS } from "@/lib/constants";
 import { roomFormSchema, type RoomFormValues } from "@/lib/schemas";
@@ -24,7 +25,9 @@ export default function Rooms() {
   const { isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const [rooms, setRooms] = React.useState<Room[]>([]);
+  const [occupied, setOccupied] = React.useState<Set<string>>(new Set());
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState(false);
   const [editing, setEditing] = React.useState<Room | "new" | null>(null);
   const [deleting, setDeleting] = React.useState<Room | null>(null);
   const [viewing, setViewing] = React.useState<Room | null>(null);
@@ -32,8 +35,23 @@ export default function Rooms() {
 
   const load = React.useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase.from("rooms").select("*").order("room_number");
-    setRooms((data as Room[]) ?? []);
+    const today = todayISO();
+    const [roomsRes, staysRes] = await Promise.all([
+      supabase.from("rooms").select("*").order("room_number"),
+      supabase
+        .from("bookings")
+        .select("room_id, check_in, check_out, booking_status")
+        .in("booking_status", [...LIVE_STATUSES])
+        .lte("check_in", today)
+        .gt("check_out", today),
+    ]);
+    // Never show a room as available when we do not know who is staying.
+    const failed = !!roomsRes.error || !!staysRes.error;
+    setLoadError(failed);
+    if (!failed) {
+      setRooms(roomsRes.data as Room[]);
+      setOccupied(occupiedRoomIds(staysRes.data, today));
+    }
     setLoading(false);
   }, []);
 
@@ -55,7 +73,7 @@ export default function Rooms() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Rooms</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{rooms.length} rooms</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{loading || loadError ? "" : `${rooms.length} rooms`}</p>
         </div>
         {isAdmin && (
           <Button size="sm" onClick={() => setEditing("new")}>
@@ -66,6 +84,10 @@ export default function Rooms() {
 
       {loading ? (
         <PageLoader />
+      ) : loadError ? (
+        <Card>
+          <LoadError message="Couldn't load the rooms." onRetry={load} />
+        </Card>
       ) : rooms.length === 0 ? (
         <Card>
           <EmptyState title="No rooms yet" description="Add your first room to start taking bookings." />
@@ -93,9 +115,9 @@ export default function Rooms() {
                     <DoorClosed className="h-9 w-9" />
                   </div>
                 )}
-                <Badge tone={roomStatusTone(r.status)} className="absolute left-2.5 top-2.5 capitalize">
-                  {ROOM_STATUS_LABELS[r.status]}
-                </Badge>
+                <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
+                  <RoomStatusBadges saved={r.status} occupied={occupied.has(r.id)} />
+                </div>
               </div>
 
               <div className="px-2 pb-2 pt-4">
@@ -170,53 +192,51 @@ export default function Rooms() {
   );
 }
 
+/** Today's status. While a guest is in the room, a saved "Cleaning" or "Maintenance" is shown next to it. */
+function RoomStatusBadges({ saved, occupied }: { saved: Room["status"]; occupied: boolean }) {
+  const status = roomStatusToday(saved, occupied);
+  const also = occupied && (saved === "cleaning" || saved === "maintenance") ? saved : null;
+  return (
+    <>
+      <Badge tone={roomStatusTone(status)}>{ROOM_STATUS_LABELS[status]}</Badge>
+      {also && <Badge tone={roomStatusTone(also)}>{ROOM_STATUS_LABELS[also]}</Badge>}
+    </>
+  );
+}
+
 function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () => void }) {
   const [bookings, setBookings] = React.useState<{ check_in: string; check_out: string }[]>([]);
-  const [loading, setLoading] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     if (!room) return;
+    let stale = false;
     setLoading(true);
     supabase
       .from("bookings")
       .select("check_in, check_out")
       .eq("room_id", room.id)
-      .in("booking_status", ["confirmed", "checked_in"])
+      .in("booking_status", [...LIVE_STATUSES])
       .order("check_in")
       .then(({ data, error }) => {
+        if (stale) return;
         if (error) toast.error("Couldn't load this room's booking calendar: " + error.message);
+        setFailed(!!error);
         setBookings((data as { check_in: string; check_out: string }[]) ?? []);
         setLoading(false);
       });
+    return () => {
+      stale = true;
+    };
   }, [room]);
 
   if (!room) return null;
 
   const today = todayISO();
 
-  // Same chaining logic as the availability calc used elsewhere: two
-  // non-overlapping bookings for this room (e.g. one ending Aug 10, the
-  // next starting Aug 11) are merged into one continuous occupied
-  // stretch so "Available From" reflects the whole run of bookings, not
-  // just whichever one happens to be earliest.
-  const relevant = bookings
-    .filter((b) => b.check_out >= today)
-    .sort((a, b) => (a.check_in < b.check_in ? -1 : a.check_in > b.check_in ? 1 : 0));
-
-  let mergedCheckOut: string | null = null;
-  for (const b of relevant) {
-    if (mergedCheckOut === null) {
-      mergedCheckOut = b.check_out;
-    } else if (b.check_in <= mergedCheckOut) {
-      if (b.check_out > mergedCheckOut) mergedCheckOut = b.check_out;
-    } else {
-      break;
-    }
-  }
-
-  const isMaintenance = room.status === "maintenance";
-  const isAvailable = !isMaintenance && !mergedCheckOut;
-  const availableFrom = mergedCheckOut ? addDaysISO(mergedCheckOut, 1) : null;
+  const freeFrom = firstFreeDay(bookings, today);
+  const status = roomStatusToday(room.status, freeFrom > today);
 
   return (
     <Dialog open={!!room} onClose={onClose} title={`Room ${room.room_number}`} description={room.room_type} className="max-w-md">
@@ -236,21 +256,23 @@ function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () =>
             <p className="text-xs text-slate-400 dark:text-slate-500">Nightly Rate</p>
             <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(room.price)}</p>
           </div>
-          <Badge tone={isMaintenance ? "amber" : isAvailable ? "green" : "slate"} className="capitalize">
-            {isMaintenance ? "Under Maintenance" : isAvailable ? "Available now" : "Occupied"}
-          </Badge>
+          {!loading && !failed && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              <RoomStatusBadges saved={room.status} occupied={status === "occupied"} />
+            </div>
+          )}
         </div>
 
-        {!isMaintenance && !isAvailable && availableFrom && (
+        {!loading && !failed && status === "occupied" && (
           <div className="rounded-2xl bg-slate-100 px-4 py-3 dark:bg-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">Available From</p>
-            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{formatDate(availableFrom)}</p>
+            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{formatDate(freeFrom)}</p>
           </div>
         )}
 
         <div>
           <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booking Calendar</p>
-          {loading ? <PageLoader rows={3} /> : <RoomCalendar bookedRanges={bookings} />}
+          {loading ? <PageLoader rows={3} /> : failed ? <EmptyState title="Couldn't load the bookings of this room" description="Close this and try again." /> : <RoomCalendar bookedRanges={bookings} />}
         </div>
       </div>
     </Dialog>
