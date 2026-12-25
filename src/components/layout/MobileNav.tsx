@@ -8,23 +8,10 @@ import {
   Users,
   Menu,
   Plus,
-  CreditCard,
-  Sparkles,
-  Settings,
   LogOut,
   X,
-  Receipt,
-  BarChart3,
   Moon,
   Sun,
-  Globe,
-  Calculator,
-  Building2,
-  Images,
-  FileText,
-  ConciergeBell,
-  MessagesSquare,
-  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -32,6 +19,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
 import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
+import { navGroups } from "@/components/layout/nav-items";
 import { backdropFade, DURATION, EASE_OUT, sheetVariants } from "@/lib/motion";
 
 const tabs = [
@@ -48,6 +36,12 @@ export function MobileNav() {
   const newServiceRequests = useNewServiceRequestsCount();
   const chatsNeedingReception = useChatsNeedingReceptionCount();
   const moreBadge = pendingOnlineBookings + newServiceRequests + chatsNeedingReception;
+  const badges = { "online-bookings": pendingOnlineBookings, "service-requests": newServiceRequests, "ai-chats": chatsNeedingReception };
+  // The four pages in the bottom bar and the + button are not repeated here.
+  const moreGroups = navGroups
+    .filter((g) => !g.adminOnly || isAdmin)
+    .map((g) => ({ ...g, items: g.items.filter((item) => item.to !== "/bookings/new" && !tabs.some((t) => t.to === item.to)) }))
+    .filter((g) => g.items.length > 0);
   const navigate = useNavigate();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -157,25 +151,23 @@ export function MobileNav() {
                 </button>
               </div>
 
-              <MoreLink
-                to="/online-bookings"
-                label="Online Bookings"
-                icon={Globe}
-                badgeCount={pendingOnlineBookings}
-                onClick={() => setMoreOpen(false)}
-              />
-              <MoreLink to="/transactions" label="Transactions" icon={CreditCard} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/expenses" label="Expenses" icon={Receipt} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/reports" label="Reports" icon={BarChart3} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/services" label="Services" icon={Sparkles} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/ai-chats" label="AI Chats" icon={MessagesSquare} badgeCount={chatsNeedingReception} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/service-requests" label="Service Requests" icon={ConciergeBell} badgeCount={newServiceRequests} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/loan-calculator" label="Loan Calculator" icon={Calculator} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/investment-tools" label="Investment Tools" icon={Building2} onClick={() => setMoreOpen(false)} />
-              {isAdmin && <MoreLink to="/settings/users" label="Settings & Staff" icon={Settings} onClick={() => setMoreOpen(false)} />}
-              {isAdmin && <MoreLink to="/settings/ai" label="AI Settings" icon={Bot} onClick={() => setMoreOpen(false)} />}
-              <MoreLink to="/media" label="Media Management" icon={Images} onClick={() => setMoreOpen(false)} />
-              <MoreLink to="/documents" label="Documents" icon={FileText} onClick={() => setMoreOpen(false)} />
+              {moreGroups.map((group) => (
+                <div key={group.label} className="pb-3">
+                  <p className="px-4 pb-1 text-[13px] font-semibold text-slate-500 dark:text-slate-400">{group.label}</p>
+                  <div className="grid grid-cols-2 gap-x-1">
+                    {group.items.map((item) => (
+                      <MoreLink
+                        key={item.to}
+                        to={item.to}
+                        label={item.label}
+                        icon={item.icon}
+                        badgeCount={item.badgeKey && badges[item.badgeKey]}
+                        onClick={() => setMoreOpen(false)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
 
               <button
                 onClick={toggleTheme}
@@ -223,14 +215,14 @@ function MoreLink({
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          "flex min-h-13 items-center gap-3 rounded-2xl px-4 py-3 text-[15px] font-semibold",
+          "flex min-h-13 items-center gap-2.5 rounded-2xl px-4 py-2 text-[15px] font-semibold leading-tight",
           isActive
             ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400"
             : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
         )
       }
     >
-      <Icon className="h-5 w-5" />
+      <Icon className="h-5 w-5 shrink-0" />
       <span className="flex-1">{label}</span>
       {!!badgeCount && (
         <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-semibold text-white">

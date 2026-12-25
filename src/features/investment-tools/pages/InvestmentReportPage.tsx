@@ -1,8 +1,8 @@
 import * as React from "react";
 import { FileDown } from "lucide-react";
-import { StatCard } from "@/components/ui/stat-card";
+import { FactRow } from "@/components/ui/fact-row";
 import { Input, Label } from "@/components/ui/input";
-import { NumberField, SelectField, ToolHeader, ResultGrid, SectionCard, Button, Callout } from "../components/shared";
+import { NumberField, SelectField, ToolHeader, Results, SectionCard, MoreInputs, FIELD_GRID, Button } from "../components/shared";
 import { type SinglePropertyInputs, type PropertyType, buildSinglePropertyBundle } from "../lib/calculations";
 import { formatNPR, formatNPRShort, formatPercent } from "../lib/format";
 
@@ -52,71 +52,83 @@ export default function InvestmentReportPage() {
 
   return (
     <div className="space-y-5">
-      <ToolHeader
-        title="Professional PDF Investment Report"
-        description="Build a shareable, professional investment analysis for one property — using the exact numbers below."
-        actions={
-          <Button onClick={handleGeneratePdf} loading={generating} className="max-sm:px-4 max-sm:text-sm">
-            <FileDown className="h-4 w-4" />
-            Generate Professional PDF Report
-          </Button>
-        }
-      />
-
+      <ToolHeader title="PDF report" description="A 10-page report about one property, to share or print." />
       <SectionCard title="Property">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <Label>Property Name</Label>
-            <Input value={inputs.propertyName} onChange={(e) => set("propertyName", e.target.value)} placeholder="e.g. Sunrise Apartment, Baneshwor" />
+        <div className={FIELD_GRID}>
+          <div className="col-span-2">
+            <Label>Property name</Label>
+            <Input value={inputs.propertyName} onChange={(e) => set("propertyName", e.target.value)} placeholder="Sunrise Apartment, Baneshwor" />
           </div>
-          <SelectField label="Property Type" value={inputs.propertyType} onChange={(v) => set("propertyType", v)} options={TYPE_OPTIONS} />
+          <SelectField label="Type" value={inputs.propertyType} onChange={(v) => set("propertyType", v)} options={TYPE_OPTIONS} />
+          <NumberField
+            label="Rent each month"
+            value={inputs.monthlyRent}
+            min={0}
+            onChange={(v) => set("monthlyRent", v)}
+            hint={formatNPR(inputs.monthlyRent)}
+          />
+          <div className="col-span-2">
+            <NumberField
+              label="Property price"
+              value={inputs.propertyPrice}
+              min={0}
+              onChange={(v) => set("propertyPrice", v)}
+              hint={formatNPR(inputs.propertyPrice)}
+            />
+          </div>
+          <NumberField label="Down payment" value={inputs.downPaymentPct} min={0} max={100} step="0.1" onChange={(v) => set("downPaymentPct", v)} suffix="%" />
+          <NumberField label="Interest a year" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
+          <NumberField label="Loan years" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
+          <NumberField label="Years to show" value={inputs.projectionYears} min={1} max={30} onChange={(v) => set("projectionYears", v)} suffix="yrs" />
         </div>
+        <MoreInputs>
+          <NumberField
+            label="Rent growth a year"
+            value={inputs.annualRentIncreasePct}
+            step="0.1"
+            onChange={(v) => set("annualRentIncreasePct", v)}
+            suffix="%"
+          />
+          <NumberField
+            label="Price growth a year"
+            value={inputs.annualAppreciationPct}
+            step="0.1"
+            onChange={(v) => set("annualAppreciationPct", v)}
+            suffix="%"
+          />
+          <NumberField label="Time empty" value={inputs.vacancyRatePct} min={0} max={100} step="0.1" onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
+          <NumberField label="Costs each month" value={inputs.monthlyExpenses} min={0} onChange={(v) => set("monthlyExpenses", v)} />
+          <NumberField
+            label="Manager fee"
+            value={inputs.managementFeePct}
+            min={0}
+            max={100}
+            step="0.1"
+            onChange={(v) => set("managementFeePct", v)}
+            suffix="% of rent"
+          />
+          <NumberField label="Repairs a year" value={inputs.annualMaintenance} min={0} onChange={(v) => set("annualMaintenance", v)} />
+          <NumberField label="Property tax a year" value={inputs.propertyTaxAnnual} min={0} onChange={(v) => set("propertyTaxAnnual", v)} />
+          <NumberField label="Insurance a year" value={inputs.insuranceAnnual} min={0} onChange={(v) => set("insuranceAnnual", v)} />
+        </MoreInputs>
       </SectionCard>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <SectionCard title="Loan Details">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <NumberField label="Property Price" value={inputs.propertyPrice} min={0} onChange={(v) => set("propertyPrice", v)} hint={formatNPR(inputs.propertyPrice)} />
-            </div>
-            <NumberField label="Down Payment %" value={inputs.downPaymentPct} min={0} max={100} onChange={(v) => set("downPaymentPct", v)} />
-            <NumberField label="Interest Rate" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
-            <NumberField label="Loan Term" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
-            <NumberField label="Analysis Period" value={inputs.projectionYears} min={1} max={30} onChange={(v) => set("projectionYears", v)} suffix="yrs" />
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Rent, Growth & Expenses">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <NumberField label="Monthly Rent" value={inputs.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(inputs.monthlyRent)} />
-            <NumberField label="Annual Rent Increase" value={inputs.annualRentIncreasePct} step="0.1" onChange={(v) => set("annualRentIncreasePct", v)} suffix="%" />
-            <NumberField label="Annual Appreciation" value={inputs.annualAppreciationPct} step="0.1" onChange={(v) => set("annualAppreciationPct", v)} suffix="%" />
-            <NumberField label="Vacancy Rate" value={inputs.vacancyRatePct} min={0} max={100} onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
-            <NumberField label="Monthly Expenses" value={inputs.monthlyExpenses} min={0} onChange={(v) => set("monthlyExpenses", v)} />
-            <NumberField label="Management Fee" value={inputs.managementFeePct} min={0} max={100} onChange={(v) => set("managementFeePct", v)} suffix="% of rent" />
-            <NumberField label="Annual Maintenance" value={inputs.annualMaintenance} min={0} onChange={(v) => set("annualMaintenance", v)} />
-            <NumberField label="Annual Property Tax" value={inputs.propertyTaxAnnual} min={0} onChange={(v) => set("propertyTaxAnnual", v)} />
-            <NumberField label="Annual Insurance" value={inputs.insuranceAnnual} min={0} onChange={(v) => set("insuranceAnnual", v)} />
-          </div>
-        </SectionCard>
-      </div>
-
-      <ResultGrid cols={4}>
-        <StatCard label="Down Payment" value={formatNPRShort(bundle.mortgage.downPayment)} tone="brand" />
-        <StatCard label="Loan Amount" value={formatNPRShort(bundle.mortgage.loanAmount)} />
-        <StatCard label="Monthly EMI" value={formatNPR(bundle.mortgage.monthlyEMI)} tone="amber" />
-        <StatCard label="Annual Cash Flow" value={formatNPRShort(bundle.rentalRoi.annualCashFlow)} tone={bundle.rentalRoi.annualCashFlow >= 0 ? "green" : "red"} />
-        <StatCard label="Gross Rental Yield" value={formatPercent(bundle.rentalYield.grossYieldPct)} />
-        <StatCard label={`Value After ${inputs.projectionYears} Yrs`} value={formatNPRShort(bundle.appreciation.futureValue)} tone="green" />
-        <StatCard label="Owner Equity (Final Year)" value={formatNPRShort(last?.ownerEquity ?? 0)} tone="brand" />
-        <StatCard label="Cumulative Return" value={formatNPRShort(last?.cumulativeReturn ?? 0)} tone={(last?.cumulativeReturn ?? 0) >= 0 ? "green" : "red"} />
-      </ResultGrid>
-
-      <Callout title="About this report">
-        Clicking "Generate Professional PDF Report" builds a 10-page A4 report — cover, executive summary, assumptions, loan analysis,
-        rental analysis, property growth, a full {inputs.projectionYears}-year projection table, charts, key findings, and a risks &
-        assumptions page — using exactly the numbers shown above. No separate calculations are made for the PDF.
-      </Callout>
+      <Results title="Main numbers in the report">
+        <FactRow label="Loan payment each month" value={formatNPR(bundle.mortgage.monthlyEMI)} hint="EMI" />
+        <FactRow label="Down payment" value={formatNPRShort(bundle.mortgage.downPayment)} />
+        <FactRow label="Loan from the bank" value={formatNPRShort(bundle.mortgage.loanAmount)} />
+        <FactRow
+          label="Money left each year"
+          value={formatNPRShort(bundle.rentalRoi.annualCashFlow)}
+          tone={bundle.rentalRoi.annualCashFlow >= 0 ? "good" : "bad"}
+        />
+        <FactRow label="Rent compared with price" value={formatPercent(bundle.rentalYield.grossYieldPct)} />
+        <FactRow label={`Value after ${inputs.projectionYears} years`} value={formatNPRShort(bundle.appreciation.futureValue)} />
+        <FactRow label="Your part at the end" value={formatNPRShort(last?.ownerEquity ?? 0)} />
+        <FactRow label="Total return" value={formatNPRShort(last?.cumulativeReturn ?? 0)} tone={(last?.cumulativeReturn ?? 0) >= 0 ? "good" : "bad"} />
+      </Results>
+      <Button onClick={handleGeneratePdf} loading={generating} className="w-full sm:w-auto">
+        <FileDown className="h-5 w-5" /> Make the PDF
+      </Button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { Wallet, Award, AlertTriangle, BedDouble, Percent, Eye, TrendingUp, TrendingDown, ArrowLeftRight } from "lucide-react";
+import { Eye, ArrowLeftRight, BarChart3 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { Dialog } from "@/components/ui/dialog";
@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Select, Label, Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/misc";
 import { ChartCard } from "@/components/ui/chart-card";
-import { StatCard, ExpenseCategoryDonut } from "@/components/dashboard/DashboardWidgets";
-import { DateRangeFilterBar, GranularityToggle, TrendLineChart } from "@/components/reports/ReportWidgets";
+import { FactList, FactRow } from "@/components/ui/fact-row";
+import { FilterChips, MoreSection } from "@/components/ui/choice";
+import { ExpenseCategoryDonut } from "@/components/dashboard/DashboardWidgets";
+import { DateRangeFilterBar, TrendLineChart } from "@/components/reports/ReportWidgets";
 import { cn, formatCurrency, formatDate, nightsBetween, todayISO, addDaysISO } from "@/lib/utils";
 import { getPresetRange, growthPct, type DateRangePreset } from "@/lib/report-helpers";
 import { bookingStatusTone } from "@/lib/badge-tones";
@@ -67,9 +69,7 @@ interface RoomStat {
 function computeRoomStats(bookings: RoomRevenueBooking[], rooms: Room[], from: string, to: string): RoomStat[] {
   const totalDays = daysInRange(from, to);
   return rooms.map((room) => {
-    const roomBookings = bookings.filter(
-      (b) => b.room_id === room.id && countsForRevenue(b) && b.check_in >= from && b.check_in <= to
-    );
+    const roomBookings = bookings.filter((b) => b.room_id === room.id && countsForRevenue(b) && b.check_in >= from && b.check_in <= to);
     const bookingCount = roomBookings.length;
     const occupiedNights = roomBookings.reduce((s, b) => s + nightsBetween(b.check_in, b.check_out), 0);
     const revenue = roomBookings.reduce((s, b) => s + bookingRevenue(b), 0);
@@ -137,9 +137,7 @@ function computeDailyRevenue(bookings: RoomRevenueBooking[], rooms: Room[], date
     // Deliberately isStay() (not countsForRevenue) — a
     // cancelled booking has freed the room, so it should never show as
     // "occupied" here even though its retained payment still counts above.
-    const occupied = bookings.some(
-      (b) => b.room_id === room.id && isStay(b) && b.check_in <= dateISO && b.check_out > dateISO
-    );
+    const occupied = bookings.some((b) => b.room_id === room.id && isStay(b) && b.check_in <= dateISO && b.check_out > dateISO);
     return { room, revenue, bookingCount: dayBookings.length, occupied };
   });
 }
@@ -205,221 +203,186 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
   const drillDownRoom = rooms.find((r) => r.id === drillDownRoomId) ?? null;
   const drillDownBookings = drillDownRoom
     ? bookings
-        .filter(
-          (b) => b.room_id === drillDownRoom.id && countsForRevenue(b) && b.check_in >= range.from && b.check_in <= range.to
-        )
+        .filter((b) => b.room_id === drillDownRoom.id && countsForRevenue(b) && b.check_in >= range.from && b.check_in <= range.to)
         .sort((a, b) => (a.check_in < b.check_in ? 1 : -1))
     : [];
 
   return (
-    <div className="space-y-6">
-      {/* ---- View switcher ---- */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <GranularityToggle value={view} options={["summary", "monthly", "weekly", "daily"] as const} onChange={setView} />
-        {view === "summary" && (
-          <DateRangeFilterBar
-            preset={preset}
-            onPresetChange={setPreset}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomChange={(f, t) => {
-              setCustomFrom(f);
-              setCustomTo(t);
-            }}
-          />
-        )}
-      </div>
+    <div className="space-y-5">
+      <FilterChips
+        label="How to show rooms"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "summary", label: "By room" },
+          { value: "monthly", label: "Months" },
+          { value: "weekly", label: "Weeks" },
+          { value: "daily", label: "One day" },
+        ]}
+      />
+      {view === "summary" && (
+        <DateRangeFilterBar
+          preset={preset}
+          onPresetChange={setPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomChange={(f, t) => {
+            setCustomFrom(f);
+            setCustomTo(t);
+          }}
+        />
+      )}
 
       {rooms.length === 0 ? (
         <EmptyState title="No rooms yet" description="Add rooms to start tracking room-by-room revenue." />
       ) : (
         <>
           {view === "summary" && (
-            <div className="space-y-6">
-              {/* ---- Dashboard summary cards ---- */}
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                <StatCard
-                  label="Total Apartment Revenue"
-                  value={formatCurrency(totalRevenue)}
-                  numeric={totalRevenue}
-                  format={formatCurrency}
-                  icon={<Wallet className="h-5 w-5" />}
-                  tone="green"
-                  trend={revenueGrowth}
-                  trendLabel="vs previous period"
-                />
-                <StatCard
-                  label="Highest Revenue Room"
-                  value={highestRevenue?.room.room_number ?? "—"}
-                  icon={<Award className="h-5 w-5" />}
-                  tone="brand"
-                  subtext={highestRevenue ? formatCurrency(highestRevenue.revenue) : undefined}
-                />
-                <StatCard
-                  label="Lowest Revenue Room"
-                  value={lowestRevenue?.room.room_number ?? "—"}
-                  icon={<AlertTriangle className="h-5 w-5" />}
-                  tone="amber"
-                  subtext={lowestRevenue ? formatCurrency(lowestRevenue.revenue) : undefined}
-                />
-                <StatCard
-                  label="Average Monthly Revenue / Room"
-                  value={formatCurrency(rooms.length > 0 ? monthlyMatrix.reduce((s, r) => s + r.total, 0) / 12 / rooms.length : 0)}
-                  numeric={rooms.length > 0 ? monthlyMatrix.reduce((s, r) => s + r.total, 0) / 12 / rooms.length : 0}
-                  format={formatCurrency}
-                  icon={<BedDouble className="h-5 w-5" />}
-                  tone="sky"
-                  subtext={`${year}`}
-                />
-                <StatCard
-                  label="Total Occupancy Rate"
-                  value={`${overallOccupancyRate}%`}
-                  icon={<Percent className="h-5 w-5" />}
-                  tone="rose"
-                  subtext={`${formatDate(range.from)} – ${formatDate(range.to)}`}
-                />
-              </div>
-
-              {/* ---- Highlights ---- */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <HighlightPill label="Highest Earning" room={highestRevenue?.room} value={highestRevenue ? formatCurrency(highestRevenue.revenue) : "—"} tone="green" />
-                <HighlightPill label="Lowest Earning" room={lowestRevenue?.room} value={lowestRevenue ? formatCurrency(lowestRevenue.revenue) : "—"} tone="amber" />
-                <HighlightPill label="Highest Occupancy" room={highestOccupancy?.room} value={highestOccupancy ? `${highestOccupancy.occupancyRate}%` : "—"} tone="blue" />
-                <HighlightPill label="Lowest Occupancy" room={lowestOccupancy?.room} value={lowestOccupancy ? `${lowestOccupancy.occupancyRate}%` : "—"} tone="slate" />
-              </div>
+            <div className="space-y-5">
+              <Card className="px-5 py-2">
+                <FactList>
+                  <FactRow
+                    label="All rooms together"
+                    hint={`${formatCurrency(prevTotalRevenue)} in the same number of days before (${revenueGrowth >= 0 ? "+" : ""}${revenueGrowth}%)`}
+                    value={formatCurrency(totalRevenue)}
+                    strong
+                  />
+                  <FactRow label="How full" hint={`${formatDate(range.from)} to ${formatDate(range.to)}`} value={`${overallOccupancyRate}%`} />
+                  <FactRow label="Earned most" hint={highestRevenue?.room.room_number} value={highestRevenue ? formatCurrency(highestRevenue.revenue) : "—"} />
+                  <FactRow label="Earned least" hint={lowestRevenue?.room.room_number} value={lowestRevenue ? formatCurrency(lowestRevenue.revenue) : "—"} />
+                  <FactRow label="Most full" hint={highestOccupancy?.room.room_number} value={highestOccupancy ? `${highestOccupancy.occupancyRate}%` : "—"} />
+                  <FactRow label="Least full" hint={lowestOccupancy?.room.room_number} value={lowestOccupancy ? `${lowestOccupancy.occupancyRate}%` : "—"} />
+                  <FactRow
+                    label="Usual month for one room"
+                    hint={`Average in ${year}`}
+                    value={formatCurrency(rooms.length > 0 ? monthlyMatrix.reduce((s, r) => s + r.total, 0) / 12 / rooms.length : 0)}
+                  />
+                </FactList>
+              </Card>
 
               {/* ---- Per-room cards ---- */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {roomStats.map((r) => (
-                  <Card key={r.room.id} className="p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{r.room.room_number}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">{r.room.room_type}</p>
+                  <Card key={r.room.id} className="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-slate-100">{r.room.room_number}</p>
+                        <p className="text-[13px] text-slate-500 dark:text-slate-400">{r.room.room_type}</p>
                       </div>
-                      {highestRevenue?.room.id === r.room.id && r.revenue > 0 && (
-                        <Badge tone="green" className="flex items-center gap-1">
-                          <Award className="h-3 w-3" /> Top Earner
-                        </Badge>
-                      )}
+                      <p className="shrink-0 text-lg font-bold text-slate-900 dark:text-slate-100">{formatCurrency(r.revenue)}</p>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                      <Metric label="Bookings" value={String(r.bookingCount)} />
-                      <Metric label="Occupied Nights" value={String(r.occupiedNights)} />
-                      <Metric label="Revenue" value={formatCurrency(r.revenue)} />
-                      <Metric label="Occupancy" value={`${r.occupancyRate}%`} />
-                      <Metric label="Avg / Booking" value={formatCurrency(r.avgPerBooking)} />
-                      <Metric label="Avg / Night" value={formatCurrency(r.avgPerNight)} />
-                    </div>
-                    <Button variant="outline" size="sm" className="mt-4 w-full" onClick={() => setDrillDownRoomId(r.room.id)}>
-                      <Eye className="h-3.5 w-3.5" /> View Bookings
+                    <p className="mt-2 text-[13px] text-slate-600 dark:text-slate-300">
+                      {r.bookingCount} booking{r.bookingCount === 1 ? "" : "s"} · {r.occupiedNights} night{r.occupiedNights === 1 ? "" : "s"} ·{" "}
+                      {r.occupancyRate}% full
+                    </p>
+                    {r.bookingCount > 0 && (
+                      <p className="text-[13px] text-slate-500 dark:text-slate-400">
+                        Average {formatCurrency(r.avgPerBooking)} a booking, {formatCurrency(r.avgPerNight)} a night
+                      </p>
+                    )}
+                    <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setDrillDownRoomId(r.room.id)}>
+                      <Eye className="h-4 w-4" /> See bookings
                     </Button>
                   </Card>
                 ))}
               </div>
 
-              {/* ---- Comparison: previous period + room vs room ---- */}
-              <Card className="p-5 sm:p-6">
-                <p className="mb-1 flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-                  <ArrowLeftRight className="h-4 w-4" /> Comparisons
-                </p>
-                <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">
-                  Current period ({formatDate(range.from)} – {formatDate(range.to)}) vs. the equal-length period right before it
-                </p>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <StatCard label="This Period" value={formatCurrency(totalRevenue)} numeric={totalRevenue} format={formatCurrency} icon={<TrendingUp className="h-5 w-5" />} tone="green" />
-                  <StatCard label="Previous Period" value={formatCurrency(prevTotalRevenue)} numeric={prevTotalRevenue} format={formatCurrency} icon={<TrendingDown className="h-5 w-5" />} tone="sky" />
-                  <StatCard
-                    label="Growth"
-                    value={`${revenueGrowth}%`}
-                    icon={revenueGrowth >= 0 ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
-                    tone={revenueGrowth >= 0 ? "brand" : "rose"}
-                  />
-                </div>
-
-                <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Room vs Room</p>
-                  <div className="flex flex-wrap items-end gap-3">
-                    <div>
-                      <Label className="mb-1">Room A</Label>
-                      <Select value={compareRoomA} onChange={(e) => setCompareRoomA(e.target.value)} className="h-11 w-48 md:h-11">
-                        <option value="">Select room</option>
-                        {rooms.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.room_number}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label className="mb-1">Room B</Label>
-                      <Select value={compareRoomB} onChange={(e) => setCompareRoomB(e.target.value)} className="h-11 w-48 md:h-11">
-                        <option value="">Select room</option>
-                        {rooms.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.room_number}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
+              <Card>
+                <MoreSection title="Compare two rooms" hint="Choose any two rooms" icon={ArrowLeftRight} className="border-0">
+                  <div className="grid grid-cols-2 gap-3">
+                    {(
+                      [
+                        ["First room", compareRoomA, setCompareRoomA],
+                        ["Second room", compareRoomB, setCompareRoomB],
+                      ] as const
+                    ).map(([label, value, onChange]) => (
+                      <div key={label}>
+                        <Label>{label}</Label>
+                        <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+                          <option value="">Choose</option>
+                          {rooms.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.room_number}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    ))}
                   </div>
                   {roomA && roomB && (
-                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <RoomCompareCard stat={roomA} />
                       <RoomCompareCard stat={roomB} />
                     </div>
                   )}
-                </div>
+                </MoreSection>
               </Card>
 
-              {/* ---- Charts ---- */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <ChartCard title="Monthly Revenue by Room" description={`${year}`}>
-                  <div className="h-72 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={monthlyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
-                        <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
-                        <Tooltip formatter={(v) => formatCurrency(Number(v))} contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#161618" }} />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        {monthlyMatrix.map((r, i) => (
-                          <Bar key={r.room.id} dataKey={r.room.room_number} fill={PALETTE[i % PALETTE.length]} radius={[3, 3, 0, 0]} />
-                        ))}
-                      </BarChart>
-                    </ResponsiveContainer>
+              <Card>
+                <MoreSection lazy title="Charts" hint="Months, rooms and how full" icon={BarChart3} className="border-0">
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                    <ChartCard title="Each room, each month" description={`${year}`}>
+                      <div className="h-72 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={monthlyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+                            <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+                            <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v / 1000}k`} />
+                            <Tooltip
+                              formatter={(v) => formatCurrency(Number(v))}
+                              contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+                              labelStyle={{ fontWeight: 600, color: "#161618" }}
+                            />
+                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                            {monthlyMatrix.map((r, i) => (
+                              <Bar key={r.room.id} dataKey={r.room.room_number} fill={PALETTE[i % PALETTE.length]} radius={[3, 3, 0, 0]} />
+                            ))}
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </ChartCard>
+
+                    <ChartCard title="All rooms, each month" description={`${year}`}>
+                      <TrendLineChart data={monthlyTrend} />
+                    </ChartCard>
+
+                    <ChartCard title="Share of each room" description={`${formatDate(range.from)} – ${formatDate(range.to)}`}>
+                      {distributionData.length === 0 ? <EmptyState title="No revenue in this range" /> : <ExpenseCategoryDonut data={distributionData} />}
+                    </ChartCard>
+
+                    <ChartCard title="How full each room is" description={`${formatDate(range.from)} – ${formatDate(range.to)}`}>
+                      <div className="h-64 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={occupancyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
+                            <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
+                            <YAxis
+                              tick={{ fontSize: 11, fill: "#63636b" }}
+                              axisLine={false}
+                              tickLine={false}
+                              tickFormatter={(v) => `${v}%`}
+                              domain={[0, 100]}
+                            />
+                            <Tooltip
+                              formatter={(v) => `${v}%`}
+                              contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }}
+                              labelStyle={{ fontWeight: 600, color: "#161618" }}
+                            />
+                            <Bar dataKey="total" fill="#3f6fb0" radius={[6, 6, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </ChartCard>
                   </div>
-                </ChartCard>
-
-                <ChartCard title="Revenue Trend Over Time" description={`${year} · all rooms combined`}>
-                  <TrendLineChart data={monthlyTrend} />
-                </ChartCard>
-
-                <ChartCard title="Room Revenue Distribution" description={`${formatDate(range.from)} – ${formatDate(range.to)}`}>
-                  {distributionData.length === 0 ? <EmptyState title="No revenue in this range" /> : <ExpenseCategoryDonut data={distributionData} />}
-                </ChartCard>
-
-                <ChartCard title="Occupancy Rate by Room" description={`${formatDate(range.from)} – ${formatDate(range.to)}`}>
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={occupancyChartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#eaeaed" vertical={false} />
-                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#63636b" }} axisLine={false} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: "#63636b" }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} domain={[0, 100]} />
-                        <Tooltip formatter={(v) => `${v}%`} contentStyle={{ borderRadius: 12, border: "1px solid #eaeaed", fontSize: 12 }} labelStyle={{ fontWeight: 600, color: "#161618" }} />
-                        <Bar dataKey="total" fill="#3f6fb0" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </ChartCard>
-              </div>
+                </MoreSection>
+              </Card>
             </div>
           )}
 
           {view === "monthly" && (
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Monthly Room Comparison</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Money each month</p>
                 <div className="flex items-center gap-2">
                   <Label className="mb-0">Year</Label>
                   <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} className="h-11 w-28 md:h-11">
@@ -434,7 +397,22 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                   </Select>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              <FactList className="px-4 md:hidden">
+                {monthlyMatrix.map((row) => (
+                  <FactRow
+                    key={row.room.id}
+                    label={row.room.room_number}
+                    hint={
+                      row.months
+                        .map((m, i) => (m > 0 ? `${MONTH_LABELS[i]} ${formatCurrency(m)}` : ""))
+                        .filter(Boolean)
+                        .join(" · ") || "Nothing yet"
+                    }
+                    value={formatCurrency(row.total)}
+                  />
+                ))}
+              </FactList>
+              <div className="hidden overflow-x-auto md:block">
                 <Table>
                   <THead>
                     <TR>
@@ -464,10 +442,25 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
           {view === "weekly" && (
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly Revenue</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Money each week</p>
                 <Input type="month" value={weekMonth} onChange={(e) => setWeekMonth(e.target.value)} className="h-11 w-48 md:h-11" />
               </div>
-              <div className="overflow-x-auto">
+              <FactList className="px-4 md:hidden">
+                {weeklyRows.map((row) => (
+                  <FactRow
+                    key={row.room.id}
+                    label={row.room.room_number}
+                    hint={
+                      row.weeks
+                        .map((w, i) => (w > 0 ? `Week ${i + 1} ${formatCurrency(w)}` : ""))
+                        .filter(Boolean)
+                        .join(" · ") || "Nothing yet"
+                    }
+                    value={formatCurrency(row.weeks.reduce((s, w) => s + w, 0))}
+                  />
+                ))}
+              </FactList>
+              <div className="hidden overflow-x-auto md:block">
                 <Table>
                   <THead>
                     <TR>
@@ -497,17 +490,27 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
           {view === "daily" && (
             <Card className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Daily Revenue</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Money on one day</p>
                 <Input type="date" value={dailyDate} onChange={(e) => setDailyDate(e.target.value)} className="h-11 w-48 md:h-11" />
               </div>
-              <div className="overflow-x-auto">
+              <FactList className="px-4 md:hidden">
+                {dailyRows.map((row) => (
+                  <FactRow
+                    key={row.room.id}
+                    label={row.room.room_number}
+                    hint={`${row.bookingCount} booking${row.bookingCount === 1 ? "" : "s"} · ${row.occupied ? "Guest in room" : "Room empty"}`}
+                    value={formatCurrency(row.revenue)}
+                  />
+                ))}
+              </FactList>
+              <div className="hidden overflow-x-auto md:block">
                 <Table>
                   <THead>
                     <TR>
                       <TH>Room</TH>
                       <TH>Revenue</TH>
                       <TH>Bookings</TH>
-                      <TH>Occupied</TH>
+                      <TH>Guest in room</TH>
                     </TR>
                   </THead>
                   <TBody>
@@ -517,7 +520,7 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
                         <TD>{row.revenue > 0 ? formatCurrency(row.revenue) : "—"}</TD>
                         <TD>{row.bookingCount}</TD>
                         <TD>
-                          <Badge tone={row.occupied ? "green" : "slate"}>{row.occupied ? "Occupied" : "Vacant"}</Badge>
+                          <Badge tone={row.occupied ? "green" : "slate"}>{row.occupied ? "Yes" : "No"}</Badge>
                         </TD>
                       </TR>
                     ))}
@@ -530,44 +533,33 @@ export default function RoomRevenueReport({ bookings, rooms }: { bookings: RoomR
       )}
 
       {/* ---- Booking drill-down ---- */}
-      <Dialog open={!!drillDownRoom} onClose={() => setDrillDownRoomId(null)} title={drillDownRoom?.room_number ?? ""} description="Bookings in the selected date range" className="max-w-2xl">
+      <Dialog
+        open={!!drillDownRoom}
+        onClose={() => setDrillDownRoomId(null)}
+        title={drillDownRoom?.room_number ?? ""}
+        description="Bookings in the days you chose"
+        className="max-w-2xl"
+      >
         {drillDownBookings.length === 0 ? (
-          <EmptyState title="No bookings in this range" />
+          <EmptyState title="No bookings in these days" />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Guest</TH>
-                  <TH>Check-in</TH>
-                  <TH>Check-out</TH>
-                  <TH>Nights</TH>
-                  <TH>Amount</TH>
-                  <TH>Payment</TH>
-                  <TH>Status</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {drillDownBookings.map((b) => (
-                  <TR key={b.id}>
-                    <TD>{b.guest?.full_name ?? "—"}</TD>
-                    <TD>{formatDate(b.check_in)}</TD>
-                    <TD>{formatDate(b.check_out)}</TD>
-                    <TD>{nightsBetween(b.check_in, b.check_out)}</TD>
-                    <TD className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(bookingRevenue(b))}</TD>
-                    <TD>
-                      <Badge tone={paymentBadge(b).tone}>{paymentBadge(b).label}</Badge>
-                    </TD>
-                    <TD>
-                      <Badge tone={bookingStatusTone(b.booking_status as BookingStatus)} className="capitalize">
-                        {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
-                      </Badge>
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </div>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {drillDownBookings.map((b) => (
+              <li key={b.id} className="py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name ?? "—"}</p>
+                  <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(bookingRevenue(b))}</p>
+                </div>
+                <p className="text-[13px] text-slate-500 dark:text-slate-400">
+                  {formatDate(b.check_in)} to {formatDate(b.check_out)} · {nightsBetween(b.check_in, b.check_out)} nights
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Badge tone={bookingStatusTone(b.booking_status as BookingStatus)}>{BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}</Badge>
+                  <Badge tone={paymentBadge(b).tone}>{paymentBadge(b).label}</Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Dialog>
     </div>
@@ -583,28 +575,6 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function HighlightPill({
-  label,
-  room,
-  value,
-  tone,
-}: {
-  label: string;
-  room: Room | undefined;
-  value: string;
-  tone: "green" | "amber" | "blue" | "slate";
-}) {
-  return (
-    <Card className="p-4">
-      <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">{label}</p>
-      <div className="mt-1 flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{room?.room_number ?? "—"}</p>
-        <Badge tone={tone}>{value}</Badge>
-      </div>
-    </Card>
-  );
-}
-
 function RoomCompareCard({ stat }: { stat: RoomStat }) {
   return (
     <div className={cn("rounded-2xl border border-slate-100 p-4 dark:border-slate-800")}>
@@ -613,9 +583,9 @@ function RoomCompareCard({ stat }: { stat: RoomStat }) {
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <Metric label="Bookings" value={String(stat.bookingCount)} />
-        <Metric label="Revenue" value={formatCurrency(stat.revenue)} />
-        <Metric label="Occupancy" value={`${stat.occupancyRate}%`} />
-        <Metric label="Avg / Night" value={formatCurrency(stat.avgPerNight)} />
+        <Metric label="Money" value={formatCurrency(stat.revenue)} />
+        <Metric label="How full" value={`${stat.occupancyRate}%`} />
+        <Metric label="Average a night" value={formatCurrency(stat.avgPerNight)} />
       </div>
     </div>
   );

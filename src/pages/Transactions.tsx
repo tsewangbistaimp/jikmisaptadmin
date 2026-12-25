@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
+import { FilterChips } from "@/components/ui/choice";
+import { Input } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { ExportMenu } from "@/components/ui/export-menu";
@@ -14,6 +15,15 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import type { TransactionWithRelations } from "@/lib/database.types";
 
 type RangeFilter = "all" | "today" | "week" | "month";
+
+const RANGES: { value: RangeFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "today", label: "Today" },
+  { value: "week", label: "This week" },
+  { value: "month", label: "This month" },
+];
+
+const METHODS = [{ value: "all", label: "Any way" }, ...Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label }))];
 
 export default function Transactions() {
   const [transactions, setTransactions] = React.useState<TransactionWithRelations[]>([]);
@@ -154,34 +164,32 @@ export default function Transactions() {
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Transactions</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {loadError ? "Not loaded" : `${filtered.length} transactions · Payments minus refunds: ${formatCurrency(total)}`}
+            {loadError ? "Not loaded" : "Every payment and refund"}
           </p>
         </div>
         {!loading && !loadError && <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />}
       </div>
 
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search guest, booking, notes…" className="pl-9" />
-          </div>
-          <Select value={range} onChange={(e) => setRange(e.target.value as RangeFilter)} className="sm:w-40">
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="week">This Week</option>
-            <option value="month">This Month</option>
-          </Select>
-          <Select value={method} onChange={(e) => setMethod(e.target.value)} className="sm:w-44">
-            <option value="all">All methods</option>
-            {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
+      <div className="space-y-3">
+        <FilterChips label="When" options={RANGES} value={range} onChange={setRange} />
+        <FilterChips label="How it was paid" options={METHODS} value={method} onChange={setMethod} />
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Guest, booking or note" aria-label="Search payments" className="pl-10" />
         </div>
-      </Card>
+      </div>
+
+      {!loading && !loadError && (
+        <Card className="flex items-center justify-between gap-3 p-5">
+          <div>
+            <p className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">Money received</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {filtered.length} {filtered.length === 1 ? "payment" : "payments"}, after refunds
+            </p>
+          </div>
+          <p className="shrink-0 text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(total)}</p>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         {loading ? (
@@ -198,7 +206,7 @@ export default function Transactions() {
           <EmptyState title="No transactions found" description="Payments recorded on bookings will appear here." />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <Table>
                 <THead>
                   <TR>
@@ -227,7 +235,7 @@ export default function Transactions() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
               {filtered.map((t) => (
                 <div key={t.id} className="p-4">
                   <div className="flex items-start justify-between gap-3">

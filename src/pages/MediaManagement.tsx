@@ -1,10 +1,11 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Eye, ImagePlus, Film } from "lucide-react";
+import { Plus, ArrowUp, ArrowDown, ImagePlus, Film, Power, BedDouble } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { ChoiceButtons, FilterChips, MoreSection } from "@/components/ui/choice";
+import { RowActions } from "@/components/ui/row-menu";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
@@ -39,8 +40,8 @@ const CATEGORIES: { value: MediaCategory; label: string }[] = [
   { value: "gallery", label: "Gallery" },
   { value: "cafe", label: "Cafe" },
   { value: "rooms", label: "Rooms" },
-  { value: "video_tour", label: "Video Tour" },
-  { value: "banner", label: "Home Banner (hero)" },
+  { value: "video_tour", label: "Video tour" },
+  { value: "banner", label: "Top of home page" },
   { value: "other", label: "Other" },
 ];
 
@@ -61,6 +62,7 @@ export default function MediaManagement() {
   const [previewing, setPreviewing] = React.useState<MediaItem | null>(null);
   const [deletingBusy, setDeletingBusy] = React.useState(false);
   const [rooms, setRooms] = React.useState<RoomOption[]>([]);
+  const [show, setShow] = React.useState<"all" | MediaCategory>("all");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -120,78 +122,79 @@ export default function MediaManagement() {
     load();
   };
 
+  const usedCategories = CATEGORIES.filter((c) => items.some((i) => i.category === c.value));
+  const shown = show === "all" ? items : items.filter((i) => i.category === show);
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Media Management</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Photos and Videos</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Images and videos shown on the public website. Disabled items are hidden from guests. Link a video to a room so the AI assistant can share it.
-            {!isAdmin && " Only admin can delete media."}
+            What guests see on the website
           </p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
-          <Plus className="h-4 w-4" /> Add Media
+          <Plus className="h-4 w-4" /> Add
         </Button>
       </div>
 
-      <Card className="overflow-hidden">
-        {loading ? (
+      {usedCategories.length > 1 && (
+        <FilterChips label="Show" options={[{ value: "all", label: "All" }, ...usedCategories]} value={show} onChange={setShow} />
+      )}
+
+      {loading ? (
+        <Card>
           <PageLoader />
-        ) : items.length === 0 ? (
-          <EmptyState title="No managed media yet" description="Until you add media here, the website keeps showing its built-in photos and videos." icon={<ImagePlus className="h-6 w-6" />} />
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Preview</TH>
-                <TH>Title</TH>
-                <TH>Category</TH>
-                <TH>Room</TH>
-                <TH>Status</TH>
-                <TH>Added</TH>
-                <TH className="text-right">Actions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {items.map((m) => (
-                <TR key={m.id}>
-                  <TD>
-                    <button onClick={() => setPreviewing(m)} className="flex h-12 w-16 items-center justify-center overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-                      {m.media_type === "video" ? <Film className="h-5 w-5 text-slate-400 dark:text-slate-500" /> : <img src={m.file_url} alt="" className="h-full w-full object-cover" loading="lazy" />}
-                    </button>
-                  </TD>
-                  <TD className="font-medium text-slate-800 dark:text-slate-200">{m.title}</TD>
-                  <TD>{CATEGORIES.find((c) => c.value === m.category)?.label ?? m.category}</TD>
-                  <TD>
-                    {(() => {
-                      const r = rooms.find((x) => x.id === m.room_id);
-                      return r ? roomLabel(r) : <span className="text-slate-400 dark:text-slate-500">—</span>;
-                    })()}
-                  </TD>
-                  <TD>
-                    <button onClick={() => toggleActive(m)} title="Click to enable/disable">
-                      <Badge tone={m.is_active ? "green" : "slate"}>{m.is_active ? "Enabled" : "Disabled"}</Badge>
-                    </button>
-                  </TD>
-                  <TD>{formatDate(m.created_at)}</TD>
-                  <TD>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => move(m, -1)} aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="outline" onClick={() => move(m, 1)} aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="outline" onClick={() => setPreviewing(m)} aria-label="Preview"><Eye className="h-3.5 w-3.5" /></Button>
-                      <Button size="sm" variant="outline" onClick={() => setEditing(m)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-                      {isAdmin && (
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(m)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></Button>
-                      )}
-                    </div>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Card>
+        </Card>
+      ) : shown.length === 0 ? (
+        <Card>
+          <EmptyState title="No photos or videos here" description="Until you add some, the website keeps showing its built-in photos and videos." icon={<ImagePlus className="h-6 w-6" />} />
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((m) => {
+            const room = rooms.find((x) => x.id === m.room_id);
+            const same = items.filter((i) => i.category === m.category);
+            const place = same.findIndex((i) => i.id === m.id);
+            return (
+              <Card key={m.id} className="flex gap-3 p-3">
+                <button
+                  onClick={() => setPreviewing(m)}
+                  aria-label={`Open ${m.title}`}
+                  className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 dark:bg-slate-800"
+                >
+                  {m.media_type === "video" ? (
+                    <Film className="h-7 w-7 text-slate-400 dark:text-slate-500" />
+                  ) : (
+                    <img src={m.file_url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  )}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{m.title}</p>
+                  <p className="truncate text-sm text-slate-600 dark:text-slate-400">
+                    {CATEGORIES.find((c) => c.value === m.category)?.label ?? m.category}
+                    {room ? ` · Room ${room.room_number}` : ""}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Added {formatDate(m.created_at)}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1">
+                    <Badge tone={m.is_active ? "green" : "slate"}>{m.is_active ? "Showing" : "Hidden"}</Badge>
+                    <RowActions
+                      onEdit={() => setEditing(m)}
+                      onDelete={isAdmin ? () => setDeleting(m) : undefined}
+                      items={[
+                        { label: m.is_active ? "Hide from website" : "Show on website", icon: Power, onClick: () => toggleActive(m) },
+                        ...(place > 0 ? [{ label: "Move earlier", icon: ArrowUp, onClick: () => move(m, -1) }] : []),
+                        ...(place < same.length - 1 ? [{ label: "Move later", icon: ArrowDown, onClick: () => move(m, 1) }] : []),
+                      ]}
+                    />
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {editing && (
         <MediaForm
@@ -216,7 +219,7 @@ export default function MediaManagement() {
         open={!!deleting}
         onClose={() => setDeleting(null)}
         onConfirm={confirmDelete}
-        title="Delete this media?"
+        title="Delete this photo or video?"
         description={`"${deleting?.title ?? ""}" will be removed from the website and its file deleted. This can't be undone.`}
         confirmLabel="Delete"
         destructive
@@ -307,39 +310,21 @@ function MediaForm({
   };
 
   return (
-    <Dialog open onClose={onClose} title={item ? "Edit Media" : "Add Media"} className="max-w-md">
+    <Dialog open onClose={onClose} title={item ? "Edit photo or video" : "Add photo or video"} className="max-w-md">
       <div className="space-y-4">
         <div>
           <Label>Title</Label>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Rooftop sunset" />
         </div>
-        <div>
-          <Label>Caption (optional)</Label>
-          <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
-        </div>
-        <div>
-          <Label>Category</Label>
-          <Select value={category} onChange={(e) => setCategory(e.target.value as MediaCategory)}>
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>{c.label}</option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label>Room (optional)</Label>
-          <Select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-            <option value="">No room</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>{roomLabel(r)}</option>
-            ))}
-          </Select>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Link a room's video here so the AI assistant can share the right one. For WhatsApp, keep videos under 16 MB.
-          </p>
-        </div>
+        <ChoiceButtons
+          legend="Where does it show?"
+          options={Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label])) as Record<MediaCategory, string>}
+          value={category}
+          onChange={setCategory}
+        />
         {category === "banner" && (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-            The first enabled banner video (top of the list) plays behind the home-page headline. Use a short, muted-friendly MP4 under 50 MB.
+            The first video in the list plays at the top of the home page. Use a short MP4 under 50 MB that works without sound.
           </p>
         )}
         <div>
@@ -352,9 +337,32 @@ function MediaForm({
           />
           {item && !file && <Preview item={item} className="mt-2 max-h-32 rounded-lg" />}
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Enabled (visible on website)
-        </label>
+        <ChoiceButtons
+          legend="Show it on the website now?"
+          options={{ on: "Yes", off: "No, hide it" }}
+          value={active ? "on" : "off"}
+          onChange={(v) => setActive(v === "on")}
+        />
+        <MoreSection title="Room and caption" hint={roomId || caption ? "Added" : "Optional"} icon={BedDouble}>
+          <div className="space-y-4">
+            <div>
+              <Label>Room</Label>
+              <Select value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                <option value="">No room</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>{roomLabel(r)}</option>
+                ))}
+              </Select>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Choose the room so the AI can send the right video. For WhatsApp, keep videos under 16 MB.
+              </p>
+            </div>
+            <div>
+              <Label>Caption</Label>
+              <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
+            </div>
+          </div>
+        </MoreSection>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={saving}>Save</Button>

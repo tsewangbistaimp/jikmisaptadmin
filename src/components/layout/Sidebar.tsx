@@ -1,83 +1,14 @@
 import * as React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  LayoutDashboard,
-  PlusCircle,
-  ClipboardList,
-  CreditCard,
-  DoorClosed,
-  Users,
-  Sparkles,
-  Settings,
-  LogOut,
-  ChevronUp,
-  ChevronsLeft,
-  ChevronsRight,
-  Receipt,
-  BarChart3,
-  Globe,
-  Calculator,
-  Building2,
-  Images,
-  BookOpen,
-  FileText,
-  ConciergeBell,
-  MessagesSquare,
-  Bot,
-} from "lucide-react";
+import { LogOut, ChevronUp, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
 import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
+import { navGroups } from "@/components/layout/nav-items";
 import { dropdownVariants, SPRING_SOFT } from "@/lib/motion";
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  end?: boolean;
-  badgeKey?: "online-bookings" | "service-requests" | "ai-chats";
-}
-
-const navGroups: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Overview",
-    items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard, end: true }],
-  },
-  {
-    label: "Management",
-    items: [
-      { to: "/bookings/new", label: "New Booking", icon: PlusCircle },
-      { to: "/bookings", label: "Bookings", icon: ClipboardList, end: true },
-      { to: "/online-bookings", label: "Online Bookings", icon: Globe, badgeKey: "online-bookings" },
-      { to: "/rooms", label: "Rooms", icon: DoorClosed },
-      { to: "/guests", label: "Guests", icon: Users },
-      { to: "/services", label: "Services", icon: Sparkles },
-      { to: "/service-requests", label: "Service Requests", icon: ConciergeBell, badgeKey: "service-requests" },
-      { to: "/ai-chats", label: "AI Chats", icon: MessagesSquare, badgeKey: "ai-chats" },
-      { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
-      { to: "/media", label: "Media Management", icon: Images },
-      { to: "/documents", label: "Documents", icon: FileText },
-    ],
-  },
-  {
-    label: "Finance",
-    items: [
-      { to: "/transactions", label: "Transactions", icon: CreditCard },
-      { to: "/expenses", label: "Expenses", icon: Receipt },
-      { to: "/reports", label: "Reports", icon: BarChart3 },
-    ],
-  },
-  {
-    label: "Tools",
-    items: [
-      { to: "/loan-calculator", label: "Loan Calculator", icon: Calculator },
-      { to: "/investment-tools", label: "Investment Tools", icon: Building2 },
-    ],
-  },
-];
 
 const COLLAPSE_KEY = "jikmis-sidebar-collapsed";
 
@@ -218,7 +149,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       )}
 
       <nav className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden scrollbar-thin px-3 py-2">
-        {navGroups.map((group) => (
+        {navGroups.filter((g) => !g.adminOnly || isAdmin).map((group) => (
           <div key={group.label}>
             {!collapsed && (
               <p className="px-4 pb-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
@@ -249,18 +180,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           </div>
         ))}
-
-        {isAdmin && (
-          <div>
-            {!collapsed && (
-              <p className="px-4 pb-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                Admin
-              </p>
-            )}
-            <SidebarNavLink to="/settings/users" onClick={onNavigate} icon={Settings} label="Settings & Staff" collapsed={collapsed} />
-            <SidebarNavLink to="/settings/ai" onClick={onNavigate} icon={Bot} label="AI Settings" collapsed={collapsed} />
-          </div>
-        )}
       </nav>
 
       <div className="relative border-t border-slate-100 p-3 dark:border-slate-800">

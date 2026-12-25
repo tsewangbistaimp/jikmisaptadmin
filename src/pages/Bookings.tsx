@@ -1,14 +1,14 @@
 import * as React from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { Search, PlusCircle, Eye, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, MoreHorizontal, Share2, Globe } from "lucide-react";
+import { Search, PlusCircle, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, Share2, Globe, SlidersHorizontal, ListChecks } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { IconButton } from "@/components/ui/icon-button";
+import { FilterChips } from "@/components/ui/choice";
+import { RowMenu, type MenuItem } from "@/components/ui/row-menu";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { formatDate, formatExact, todayISO, cn } from "@/lib/utils";
@@ -34,6 +34,8 @@ import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/Pa
 
 const PAGE_SIZE = 10;
 
+const STATUS_FILTERS = [{ value: "all", label: "All" }, ...Object.entries(BOOKING_STATUS_LABELS).map(([value, label]) => ({ value, label }))];
+
 type SortKey = "created_at" | "check_in" | "check_out" | "total_amount";
 
 export default function Bookings() {
@@ -45,6 +47,8 @@ export default function Bookings() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [sortKey, setSortKey] = React.useState<SortKey>("created_at");
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
+  const [toolsOpen, setToolsOpen] = React.useState(false);
+  const [selecting, setSelecting] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
 
@@ -127,14 +131,6 @@ export default function Bookings() {
 
   React.useEffect(() => setPage(1), [query, statusFilter]);
 
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else {
-      setSortKey(key);
-      setSortDir("desc");
-    }
-  };
-
   const downloadCsv = (rowsSource: BookingWithRelations[], filenamePrefix: string) => {
     const header = ["Booking ID", "Guest", "Phone", "Room", "Check-in", "Check-out", "Total", "Paid", "Balance", "Status"];
     const rows = rowsSource.map((b) => [
@@ -190,15 +186,26 @@ export default function Bookings() {
 
   const clearSelection = () => setSelectedIds(new Set());
 
+  // The one thing staff most likely need to do next, shown as a button.
+  const nextStep = (b: BookingWithRelations): MenuItem | null => {
+    if (isRequest(b)) return { label: "Review or reject", icon: Globe, onClick: () => navigate(`/online-bookings?highlight=${b.id}`) };
+    if (canCheckIn(b, today)) return { label: "Check in", icon: LogIn, onClick: () => setCheckingIn(b) };
+    if (b.booking_status === "checked_in" && b.check_out <= today) return { label: "Check out", icon: LogOut, onClick: () => setCheckingOut(b) };
+    if (amountToCollect(b) > 0) return { label: "Record payment", icon: Wallet, onClick: () => setPaying(b) };
+    return null;
+  };
+
   // Every action that used to be a row icon, now grouped in one "More" menu
   // with clear labels. A website request that is not confirmed yet is
   // rejected on its own page, not cancelled here.
   const menuItems = (b: BookingWithRelations): MenuItem[] => {
     const live = isLive(b);
+    const next = nextStep(b)?.label;
     return [
       ...(isRequest(b)
         ? [{ label: "Review or reject", icon: Globe, onClick: () => navigate(`/online-bookings?highlight=${b.id}`) }]
         : []),
+      ...(canShareMessage(b) ? [{ label: "Message guest", icon: Share2, onClick: () => setReminding(b) }] : []),
       { label: "Edit booking", icon: Pencil, onClick: () => setEditing(b) },
       ...(live ? [{ label: "Check out", icon: LogOut, onClick: () => setCheckingOut(b) }] : []),
       ...(amountToCollect(b) > 0 ? [{ label: "Record payment", icon: Wallet, onClick: () => setPaying(b) }] : []),
@@ -206,7 +213,7 @@ export default function Bookings() {
       ...(b.advance_paid > 0 ? [{ label: "Refund", icon: Undo2, onClick: () => setRefunding(b) }] : []),
       ...(live ? [{ label: "Cancel booking", icon: Ban, onClick: () => setCancelling(b), destructive: true }] : []),
       { label: "Delete", icon: Trash2, onClick: () => setDeleting(b), destructive: true },
-    ];
+    ].filter((item) => item.label !== next);
   };
 
   /** After a lost connection: look at the payments before doing anything else. */
@@ -223,66 +230,69 @@ export default function Bookings() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Bookings</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} bookings</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} booking{filtered.length === 1 ? "" : "s"}</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={exportCsv}>
-            <Download className="h-4 w-4" /> Export CSV
+        <Link to="/bookings/new" className="hidden md:block">
+          <Button size="sm">
+            <PlusCircle className="h-4 w-4" /> New Booking
           </Button>
-          <Link to="/bookings/new">
-            <Button size="sm">
-              <PlusCircle className="h-4 w-4" /> New Booking
-            </Button>
-          </Link>
-        </div>
+        </Link>
       </div>
 
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap">
-          <div className="relative flex-1 sm:min-w-full xl:min-w-0">
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
             <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search guest, phone, booking ID or room…"
-              className="pl-9"
+              placeholder="Name, phone, booking or room"
+              aria-label="Search bookings"
+              className="pl-10"
             />
           </div>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="sm:w-48">
-            <option value="all">All statuses</option>
-            {Object.entries(BOOKING_STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-          <div className="flex gap-2">
-            <Select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} className="sm:w-44" aria-label="Sort by">
-              <option value="created_at">Sort: Newest</option>
-              <option value="check_in">Sort: Check-in date</option>
-              <option value="check_out">Sort: Check-out date</option>
-              <option value="total_amount">Sort: Amount</option>
+          <Button variant="outline" size="sm" className="h-14 shrink-0 md:h-12" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
+            <SlidersHorizontal className="h-4 w-4" /> Sort
+          </Button>
+        </div>
+        <FilterChips label="Show bookings" options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
+        {toolsOpen && (
+          <Card className="flex flex-wrap gap-2 p-4">
+            <Select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} className="sm:w-52" aria-label="Sort by">
+              <option value="created_at">Sort by date booked</option>
+              <option value="check_in">Sort by check-in</option>
+              <option value="check_out">Sort by check-out</option>
+              <option value="total_amount">Sort by amount</option>
             </Select>
+            <Button variant="outline" size="sm" className="md:h-12" onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}>
+              <ArrowUpDown className="h-4 w-4" />
+              {sortKey === "total_amount" ? (sortDir === "asc" ? "Smallest first" : "Biggest first") : sortDir === "asc" ? "Oldest first" : "Newest first"}
+            </Button>
+            <Button variant="outline" size="sm" className="md:h-12" onClick={exportCsv}>
+              <Download className="h-4 w-4" /> Download list
+            </Button>
             <Button
               variant="outline"
               size="sm"
-              className="h-14 md:h-12"
-              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-              title={sortDir === "asc" ? "Ascending" : "Descending"}
-              aria-label="Toggle sort direction"
+              className="md:h-12"
+              aria-pressed={selecting}
+              onClick={() => {
+                if (selecting) clearSelection();
+                setSelecting((v) => !v);
+              }}
             >
-              <ArrowUpDown className="h-4 w-4" /> {sortDir === "asc" ? "Low → High" : "High → Low"}
+              <ListChecks className="h-4 w-4" /> {selecting ? "Stop choosing" : "Choose bookings"}
             </Button>
-          </div>
-        </div>
-      </Card>
+          </Card>
+        )}
+      </div>
 
       {selectedIds.size > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-transparent bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">{selectedIds.size} selected</span>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">{selectedIds.size} chosen</span>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={exportSelectedCsv}>
-              <Download className="h-3.5 w-3.5" /> Export Selected
+              <Download className="h-3.5 w-3.5" /> Download chosen
             </Button>
             <Button size="sm" variant="ghost" onClick={clearSelection}>
               <X className="h-3.5 w-3.5" /> Clear
@@ -311,74 +321,68 @@ export default function Bookings() {
         ) : (
           <>
             {/* Desktop / tablet: a short, easy-to-scan table. Less-used actions live in the "More" menu. */}
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <Table>
                 <THead>
                   <TR>
-                    <TH className="w-10">
-                      <input
-                        type="checkbox"
-                        checked={allOnPageSelected}
-                        onChange={toggleSelectPage}
-                        aria-label="Select all bookings on this page"
-                        className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                      />
-                    </TH>
-                    <TH>Guest</TH>
-                    <TH>Room</TH>
-                    <TH>Stay</TH>
-                    <TH>Payment</TH>
-                    <TH>Status</TH>
-                    <TH className="text-right">Actions</TH>
+                    {selecting && (
+                      <TH className="w-10">
+                        <input
+                          type="checkbox"
+                          checked={allOnPageSelected}
+                          onChange={toggleSelectPage}
+                          aria-label="Select all bookings on this page"
+                          className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
+                        />
+                      </TH>
+                    )}
+                    <TH className="px-3">Guest</TH>
+                    <TH className="px-3">Room and dates</TH>
+                    <TH className="px-3">Payment</TH>
+                    <TH className="px-3 text-right">Actions</TH>
                   </TR>
                 </THead>
                 <TBody>
                   {paginated.map((b) => (
                     <TR key={b.id} className={selectedIds.has(b.id) ? "bg-brand-50/60" : undefined}>
-                      <TD>
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(b.id)}
-                          onChange={() => toggleSelectOne(b.id)}
-                          aria-label={`Select booking ${b.booking_number}`}
-                          className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                        />
-                      </TD>
-                      <TD>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                      {selecting && (
+                        <TD className="px-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(b.id)}
+                            onChange={() => toggleSelectOne(b.id)}
+                            aria-label={`Select booking ${b.booking_number}`}
+                            className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
+                          />
+                        </TD>
+                      )}
+                      <TD className="px-3">
+                        <div className="mb-0.5 flex items-center gap-2">
+                          <p className="font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
+                          <Badge tone={bookingStatusTone(b.booking_status)} className="capitalize">
+                            {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
+                          </Badge>
+                        </div>
                         <p className="text-xs text-slate-400 dark:text-slate-500">
                           {b.booking_number}
                           {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
                         </p>
                       </TD>
-                      <TD>{b.room?.room_number}</TD>
-                      <TD>
-                        <p className="text-slate-800 dark:text-slate-200">{formatDate(b.check_in)}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">to {formatDate(b.check_out)}</p>
+                      <TD className="px-3">
+                        <p className="font-medium text-slate-800 dark:text-slate-200">Room {b.room?.room_number ?? "—"}</p>
+                        <p className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+                          {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                        </p>
                       </TD>
-                      <TD>
+                      <TD className="px-3">
                         <PaymentSummary b={b} />
                       </TD>
-                      <TD>
-                        <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit capitalize">
-                          {b.booking_status.replace("_", " ")}
-                        </Badge>
-                        {canCheckIn(b, today) && (
-                          <Button size="sm" className="mt-2 flex" onClick={() => setCheckingIn(b)}>
-                            <LogIn className="h-4 w-4" /> Check in
-                          </Button>
-                        )}
-                      </TD>
-                      <TD>
+                      <TD className="px-3">
                         <div className="flex items-center justify-end gap-1">
-                          <IconButton title="View details" onClick={() => setViewing(b)}>
-                            <Eye className="h-4 w-4" />
-                          </IconButton>
-                          {canShareMessage(b) && (
-                            <IconButton title="Share message with guest" onClick={() => setReminding(b)}>
-                              <Share2 className="h-4 w-4" />
-                            </IconButton>
-                          )}
+                          <NextStepButton step={nextStep(b)} />
+                          <Button size="sm" variant="outline" onClick={() => setViewing(b)}>
+                            View
+                          </Button>
                           <RowMenu items={menuItems(b)} />
                         </div>
                       </TD>
@@ -389,18 +393,20 @@ export default function Bookings() {
             </div>
 
             {/* Mobile: one simple card per booking */}
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
               {paginated.map((b) => (
                 <div key={b.id} className={cn("space-y-3 p-4", selectedIds.has(b.id) && "bg-brand-50/60")}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(b.id)}
-                        onChange={() => toggleSelectOne(b.id)}
-                        aria-label={`Select booking ${b.booking_number}`}
-                        className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                      />
+                      {selecting && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(b.id)}
+                          onChange={() => toggleSelectOne(b.id)}
+                          aria-label={`Select booking ${b.booking_number}`}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
+                        />
+                      )}
                       <div className="min-w-0">
                         <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
                         <p className="text-xs text-slate-400 dark:text-slate-500">
@@ -410,31 +416,21 @@ export default function Bookings() {
                       </div>
                     </div>
                     <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit shrink-0 capitalize">
-                      {b.booking_status.replace("_", " ")}
+                      {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
                     </Badge>
                   </div>
 
                   <p className="text-sm text-slate-600 dark:text-slate-400">
-                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} → {formatDate(b.check_out)}
+                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} to {formatDate(b.check_out)}
                   </p>
 
                   <PaymentSummary b={b} />
 
-                  {canCheckIn(b, today) && (
-                    <Button size="sm" className="w-full" onClick={() => setCheckingIn(b)}>
-                      <LogIn className="h-4 w-4" /> Check in
+                  <div className="flex items-center gap-2">
+                    <NextStepButton step={nextStep(b)} className="min-w-0 flex-1" />
+                    <Button size="sm" variant="outline" className={nextStep(b) ? undefined : "flex-1"} onClick={() => setViewing(b)}>
+                      View
                     </Button>
-                  )}
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button size="sm" variant="outline" className="flex-1" onClick={() => setViewing(b)}>
-                      <Eye className="h-4 w-4" /> View
-                    </Button>
-                    {canShareMessage(b) && (
-                      <Button size="sm" variant="outline" className="flex-1" onClick={() => setReminding(b)}>
-                        <Share2 className="h-4 w-4" /> Message
-                      </Button>
-                    )}
                     <RowMenu items={menuItems(b)} />
                   </div>
                 </div>
@@ -514,6 +510,16 @@ export default function Bookings() {
   );
 }
 
+function NextStepButton({ step, className }: { step: MenuItem | null; className?: string }) {
+  if (!step) return null;
+  const Icon = step.icon;
+  return (
+    <Button size="sm" className={className} onClick={step.onClick}>
+      <Icon className="h-4 w-4" /> {step.label}
+    </Button>
+  );
+}
+
 function PaymentSummary({ b }: { b: BookingWithRelations }) {
   const due = bookingBalance(b);
   const kept = Number(b.advance_paid);
@@ -535,93 +541,5 @@ function PaymentSummary({ b }: { b: BookingWithRelations }) {
         Total {formatExact(b.total_amount)} · Paid {formatExact(b.advance_paid)}
       </p>
     </div>
-  );
-}
-
-interface MenuItem {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onClick: () => void;
-  destructive?: boolean;
-}
-
-/** A "More" button whose menu is drawn on top of everything (portal), so it
- *  is never clipped by the table or card it sits in. */
-function RowMenu({ items }: { items: MenuItem[] }) {
-  const [pos, setPos] = React.useState<{ top: number; right: number; up: boolean } | null>(null);
-  const btnRef = React.useRef<HTMLButtonElement>(null);
-
-  const close = React.useCallback(() => setPos(null), []);
-
-  React.useEffect(() => {
-    if (!pos) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [pos, close]);
-
-  const toggle = () => {
-    if (pos) return close();
-    const r = btnRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const menuHeight = items.length * 40 + 12;
-    const up = r.bottom + menuHeight > window.innerHeight - 8;
-    setPos({ top: up ? r.top - 4 : r.bottom + 4, right: Math.max(8, window.innerWidth - r.right), up });
-  };
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={toggle}
-        title="More actions"
-        aria-label="More actions"
-        aria-haspopup="menu"
-        aria-expanded={!!pos}
-        className="flex h-10 items-center justify-center gap-1 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:h-8 md:w-8 md:px-0"
-      >
-        <MoreHorizontal className="h-4 w-4" />
-        <span className="md:hidden">More</span>
-      </button>
-      {pos &&
-        createPortal(
-          <>
-            <div className="fixed inset-0 z-[90]" onClick={close} />
-            <div
-              role="menu"
-              className="fixed z-[91] w-52 rounded-2xl border border-slate-100 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-              style={{ top: pos.up ? undefined : pos.top, bottom: pos.up ? window.innerHeight - pos.top : undefined, right: pos.right }}
-            >
-              {items.map(({ label, icon: Icon, onClick, destructive }) => (
-                <button
-                  key={label}
-                  role="menuitem"
-                  type="button"
-                  onClick={() => {
-                    close();
-                    onClick();
-                  }}
-                  className={cn(
-                    "flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium transition-colors",
-                    destructive
-                      ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-                      : "text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                  )}
-                >
-                  <Icon className="h-4 w-4" /> {label}
-                </button>
-              ))}
-            </div>
-          </>,
-          document.body
-        )}
-    </>
   );
 }

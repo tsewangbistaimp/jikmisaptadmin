@@ -1,12 +1,13 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Eye, FileText, ScanText } from "lucide-react";
+import { Plus, Eye, FileText, Power, ScanText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { ChoiceButtons } from "@/components/ui/choice";
+import { RowActions } from "@/components/ui/row-menu";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
@@ -75,9 +76,9 @@ async function readAndSaveText(id: string, file: Blob): Promise<string | null> {
 }
 
 function AiReadBadge({ d }: { d: DocumentRow }) {
-  if (d.content_text === null) return <Badge tone="slate">Not read yet</Badge>;
-  if (d.content_text === "") return <Badge tone="amber">No text (scanned?)</Badge>;
-  return <Badge tone="green">{wordCount(d.content_text).toLocaleString()} words</Badge>;
+  if (d.content_text === null) return <Badge tone="slate">AI has not read it yet</Badge>;
+  if (d.content_text === "") return <Badge tone="amber">AI cannot read it</Badge>;
+  return <Badge tone="green">AI can read it ({wordCount(d.content_text).toLocaleString()} words)</Badge>;
 }
 
 export default function Documents() {
@@ -91,6 +92,7 @@ export default function Documents() {
 
   const readText = async (d: DocumentRow) => {
     setReadingId(d.id);
+    toast.info(`Reading "${d.title}"…`);
     const { data, error } = await supabase.storage.from(d.storage_bucket).download(d.storage_path);
     const text = error || !data ? null : await readAndSaveText(d.id, data);
     setReadingId(null);
@@ -139,10 +141,7 @@ export default function Documents() {
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            PDFs the AI assistant can share: house rules, welcome guide, menu and more. Guests only PDFs are private and
-            go only to verified guests. Switched-off PDFs are never shared. The AI also answers questions from the text
-            inside each PDF.
-            {!isAdmin && " Only admin can delete documents."}
+            PDFs the AI can share with guests, like house rules
           </p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
@@ -156,62 +155,43 @@ export default function Documents() {
         ) : docs.length === 0 ? (
           <EmptyState title="No PDFs yet" description="Add your first PDF, like house rules or a welcome guide." icon={<FileText className="h-6 w-6" />} />
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Title</TH>
-                <TH>Who can get it</TH>
-                <TH>Status</TH>
-                <TH>AI can read</TH>
-                <TH>Size</TH>
-                <TH>Updated</TH>
-                <TH className="text-right">Actions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {docs.map((d) => (
-                <TR key={d.id}>
-                  <TD>
-                    <p className="font-medium text-slate-800 dark:text-slate-200">{d.title}</p>
-                    {d.description && <p className="line-clamp-1 text-xs text-slate-500 dark:text-slate-400">{d.description}</p>}
-                  </TD>
-                  <TD>
-                    <Badge tone={d.visibility === "public" ? "blue" : "amber"}>{d.visibility === "public" ? "Public" : "Guests only"}</Badge>
-                  </TD>
-                  <TD>
-                    <button onClick={() => toggleActive(d)} title="Click to switch on/off">
-                      <Badge tone={d.is_active ? "green" : "slate"}>{d.is_active ? "On" : "Off"}</Badge>
-                    </button>
-                  </TD>
-                  <TD>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {docs.map((d) => (
+              <li key={d.id} className="space-y-3 p-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
+                <div className="min-w-0 md:flex-1">
+                  <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{d.title}</p>
+                  {d.description && <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{d.description}</p>}
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Badge tone={d.is_active ? "green" : "slate"}>{d.is_active ? "On" : "Off"}</Badge>
+                    <Badge tone={d.visibility === "public" ? "blue" : "amber"}>{d.visibility === "public" ? "Everyone" : "Guests only"}</Badge>
                     <AiReadBadge d={d} />
-                  </TD>
-                  <TD>{formatSize(d.file_size)}</TD>
-                  <TD>{formatDate(d.updated_at)}</TD>
-                  <TD>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => openDocument(d)} aria-label="Preview"><Eye className="h-3.5 w-3.5" /></Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => readText(d)}
-                        loading={readingId === d.id}
-                        disabled={readingId !== null}
-                        aria-label="Read text"
-                        title="Read the text inside this PDF for the AI"
-                      >
-                        <ScanText className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setEditing(d)} aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
-                      {isAdmin && (
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(d)} aria-label="Delete"><Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" /></Button>
-                      )}
-                    </div>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    {formatSize(d.file_size)} · Changed {formatDate(d.updated_at)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => openDocument(d)}>
+                    <Eye className="h-4 w-4" /> Open
+                  </Button>
+                  <RowActions
+                    onEdit={() => setEditing(d)}
+                    onDelete={isAdmin ? () => setDeleting(d) : undefined}
+                    items={[
+                      { label: d.is_active ? "Switch off" : "Switch on", icon: Power, onClick: () => toggleActive(d) },
+                      {
+                        label: "Let the AI read it",
+                        icon: ScanText,
+                        onClick: () => {
+                          if (readingId === null) readText(d);
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 
@@ -315,7 +295,7 @@ function DocumentForm({
       // Step 17: read the new file's text for the AI. If it fails, the PDF is still saved.
       if (file && savedId) {
         const text = await readAndSaveText(savedId, file);
-        if (text === null) toast.error("The PDF is saved, but its text could not be read. Use the Read text button to try again.");
+        if (text === null) toast.error('The PDF is saved, but its text could not be read. Press More, then "Let the AI read it", to try again.');
         else if (!text) toast.warning("This PDF has no text the AI can read (scanned?). Add the information on the AI Knowledge page instead.");
       }
       onSaved();
@@ -338,11 +318,12 @@ function DocumentForm({
           <Input value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} placeholder="What is in this PDF?" />
         </div>
         <div>
-          <Label>Who can get it</Label>
-          <Select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
-            <option value="public">Public: anyone</option>
-            <option value="guests_only">Guests only: verified guests</option>
-          </Select>
+          <ChoiceButtons
+            legend="Who can get it?"
+            options={{ public: "Everyone", guests_only: "Only guests with a booking" }}
+            value={visibility}
+            onChange={setVisibility}
+          />
           {visibilityChanged && (
             <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Changing this needs the PDF again: choose the file below.</p>
           )}
@@ -356,9 +337,12 @@ function DocumentForm({
             className="block w-full text-sm text-slate-600 dark:text-slate-300"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> On (the AI may share it)
-        </label>
+        <ChoiceButtons
+          legend="May the AI share it now?"
+          options={{ on: "Yes", off: "No, hide it" }}
+          value={active ? "on" : "off"}
+          onChange={(v) => setActive(v === "on")}
+        />
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={saving}>Save</Button>

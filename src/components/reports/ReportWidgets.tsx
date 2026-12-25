@@ -1,10 +1,9 @@
 import * as React from "react";
 import { BarChart, Bar, Cell, Line, LineChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from "recharts";
-import { Calendar, Filter } from "lucide-react";
-import { Input, Select } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { cn, formatCurrency } from "@/lib/utils";
-import { DATE_RANGE_PRESET_LABELS, type DateRangePreset } from "@/lib/report-helpers";
+import { FilterChips } from "@/components/ui/choice";
+import { Input, Label, Select } from "@/components/ui/input";
+import { formatCurrency } from "@/lib/utils";
+import type { DateRangePreset } from "@/lib/report-helpers";
 
 // ---------------------------------------------------------------------------
 // Profit trend — bar chart colored green (profit) / red (loss) per bucket,
@@ -37,11 +36,19 @@ export function ProfitTrendChart({ data }: { data: { label: string; total: numbe
 }
 
 // ---------------------------------------------------------------------------
-// Shared date-range filter bar — preset pills + a custom from/to range,
-// reused across every Reports tab (Overview / Calendar / Ledger) so the
-// same selected window drives all of them consistently.
+// Shared date filter: one chip per range. "Choose dates" opens two date boxes.
 // ---------------------------------------------------------------------------
-const PRESETS: DateRangePreset[] = ["today", "yesterday", "week", "lastWeek", "month", "lastMonth", "year", "all"];
+const PRESETS: { value: DateRangePreset; label: string }[] = [
+  { value: "month", label: "This month" },
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "week", label: "This week" },
+  { value: "lastWeek", label: "Last week" },
+  { value: "lastMonth", label: "Last month" },
+  { value: "year", label: "This year" },
+  { value: "all", label: "All" },
+  { value: "custom", label: "Choose dates" },
+];
 
 export function DateRangeFilterBar({
   preset,
@@ -57,42 +64,20 @@ export function DateRangeFilterBar({
   onCustomChange: (from: string, to: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-      <div className="flex flex-wrap gap-1.5">
-        {PRESETS.map((p) => (
-          <button
-            key={p}
-            onClick={() => onPresetChange(p)}
-            className={cn(
-              "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
-              preset === p ? "bg-brand-500 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-            )}
-          >
-            {DATE_RANGE_PRESET_LABELS[p]}
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-1.5">
-        <Calendar className="hidden h-4 w-4 text-slate-400 dark:text-slate-500 sm:block" />
-        <Input
-          type="date"
-          value={customFrom}
-          onChange={(e) => onCustomChange(e.target.value, customTo)}
-          className="h-11 w-44 px-3 md:h-11"
-        />
-        <span className="text-xs text-slate-400 dark:text-slate-500">to</span>
-        <Input
-          type="date"
-          value={customTo}
-          onChange={(e) => onCustomChange(customFrom, e.target.value)}
-          className="h-11 w-44 px-3 md:h-11"
-        />
-        {preset !== "custom" && (customFrom || customTo) && (
-          <Button size="sm" variant="outline" className="h-11" onClick={() => onPresetChange("custom")}>
-            Apply
-          </Button>
-        )}
-      </div>
+    <div className="space-y-3">
+      <FilterChips label="Which days" options={PRESETS} value={preset} onChange={onPresetChange} />
+      {preset === "custom" && (
+        <div className="grid max-w-md grid-cols-2 gap-3">
+          <div>
+            <Label htmlFor="report-from">From</Label>
+            <Input id="report-from" type="date" value={customFrom} onChange={(e) => onCustomChange(e.target.value, customTo)} />
+          </div>
+          <div>
+            <Label htmlFor="report-to">To</Label>
+            <Input id="report-to" type="date" value={customTo} onChange={(e) => onCustomChange(customFrom, e.target.value)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -155,67 +140,39 @@ export function AdvancedFiltersBar({
   onChange: (next: { room?: string; guest?: string; method?: string; category?: string }) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Filter className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-      <Select value={roomFilter} onChange={(e) => onChange({ room: e.target.value })} className="h-11 w-auto max-w-full px-3 md:h-11">
-        <option value="all">All Rooms</option>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Select aria-label="Room" value={roomFilter} onChange={(e) => onChange({ room: e.target.value })}>
+        <option value="all">All rooms</option>
         {rooms.map((r) => (
           <option key={r.value} value={r.value}>
             {r.label}
           </option>
         ))}
       </Select>
-      <Select value={guestFilter} onChange={(e) => onChange({ guest: e.target.value })} className="h-11 w-auto max-w-full px-3 md:h-11">
-        <option value="all">All Guests</option>
+      <Select aria-label="Guest" value={guestFilter} onChange={(e) => onChange({ guest: e.target.value })}>
+        <option value="all">All guests</option>
         {guests.map((g) => (
           <option key={g.value} value={g.value}>
             {g.label}
           </option>
         ))}
       </Select>
-      <Select value={methodFilter} onChange={(e) => onChange({ method: e.target.value })} className="h-11 w-auto max-w-full px-3 md:h-11">
-        <option value="all">All Methods</option>
+      <Select aria-label="How it was paid" value={methodFilter} onChange={(e) => onChange({ method: e.target.value })}>
+        <option value="all">All ways to pay</option>
         {methods.map((m) => (
           <option key={m.value} value={m.value}>
             {m.label}
           </option>
         ))}
       </Select>
-      <Select value={categoryFilter} onChange={(e) => onChange({ category: e.target.value })} className="h-11 w-auto max-w-full px-3 md:h-11">
-        <option value="all">All Categories</option>
+      <Select aria-label="Expense category" value={categoryFilter} onChange={(e) => onChange({ category: e.target.value })}>
+        <option value="all">All expense categories</option>
         {categories.map((c) => (
           <option key={c.value} value={c.value}>
             {c.label}
           </option>
         ))}
       </Select>
-    </div>
-  );
-}
-
-export function GranularityToggle<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: readonly T[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="flex gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
-      {options.map((g) => (
-        <button
-          key={g}
-          onClick={() => onChange(g)}
-          className={cn(
-            "rounded-full px-2.5 py-1.5 text-xs font-medium capitalize transition-colors",
-            value === g ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-          )}
-        >
-          {g}
-        </button>
-      ))}
     </div>
   );
 }

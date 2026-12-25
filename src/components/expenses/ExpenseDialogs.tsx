@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Plus, Receipt, ImagePlus, Loader2, X } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
+import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
@@ -38,6 +39,7 @@ export function ExpenseFormDialog({
     handleSubmit,
     reset,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseFormSchema),
@@ -85,7 +87,7 @@ export function ExpenseFormDialog({
             paid_by: "",
             description: "",
             status: "paid",
-          }
+          },
     );
     setAddingCategory(false);
     setNewCategoryName("");
@@ -132,11 +134,7 @@ export function ExpenseFormDialog({
       return;
     }
     setSavingCategory(true);
-    const { data, error } = await supabase
-      .from("expense_categories")
-      .insert({ name: newCategoryName.trim() })
-      .select()
-      .single();
+    const { data, error } = await supabase.from("expense_categories").insert({ name: newCategoryName.trim() }).select().single();
     setSavingCategory(false);
     if (error) {
       toast.error(error.message);
@@ -156,9 +154,7 @@ export function ExpenseFormDialog({
       description: values.description || null,
       receipt_url: receiptPath,
     };
-    const { error } = expense
-      ? await supabase.from("expenses").update(payload).eq("id", expense.id)
-      : await supabase.from("expenses").insert(payload);
+    const { error } = expense ? await supabase.from("expenses").update(payload).eq("id", expense.id) : await supabase.from("expenses").insert(payload);
     if (error) {
       toast.error(error.message);
       return;
@@ -172,7 +168,7 @@ export function ExpenseFormDialog({
     <Dialog open={open} onClose={onClose} title={expense ? "Edit Expense" : "Add Expense"} className="max-w-lg">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
-          <Label>Expense Title</Label>
+          <Label>What did you pay for?</Label>
           <Input {...register("title")} placeholder="e.g. July Electricity Bill" error={errors.title?.message} />
           <FieldError message={errors.title?.message} />
         </div>
@@ -190,7 +186,7 @@ export function ExpenseFormDialog({
               </Select>
               {isAdmin && (
                 <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setAddingCategory(true)}>
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-4 w-4" /> New
                 </Button>
               )}
             </div>
@@ -227,66 +223,68 @@ export function ExpenseFormDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <Label>Payment Method</Label>
-            <Select {...register("payment_method")}>
-              {Object.entries(EXPENSE_PAYMENT_METHOD_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label>Status</Label>
-            <Select {...register("status")}>
-              <option value="paid">Paid</option>
-              <option value="pending">Pending</option>
-            </Select>
-          </div>
-        </div>
+        <ChoiceButtons
+          legend="Is it paid?"
+          options={{ paid: "Paid", pending: "Not paid yet" }}
+          value={watch("status")}
+          onChange={(v) => setValue("status", v, { shouldDirty: true })}
+        />
 
-        <div>
-          <Label>Paid By (optional)</Label>
-          <Input {...register("paid_by")} placeholder="e.g. Front desk cash, Admin" />
-        </div>
+        <ChoiceButtons
+          legend="How was it paid?"
+          options={EXPENSE_PAYMENT_METHOD_LABELS as Record<ExpenseFormValues["payment_method"], string>}
+          value={watch("payment_method")}
+          onChange={(v) => setValue("payment_method", v, { shouldDirty: true })}
+        />
 
-        <div>
-          <Label>Description / Notes (optional)</Label>
-          <Textarea {...register("description")} placeholder="Any extra details about this expense" />
-        </div>
-
-        <div>
-          <Label>Receipt Image (optional)</Label>
-          <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-          {receiptPreviewUrl ? (
-            <div className="relative h-32 w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-              <img src={receiptPreviewUrl} alt="Receipt preview" className="h-full w-full object-cover" />
-              <button
-                type="button"
-                onClick={() => {
-                  setReceiptPath(null);
-                  setReceiptPreviewUrl(null);
-                }}
-                aria-label="Remove receipt"
-                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-900"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+        <MoreSection
+          key={expense?.id ?? "new"}
+          title="Receipt photo and notes"
+          defaultOpen={!!(expense?.receipt_url || expense?.description || expense?.paid_by)}
+        >
+          <div className="space-y-4">
+            <div>
+              <Label>Who paid?</Label>
+              <Input {...register("paid_by")} placeholder="e.g. Front desk cash, Admin" />
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 text-slate-400 dark:text-slate-500 hover:border-brand-300 hover:text-brand-600 dark:hover:text-brand-400 dark:border-slate-700"
-            >
-              {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-              <span className="text-xs font-medium">{uploading ? "Uploading…" : "Click to upload a receipt photo"}</span>
-            </button>
-          )}
-        </div>
+
+            <div>
+              <Label>Notes</Label>
+              <Textarea {...register("description")} placeholder="Any extra details about this expense" />
+            </div>
+
+            <div>
+              <Label>Receipt photo</Label>
+              <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+              {receiptPreviewUrl ? (
+                <div className="relative h-32 w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                  <img src={receiptPreviewUrl} alt="Receipt preview" className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptPath(null);
+                      setReceiptPreviewUrl(null);
+                    }}
+                    aria-label="Remove receipt"
+                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-white dark:hover:bg-slate-900"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 text-slate-400 dark:text-slate-500 hover:border-brand-300 hover:text-brand-600 dark:hover:text-brand-400 dark:border-slate-700"
+                >
+                  {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+                  <span className="text-xs font-medium">{uploading ? "Uploading…" : "Add a receipt photo"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </MoreSection>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={onClose}>
@@ -304,15 +302,7 @@ export function ExpenseFormDialog({
 // ---------------------------------------------------------------------------
 // Delete confirmation
 // ---------------------------------------------------------------------------
-export function DeleteExpenseDialog({
-  expense,
-  onClose,
-  onDeleted,
-}: {
-  expense: ExpenseWithCategory | null;
-  onClose: () => void;
-  onDeleted: () => void;
-}) {
+export function DeleteExpenseDialog({ expense, onClose, onDeleted }: { expense: ExpenseWithCategory | null; onClose: () => void; onDeleted: () => void }) {
   const [loading, setLoading] = React.useState(false);
 
   if (!expense) return null;

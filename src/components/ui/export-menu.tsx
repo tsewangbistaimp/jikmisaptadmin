@@ -14,7 +14,7 @@ export function ExportMenu({
   onCsv,
   onExcel,
   onPdf,
-  label = "Export",
+  label = "Download",
 }: {
   onCsv?: () => void;
   onExcel?: () => void;

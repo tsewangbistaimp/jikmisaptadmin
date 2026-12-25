@@ -1,8 +1,9 @@
 import * as React from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { Card, CardContent } from "@/components/ui/card";
+import { FactRow } from "@/components/ui/fact-row";
+import { MoreSection } from "@/components/ui/choice";
+import { Card } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { NumberField, ToolHeader, ResultGrid, SectionCard } from "../components/shared";
+import { NumberField, ToolHeader, Results, SectionCard, MoreInputs, YearChips, FIELD_GRID, type YearOption } from "../components/shared";
 import { ProjectionValueEquityChart, ProjectionRentalCashFlowChart } from "../components/charts";
 import { type ProjectionInputs, buildProjection } from "../lib/calculations";
 import { formatNPR, formatNPRShort } from "../lib/format";
@@ -14,7 +15,7 @@ const REPORT_PERIOD_OPTIONS = [
   { value: "5", label: "5 Years" },
   { value: "10", label: "10 Years" },
   { value: "20", label: "20 Years" },
-  { value: "custom", label: "Custom" },
+  { value: "custom", label: "Other" },
 ];
 
 const DEFAULT_INPUTS: ProjectionInputs = {
@@ -36,13 +37,14 @@ export default function ProjectionCalculator() {
   const set = <K extends keyof ProjectionInputs>(key: K, value: number) => setInputs((prev) => ({ ...prev, [key]: value }));
 
   const rows = React.useMemo(() => buildProjection(inputs, 20), [inputs]);
-  const milestoneRows = MILESTONES.map((y) => rows.find((r) => r.year === y)).filter((r): r is (typeof rows)[number] => Boolean(r));
+  const [year, setYear] = React.useState<YearOption>("5");
+  const row = rows.find((r) => r.year === Number(year));
 
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="5 / 10 / 20-Year Property Projection"
-        description="See what could happen to a property investment over time — one of the most detailed tools in this suite."
+        title="Next 5, 10 and 20 years"
+        description="How a property and its loan can grow over time."
         actions={
           <GenerateReportButton
             buildContent={(period) => buildProjectionReportContent(inputs, period ? Number(period) : 20)}
@@ -51,51 +53,84 @@ export default function ProjectionCalculator() {
           />
         }
       />
-
-      <SectionCard title="Inputs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <NumberField label="Property Price" value={inputs.propertyPrice} min={0} onChange={(v) => set("propertyPrice", v)} hint={formatNPR(inputs.propertyPrice)} />
-          <NumberField label="Down Payment %" value={inputs.downPaymentPct} min={0} max={100} onChange={(v) => set("downPaymentPct", v)} />
-          <NumberField label="Interest Rate" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
-          <NumberField label="Loan Term" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
-          <NumberField label="Monthly Rent" value={inputs.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(inputs.monthlyRent)} />
-          <NumberField label="Annual Rent Increase" value={inputs.annualRentIncreasePct} step="0.1" onChange={(v) => set("annualRentIncreasePct", v)} suffix="%" />
-          <NumberField label="Annual Appreciation" value={inputs.annualAppreciationPct} step="0.1" onChange={(v) => set("annualAppreciationPct", v)} suffix="%" />
-          <NumberField label="Annual Expenses" value={inputs.annualExpenses} min={0} onChange={(v) => set("annualExpenses", v)} hint={formatNPR(inputs.annualExpenses)} />
-          <NumberField label="Vacancy Rate" value={inputs.vacancyRatePct} min={0} max={100} onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
+      <SectionCard title="Property and rent">
+        <div className={FIELD_GRID}>
+          <div className="col-span-2">
+            <NumberField
+              label="Property price"
+              value={inputs.propertyPrice}
+              min={0}
+              onChange={(v) => set("propertyPrice", v)}
+              hint={formatNPR(inputs.propertyPrice)}
+            />
+          </div>
+          <NumberField label="Down payment" value={inputs.downPaymentPct} min={0} max={100} step="0.1" onChange={(v) => set("downPaymentPct", v)} suffix="%" />
+          <NumberField label="Interest a year" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
+          <NumberField label="Loan years" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
+          <NumberField
+            label="Rent each month"
+            value={inputs.monthlyRent}
+            min={0}
+            onChange={(v) => set("monthlyRent", v)}
+            hint={formatNPR(inputs.monthlyRent)}
+          />
         </div>
+        <MoreInputs>
+          <NumberField
+            label="Rent growth a year"
+            value={inputs.annualRentIncreasePct}
+            step="0.1"
+            onChange={(v) => set("annualRentIncreasePct", v)}
+            suffix="%"
+          />
+          <NumberField
+            label="Price growth a year"
+            value={inputs.annualAppreciationPct}
+            step="0.1"
+            onChange={(v) => set("annualAppreciationPct", v)}
+            suffix="%"
+          />
+          <NumberField
+            label="Costs each year"
+            value={inputs.annualExpenses}
+            min={0}
+            onChange={(v) => set("annualExpenses", v)}
+            hint={formatNPR(inputs.annualExpenses)}
+          />
+          <NumberField label="Time empty" value={inputs.vacancyRatePct} min={0} max={100} step="0.1" onChange={(v) => set("vacancyRatePct", v)} suffix="%" />
+        </MoreInputs>
       </SectionCard>
-
-      {milestoneRows.map((row) => (
-        <div key={row.year} className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Year {row.year} Snapshot</h3>
-          <ResultGrid cols={4}>
-            <StatCard label="Property Value" value={formatNPRShort(row.propertyValue)} tone="brand" />
-            <StatCard label="Loan Balance" value={formatNPRShort(row.loanBalance)} />
-            <StatCard label="Owner Equity" value={formatNPRShort(row.ownerEquity)} tone="green" />
-            <StatCard label="Cumulative Return" value={formatNPRShort(row.cumulativeReturn)} tone={row.cumulativeReturn >= 0 ? "green" : "red"} />
-            <StatCard label="Cumulative Rental Income" value={formatNPRShort(row.cumulativeRentalIncome)} />
-            <StatCard label="Cumulative Cash Flow" value={formatNPRShort(row.cumulativeCashFlow)} tone={row.cumulativeCashFlow >= 0 ? "green" : "red"} />
-            <StatCard label="This Year's Net Cash Flow" value={formatNPRShort(row.netCashFlow)} />
-            <StatCard label="Principal Paid to Date" value={formatNPRShort(row.cumulativePrincipalPaid)} />
-          </ResultGrid>
-        </div>
-      ))}
-
+      <YearChips value={year} onChange={setYear} />
+      {row && (
+        <Results title={`After ${row.year} years`}>
+          <FactRow label="Your part of the property" value={formatNPRShort(row.ownerEquity)} hint="Value minus the loan left" strong />
+          <FactRow label="Property value" value={formatNPRShort(row.propertyValue)} />
+          <FactRow label="Loan left" value={formatNPRShort(row.loanBalance)} />
+          <FactRow label="Loan paid back" value={formatNPRShort(row.cumulativePrincipalPaid)} />
+          <FactRow label="Rent received in total" value={formatNPRShort(row.cumulativeRentalIncome)} />
+          <FactRow
+            label="Money left in total"
+            value={formatNPRShort(row.cumulativeCashFlow)}
+            hint="After costs and loan payments"
+            tone={row.cumulativeCashFlow >= 0 ? "good" : "bad"}
+          />
+          <FactRow label="Money left in that year" value={formatNPRShort(row.netCashFlow)} />
+          <FactRow label="Total return" value={formatNPRShort(row.cumulativeReturn)} tone={row.cumulativeReturn >= 0 ? "good" : "bad"} />
+        </Results>
+      )}
       <ProjectionValueEquityChart rows={rows} />
       <ProjectionRentalCashFlowChart rows={rows} />
-
       <Card>
-        <CardContent className="p-0">
+        <MoreSection title="Every year" hint="Table of 20 years" className="border-0">
           <Table>
             <THead>
               <TR>
                 <TH>Year</TH>
-                <TH>Property Value</TH>
-                <TH>Loan Balance</TH>
-                <TH>Owner Equity</TH>
-                <TH>Rental Income</TH>
-                <TH>Net Cash Flow</TH>
+                <TH>Property value</TH>
+                <TH>Loan left</TH>
+                <TH>Your part</TH>
+                <TH>Rent</TH>
+                <TH>Money left</TH>
               </TR>
             </THead>
             <TBody>
@@ -113,7 +148,7 @@ export default function ProjectionCalculator() {
               ))}
             </TBody>
           </Table>
-        </CardContent>
+        </MoreSection>
       </Card>
     </div>
   );

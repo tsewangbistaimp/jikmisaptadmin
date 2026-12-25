@@ -1,25 +1,18 @@
 import * as React from "react";
-import { Calculator, Building2, Home as HomeIcon, FileDown } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { ArrowLeftRight, Building2, Home as HomeIcon, FileDown } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/ui/stat-card";
+import { FactList, FactRow } from "@/components/ui/fact-row";
+import { FilterChips, MoreSection, SectionTiles } from "@/components/ui/choice";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import {
-  type PropertyInputs,
-  type PropertyResults,
-  calculatePropertyResults,
-  calculateAtYear,
-  formatNPR,
-  formatPct,
-} from "@/lib/loan-calculator";
+import { type PropertyInputs, type PropertyResults, calculatePropertyResults, calculateAtYear, formatNPR, formatPct } from "@/lib/loan-calculator";
 
 // ============================================================================
 // Real-Estate Investment Loan Calculator — a brand-new, fully isolated page.
 // Not linked from, imported by, or affecting any existing feature: it reads
 // nothing from and writes nothing to Supabase, reuses existing UI components
-// (Card, Input, Label, StatCard, Table) exactly as they already are, and all
+// (Card, Input, Label, Table) exactly as they already are, and all
 // math lives in src/lib/loan-calculator.ts. Every input is editable and the
 // results recompute live on every keystroke (plain React state + useMemo).
 // ============================================================================
@@ -28,12 +21,12 @@ const PERIOD_OPTIONS = ["1", "5", "10", "15", "20", "custom"] as const;
 type PeriodOption = (typeof PERIOD_OPTIONS)[number];
 
 const PERIOD_LABELS: Record<PeriodOption, string> = {
-  "1": "1 Year",
-  "5": "5 Years",
-  "10": "10 Years",
-  "15": "15 Years",
-  "20": "20 Years",
-  custom: "Custom",
+  "1": "1 year",
+  "5": "5 years",
+  "10": "10 years",
+  "15": "15 years",
+  "20": "20 years",
+  custom: "Other",
 };
 
 // Defaults from the spec: Apartment NPR 2.5 crore / rent 90,000-100,000;
@@ -57,6 +50,8 @@ const DEFAULT_HOUSE: PropertyInputs = {
   annualAppreciationPct: 5,
   monthlyExpenses: 10_000,
 };
+
+const H2 = "text-lg font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100";
 
 function NumberField({
   label,
@@ -91,96 +86,103 @@ function NumberField({
   );
 }
 
-function PropertyInputCard({
-  title,
-  icon,
-  values,
-  onChange,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  values: PropertyInputs;
-  onChange: (v: PropertyInputs) => void;
-}) {
+function PropertyInputCard({ title, values, onChange }: { title: string; values: PropertyInputs; onChange: (v: PropertyInputs) => void }) {
   const set = <K extends keyof PropertyInputs>(key: K, value: number) => onChange({ ...values, [key]: value });
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
-            {icon}
-          </div>
-          <CardTitle>{title}</CardTitle>
-        </div>
-        <CardDescription>All figures in NPR — every value below is editable.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <NumberField label="Property Price" value={values.price} min={0} onChange={(v) => set("price", v)} hint={formatNPR(values.price)} />
+    <Card className="p-5">
+      <h2 className={H2}>{title}</h2>
+      <div className="mt-3 grid grid-cols-2 items-start gap-3 sm:gap-4">
+        <div className="col-span-2">
+          <NumberField label="Property price" value={values.price} min={0} onChange={(v) => set("price", v)} hint={formatNPR(values.price)} />
         </div>
         <NumberField
-          label="Down Payment %"
+          label="Down payment %"
           value={values.downPaymentPct}
           min={0}
           max={100}
           onChange={(v) => set("downPaymentPct", Math.min(100, Math.max(0, v)))}
-          hint={`Loan-to-value: ${100 - Math.min(100, Math.max(0, values.downPaymentPct))}%`}
+          hint={`The bank gives ${100 - Math.min(100, Math.max(0, values.downPaymentPct))}%`}
         />
-        <NumberField label="Annual Interest Rate %" value={values.annualInterestRatePct} min={0} step="0.1" onChange={(v) => set("annualInterestRatePct", v)} />
-        <NumberField label="Loan Term (years)" value={values.loanTermYears} min={1} onChange={(v) => set("loanTermYears", v)} />
-        <NumberField label="Annual Appreciation %" value={values.annualAppreciationPct} step="0.1" onChange={(v) => set("annualAppreciationPct", v)} />
-        <NumberField label="Monthly Rental Income" value={values.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(values.monthlyRent)} />
-        <NumberField label="Monthly Expenses" value={values.monthlyExpenses} min={0} onChange={(v) => set("monthlyExpenses", v)} hint={formatNPR(values.monthlyExpenses)} />
-      </CardContent>
+        <NumberField label="Interest a year %" value={values.annualInterestRatePct} min={0} step="0.1" onChange={(v) => set("annualInterestRatePct", v)} />
+        <NumberField label="Loan years" value={values.loanTermYears} min={1} onChange={(v) => set("loanTermYears", v)} />
+        <NumberField
+          label="Price growth %"
+          value={values.annualAppreciationPct}
+          step="0.1"
+          onChange={(v) => set("annualAppreciationPct", v)}
+          hint="Each year"
+        />
+        <NumberField label="Rent each month" value={values.monthlyRent} min={0} onChange={(v) => set("monthlyRent", v)} hint={formatNPR(values.monthlyRent)} />
+        <NumberField
+          label="Costs each month"
+          value={values.monthlyExpenses}
+          min={0}
+          onChange={(v) => set("monthlyExpenses", v)}
+          hint={formatNPR(values.monthlyExpenses)}
+        />
+      </div>
     </Card>
   );
 }
 
-function PropertyResultsPanel({ title, results }: { title: string; results: PropertyResults }) {
+function PropertyResultsPanel({ results }: { results: PropertyResults }) {
+  const time = `${results.periodYears} ${results.periodYears === 1 ? "year" : "years"}`;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title} — Results</CardTitle>
-        <CardDescription>Analysis period: {results.periodYears} {results.periodYears === 1 ? "year" : "years"}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard label="Down Payment" value={formatNPR(results.downPayment)} tone="brand" />
-        <StatCard label="Loan Amount" value={formatNPR(results.loanAmount)} hint={`Loan-to-value ${results.loanToValuePct.toFixed(0)}%`} />
-        <StatCard label="Monthly EMI" value={formatNPR(results.monthlyEMI)} tone="amber" />
-        <StatCard label="Total Payments" value={results.totalPayments} hint="Over the full loan term" />
-        <StatCard label="Total Paid to Bank" value={formatNPR(results.totalPaidToBankFullTerm)} hint="Full loan term" />
-        <StatCard label="Total Interest" value={formatNPR(results.totalInterestFullTerm)} tone="red" hint="Full loan term" />
-        <StatCard label="Principal Paid" value={formatNPR(results.principalPaidInPeriod)} hint={`In ${results.periodYears}yr period`} />
-        <StatCard label="Interest Paid" value={formatNPR(results.interestPaidInPeriod)} hint={`In ${results.periodYears}yr period`} />
-        <StatCard label="Remaining Loan Balance" value={formatNPR(results.remainingLoanBalance)} hint={`After ${results.periodYears}yr`} />
-        <StatCard label="Monthly Rental Income" value={formatNPR(results.monthlyRentalIncome)} tone="green" />
-        <StatCard label="Annual Rental Income" value={formatNPR(results.annualRentalIncome)} tone="green" />
-        <StatCard label="Rental Yield" value={formatPct(results.rentalYieldPct)} tone="green" />
-        <StatCard
-          label="Monthly Cash Flow"
+    <Card className="px-5 pb-5 pt-5">
+      <h2 className={H2}>Result</h2>
+      <FactList>
+        <FactRow label="Pay the bank each month" hint="EMI" value={formatNPR(results.monthlyEMI)} strong />
+        <FactRow
+          label="Money left each month"
+          hint="Rent minus EMI and costs"
           value={formatNPR(results.monthlyCashFlow)}
-          tone={results.monthlyCashFlow >= 0 ? "green" : "red"}
-          hint="After EMI and expenses"
+          tone={results.monthlyCashFlow >= 0 ? "good" : "bad"}
         />
-        <StatCard
-          label="Annual Cash Flow"
-          value={formatNPR(results.annualCashFlow)}
-          tone={results.annualCashFlow >= 0 ? "green" : "red"}
-          hint="After EMI and expenses"
-        />
-        <StatCard label="Future Property Value" value={formatNPR(results.futurePropertyValue)} hint={`In ${results.periodYears}yr`} />
-        <StatCard label="Property Appreciation" value={formatNPR(results.propertyAppreciation)} tone="green" />
-        <StatCard label="Owner Equity" value={formatNPR(results.ownerEquity)} tone="brand" hint={`In ${results.periodYears}yr`} />
-        <StatCard label="Total Rental Income" value={formatNPR(results.totalRentalIncomeInPeriod)} hint={`Over ${results.periodYears}yr`} />
-        <StatCard label="Total Expenses" value={formatNPR(results.totalExpensesInPeriod)} hint={`Over ${results.periodYears}yr`} />
-        <StatCard
-          label="Net Investment Profit/Loss"
+        <FactRow label="Down payment" value={formatNPR(results.downPayment)} />
+        <FactRow label="Loan from the bank" hint={`${results.loanToValuePct.toFixed(0)}% of the price`} value={formatNPR(results.loanAmount)} />
+        <FactRow
+          label={results.netInvestmentProfitLoss >= 0 ? `Profit after ${time}` : `Loss after ${time}`}
+          hint="Price growth and rent, minus costs and interest"
           value={formatNPR(results.netInvestmentProfitLoss)}
-          tone={results.netInvestmentProfitLoss >= 0 ? "green" : "red"}
-          hint="Appreciation + rent - expenses - interest"
+          tone={results.netInvestmentProfitLoss >= 0 ? "good" : "bad"}
+          strong
         />
-      </CardContent>
+      </FactList>
+      <div className="mt-3 space-y-3">
+        <MoreSection title={`After ${time}`} hint="Property, loan and rent">
+          <FactList>
+            <FactRow label="Property value" value={formatNPR(results.futurePropertyValue)} />
+            <FactRow label="Price growth" value={formatNPR(results.propertyAppreciation)} />
+            <FactRow label="Loan paid back" value={formatNPR(results.principalPaidInPeriod)} />
+            <FactRow label="Interest paid" value={formatNPR(results.interestPaidInPeriod)} />
+            <FactRow label="Loan left" value={formatNPR(results.remainingLoanBalance)} />
+            <FactRow label="Your part of the property" hint="Value minus the loan left" value={formatNPR(results.ownerEquity)} />
+            <FactRow label="Rent received" value={formatNPR(results.totalRentalIncomeInPeriod)} />
+            <FactRow label="Costs paid" value={formatNPR(results.totalExpensesInPeriod)} />
+          </FactList>
+        </MoreSection>
+        <MoreSection title="Whole loan" hint="Until it is paid back">
+          <FactList>
+            <FactRow label="Monthly payments" value={results.totalPayments} />
+            <FactRow label="Paid to the bank" value={formatNPR(results.totalPaidToBankFullTerm)} />
+            <FactRow label="Interest in total" value={formatNPR(results.totalInterestFullTerm)} />
+          </FactList>
+        </MoreSection>
+        <MoreSection title="Rent" hint="Each month and each year">
+          <FactList>
+            <FactRow label="Rent each month" value={formatNPR(results.monthlyRentalIncome)} />
+            <FactRow label="Rent each year" value={formatNPR(results.annualRentalIncome)} />
+            <FactRow label="Rent compared with price" hint="Rental yield" value={formatPct(results.rentalYieldPct)} />
+            <FactRow
+              label="Money left each year"
+              hint="After EMI and costs"
+              value={formatNPR(results.annualCashFlow)}
+              tone={results.annualCashFlow >= 0 ? "good" : "bad"}
+            />
+          </FactList>
+        </MoreSection>
+      </div>
     </Card>
   );
 }
@@ -197,31 +199,43 @@ function buildComparisonRows(
   apartment5: ReturnType<typeof calculateAtYear>,
   apartment10: ReturnType<typeof calculateAtYear>,
   house5: ReturnType<typeof calculateAtYear>,
-  house10: ReturnType<typeof calculateAtYear>
+  house10: ReturnType<typeof calculateAtYear>,
 ): ComparisonRow[] {
   return [
-    { label: "Initial Investment (Down Payment)", apartment: formatNPR(apartmentResults.downPayment), house: formatNPR(houseResults.downPayment) },
-    { label: "Down Payment", apartment: formatNPR(apartmentResults.downPayment), house: formatNPR(houseResults.downPayment) },
-    { label: "Loan Amount", apartment: formatNPR(apartmentResults.loanAmount), house: formatNPR(houseResults.loanAmount) },
-    { label: "Monthly EMI", apartment: formatNPR(apartmentResults.monthlyEMI), house: formatNPR(houseResults.monthlyEMI) },
-    { label: `Total Interest (${apartmentResults.periodYears}yr period)`, apartment: formatNPR(apartmentResults.interestPaidInPeriod), house: formatNPR(houseResults.interestPaidInPeriod) },
-    { label: "Monthly Rental Income", apartment: formatNPR(apartmentResults.monthlyRentalIncome), house: formatNPR(houseResults.monthlyRentalIncome) },
-    { label: "Rental Yield", apartment: formatPct(apartmentResults.rentalYieldPct), house: formatPct(houseResults.rentalYieldPct) },
-    { label: "Monthly Cash Flow", apartment: formatNPR(apartmentResults.monthlyCashFlow), house: formatNPR(houseResults.monthlyCashFlow) },
-    { label: "Property Value After 5 Years", apartment: formatNPR(apartment5.propertyValue), house: formatNPR(house5.propertyValue) },
-    { label: "Property Value After 10 Years", apartment: formatNPR(apartment10.propertyValue), house: formatNPR(house10.propertyValue) },
-    { label: "Remaining Loan After 5 Years", apartment: formatNPR(apartment5.remainingLoanBalance), house: formatNPR(house5.remainingLoanBalance) },
-    { label: "Remaining Loan After 10 Years", apartment: formatNPR(apartment10.remainingLoanBalance), house: formatNPR(house10.remainingLoanBalance) },
-    { label: "Equity After 5 Years", apartment: formatNPR(apartment5.ownerEquity), house: formatNPR(house5.ownerEquity) },
-    { label: "Equity After 10 Years", apartment: formatNPR(apartment10.ownerEquity), house: formatNPR(house10.ownerEquity) },
-    { label: `Total Rental Income (${apartmentResults.periodYears}yr period)`, apartment: formatNPR(apartmentResults.totalRentalIncomeInPeriod), house: formatNPR(houseResults.totalRentalIncomeInPeriod) },
-    { label: "Net Investment Profit/Loss", apartment: formatNPR(apartmentResults.netInvestmentProfitLoss), house: formatNPR(houseResults.netInvestmentProfitLoss) },
+    { label: "Down payment", apartment: formatNPR(apartmentResults.downPayment), house: formatNPR(houseResults.downPayment) },
+    { label: "Loan", apartment: formatNPR(apartmentResults.loanAmount), house: formatNPR(houseResults.loanAmount) },
+    { label: "Pay each month (EMI)", apartment: formatNPR(apartmentResults.monthlyEMI), house: formatNPR(houseResults.monthlyEMI) },
+    {
+      label: `Interest in ${apartmentResults.periodYears} years`,
+      apartment: formatNPR(apartmentResults.interestPaidInPeriod),
+      house: formatNPR(houseResults.interestPaidInPeriod),
+    },
+    { label: "Rent each month", apartment: formatNPR(apartmentResults.monthlyRentalIncome), house: formatNPR(houseResults.monthlyRentalIncome) },
+    { label: "Rent compared with price", apartment: formatPct(apartmentResults.rentalYieldPct), house: formatPct(houseResults.rentalYieldPct) },
+    { label: "Money left each month", apartment: formatNPR(apartmentResults.monthlyCashFlow), house: formatNPR(houseResults.monthlyCashFlow) },
+    { label: "Value after 5 years", apartment: formatNPR(apartment5.propertyValue), house: formatNPR(house5.propertyValue) },
+    { label: "Value after 10 years", apartment: formatNPR(apartment10.propertyValue), house: formatNPR(house10.propertyValue) },
+    { label: "Loan left after 5 years", apartment: formatNPR(apartment5.remainingLoanBalance), house: formatNPR(house5.remainingLoanBalance) },
+    { label: "Loan left after 10 years", apartment: formatNPR(apartment10.remainingLoanBalance), house: formatNPR(house10.remainingLoanBalance) },
+    { label: "Your part after 5 years", apartment: formatNPR(apartment5.ownerEquity), house: formatNPR(house5.ownerEquity) },
+    { label: "Your part after 10 years", apartment: formatNPR(apartment10.ownerEquity), house: formatNPR(house10.ownerEquity) },
+    {
+      label: `Rent in ${apartmentResults.periodYears} years`,
+      apartment: formatNPR(apartmentResults.totalRentalIncomeInPeriod),
+      house: formatNPR(houseResults.totalRentalIncomeInPeriod),
+    },
+    {
+      label: `Profit or loss after ${apartmentResults.periodYears} years`,
+      apartment: formatNPR(apartmentResults.netInvestmentProfitLoss),
+      house: formatNPR(houseResults.netInvestmentProfitLoss),
+    },
   ];
 }
 
 export default function LoanCalculator() {
   const [apartment, setApartment] = React.useState<PropertyInputs>(DEFAULT_APARTMENT);
   const [house, setHouse] = React.useState<PropertyInputs>(DEFAULT_HOUSE);
+  const [section, setSection] = React.useState<"apartment" | "house" | "compare">("apartment");
   const [period, setPeriod] = React.useState<PeriodOption>("5");
   const [customYears, setCustomYears] = React.useState(5);
   const [generatingPdf, setGeneratingPdf] = React.useState(false);
@@ -256,94 +270,101 @@ export default function LoanCalculator() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
-            <Calculator className="h-6 w-6 text-brand-600 dark:text-brand-400" />
-            Loan Calculator
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Compare buying an apartment vs a house with a mortgage — a standalone tool, separate from your booking data.
-          </p>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Loan Calculator</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Buy an apartment or a house? This does not change your bookings.</p>
         </div>
-        <Button onClick={handleGeneratePdf} loading={generatingPdf} className="shrink-0 max-sm:px-4 max-sm:text-sm">
-          <FileDown className="h-4 w-4" />
-          Generate Professional PDF Report
+        <Button variant="outline" onClick={handleGeneratePdf} loading={generatingPdf} className="shrink-0">
+          <FileDown className="h-4 w-4" /> PDF report
         </Button>
       </div>
 
-      <Card>
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Analysis Period</p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">Applies to both properties below.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap gap-1 rounded-3xl bg-slate-100 p-1 dark:bg-slate-800">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  onClick={() => setPeriod(opt)}
-                  className={cn(
-                    "rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    period === opt
-                      ? "bg-brand-500 text-white"
-                      : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
-                  )}
-                >
-                  {PERIOD_LABELS[opt]}
-                </button>
-              ))}
-            </div>
-            {period === "custom" && (
-              <Input
-                type="number"
-                min={0}
-                value={customYears}
-                onChange={(e) => setCustomYears(e.target.value === "" ? 0 : Number(e.target.value))}
-                className="w-24"
-              />
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <SectionTiles
+        label="What to show"
+        value={section}
+        onChange={setSection}
+        tiles={[
+          { value: "apartment", label: "Apartment", icon: Building2 },
+          { value: "house", label: "House", icon: HomeIcon },
+          { value: "compare", label: "Compare", icon: ArrowLeftRight },
+        ]}
+      />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <PropertyInputCard title="Apartment" icon={<Building2 className="h-4 w-4" />} values={apartment} onChange={setApartment} />
-        <PropertyInputCard title="House" icon={<HomeIcon className="h-4 w-4" />} values={house} onChange={setHouse} />
+      <div className="flex flex-wrap items-center gap-3">
+        <FilterChips
+          label="Show the result after"
+          options={PERIOD_OPTIONS.map((value) => ({ value, label: PERIOD_LABELS[value] }))}
+          value={period}
+          onChange={setPeriod}
+          className="min-w-0"
+        />
+        {period === "custom" && (
+          <Input
+            type="number"
+            aria-label="Years"
+            min={0}
+            value={customYears}
+            onChange={(e) => setCustomYears(e.target.value === "" ? 0 : Number(e.target.value))}
+            className="w-24"
+          />
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <PropertyResultsPanel title="Apartment" results={apartmentResults} />
-        <PropertyResultsPanel title="House" results={houseResults} />
-      </div>
+      {section !== "compare" && (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          {section === "apartment" ? (
+            <PropertyInputCard title="Apartment" values={apartment} onChange={setApartment} />
+          ) : (
+            <PropertyInputCard title="House" values={house} onChange={setHouse} />
+          )}
+          <PropertyResultsPanel key={section} results={section === "apartment" ? apartmentResults : houseResults} />
+        </div>
+      )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Apartment vs House — Side by Side</CardTitle>
-          <CardDescription>Fixed 5-year and 10-year snapshots are independent of the analysis period above.</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <THead>
-              <TR>
-                <TH>Metric</TH>
-                <TH>Apartment</TH>
-                <TH>House</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {comparisonRows.map((row) => (
-                <TR key={row.label}>
-                  <TD className="font-medium text-slate-700 dark:text-slate-300">{row.label}</TD>
-                  <TD>{row.apartment}</TD>
-                  <TD>{row.house}</TD>
+      {section === "compare" && (
+        <Card className="overflow-hidden">
+          {/* A phone is too narrow for three columns. */}
+          <ul className="divide-y divide-slate-100 px-5 py-2 md:hidden dark:divide-slate-800">
+            {comparisonRows.map((row) => (
+              <li key={row.label} className="py-3">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{row.label}</p>
+                <div className="mt-1 grid grid-cols-2 gap-3">
+                  {[
+                    ["Apartment", row.apartment],
+                    ["House", row.house],
+                  ].map(([name, value]) => (
+                    <div key={name}>
+                      <p className="text-[13px] text-slate-500 dark:text-slate-400">{name}</p>
+                      <p className="text-[15px] text-slate-900 dark:text-slate-100">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden md:block">
+            <Table>
+              <THead>
+                <TR>
+                  <TH></TH>
+                  <TH>Apartment</TH>
+                  <TH>House</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        </CardContent>
-      </Card>
+              </THead>
+              <TBody>
+                {comparisonRows.map((row) => (
+                  <TR key={row.label}>
+                    <TD className="font-medium text-slate-700 dark:text-slate-300">{row.label}</TD>
+                    <TD>{row.apartment}</TD>
+                    <TD>{row.house}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

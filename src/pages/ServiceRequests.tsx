@@ -1,10 +1,11 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Bot } from "lucide-react";
+import { Plus, Bot, UserRound, CheckCircle2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { ChoiceButtons, FilterChips, MoreSection } from "@/components/ui/choice";
+import { RowActions } from "@/components/ui/row-menu";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
@@ -72,6 +73,12 @@ const PRIORITY: Record<Priority, { label: string; tone: "slate" | "blue" | "red"
   normal: { label: "Normal", tone: "blue" },
   urgent: { label: "Urgent", tone: "red" },
 };
+
+const FILTERS: { value: "open" | "all" | Status; label: string }[] = [
+  { value: "open", label: "To do" },
+  { value: "all", label: "All" },
+  ...(Object.keys(STATUS) as Status[]).map((s) => ({ value: s, label: STATUS[s].label })),
+];
 
 const OPEN: Status[] = ["new", "assigned", "in_progress", "pending", "escalated"];
 
@@ -163,23 +170,15 @@ export default function ServiceRequests() {
         <div>
           <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Service Requests</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Guest requests like cleaning, towels, repairs or a taxi. Assign a staff member and update the status as it
-            moves along.{!isAdmin && " Only admin can delete requests."}
+            What guests asked for, like cleaning, towels or a taxi
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Show">
-            <option value="open">Open requests</option>
-            <option value="all">All requests</option>
-            {(Object.keys(STATUS) as Status[]).map((s) => (
-              <option key={s} value={s}>{STATUS[s].label}</option>
-            ))}
-          </Select>
-          <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus className="h-4 w-4" /> Add request
-          </Button>
-        </div>
+        <Button size="sm" onClick={() => setEditing("new")}>
+          <Plus className="h-4 w-4" /> Add request
+        </Button>
       </div>
+
+      <FilterChips label="Show requests" options={FILTERS} value={filter} onChange={setFilter} />
 
       <Card className="overflow-hidden">
         {loading ? (
@@ -187,75 +186,40 @@ export default function ServiceRequests() {
         ) : rows.length === 0 ? (
           <EmptyState title="No requests here" description="Add a request when a guest asks for something." />
         ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>#</TH>
-                <TH>Request</TH>
-                <TH>Room / booking</TH>
-                <TH>Priority</TH>
-                <TH>Status</TH>
-                <TH>Assigned to</TH>
-                <TH>Added</TH>
-                <TH className="text-right">Actions</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {rows.map((r) => (
-                <TR key={r.id}>
-                  <TD className="whitespace-nowrap text-slate-500 dark:text-slate-400">SR-{r.request_no}</TD>
-                  <TD>
-                    <p className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
-                      {r.source === "ai" && <Bot className="h-3.5 w-3.5 text-violet-500 dark:text-violet-400" aria-label="Added by the AI" />}
-                      {r.title}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {CATEGORY[r.category]}
-                      {r.details ? ` · ${r.details}` : ""}
-                    </p>
-                  </TD>
-                  <TD className="text-sm">
-                    {r.rooms ? `Room ${r.rooms.room_number}` : "—"}
-                    {r.bookings && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {r.bookings.booking_number}
-                        {r.bookings.guests?.full_name ? ` · ${r.bookings.guests.full_name}` : ""}
-                      </p>
-                    )}
-                  </TD>
-                  <TD>
-                    <Badge tone={PRIORITY[r.priority].tone}>{PRIORITY[r.priority].label}</Badge>
-                  </TD>
-                  <TD>
-                    <Select
-                      value={r.status}
-                      onChange={(e) => setStatus(r, e.target.value as Status)}
-                      aria-label="Status"
-                      className="h-11 min-w-40"
-                    >
-                      {(Object.keys(STATUS) as Status[]).map((s) => (
-                        <option key={s} value={s}>{STATUS[s].label}</option>
-                      ))}
-                    </Select>
-                  </TD>
-                  <TD className="text-sm">{r.assignee?.full_name ?? "—"}</TD>
-                  <TD className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{formatDateTime(r.created_at)}</TD>
-                  <TD>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setEditing(r)} aria-label="Edit">
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      {isAdmin && (
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(r)} aria-label="Delete">
-                          <Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
-                        </Button>
-                      )}
-                    </div>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {rows.map((r) => (
+              <li key={r.id} className="space-y-3 p-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
+                <div className="min-w-0 md:flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {r.source === "ai" && <Bot className="h-4 w-4 text-violet-500 dark:text-violet-400" aria-label="Added by the AI" />}
+                    {r.title}
+                    {r.priority !== "normal" && <Badge tone={PRIORITY[r.priority].tone}>{PRIORITY[r.priority].label}</Badge>}
+                  </p>
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    {[CATEGORY[r.category], r.rooms && `Room ${r.rooms.room_number}`, r.bookings?.guests?.full_name, r.bookings?.booking_number]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  {r.details && <p className="text-sm text-slate-600 dark:text-slate-400">{r.details}</p>}
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    SR-{r.request_no} · {formatDateTime(r.created_at)} · {r.assignee ? `For ${r.assignee.full_name}` : "Nobody chosen yet"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Select value={r.status} onChange={(e) => setStatus(r, e.target.value as Status)} aria-label="Status" className="h-11 min-w-0 flex-1 md:h-11 md:w-40">
+                    {(Object.keys(STATUS) as Status[]).map((s) => (
+                      <option key={s} value={s}>{STATUS[s].label}</option>
+                    ))}
+                  </Select>
+                  <RowActions
+                    onEdit={() => setEditing(r)}
+                    onDelete={isAdmin ? () => setDeleting(r) : undefined}
+                    items={OPEN.includes(r.status) ? [{ label: "Mark completed", icon: CheckCircle2, onClick: () => setStatus(r, "completed") }] : []}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 
@@ -355,23 +319,8 @@ function RequestForm({
           <Label>What does the guest need?</Label>
           <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Two extra towels" />
         </div>
+        <ChoiceButtons legend="Type" options={CATEGORY} value={category} onChange={setCategory} />
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label>Type</Label>
-            <Select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-              {(Object.keys(CATEGORY) as Category[]).map((c) => (
-                <option key={c} value={c}>{CATEGORY[c]}</option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label>Priority</Label>
-            <Select value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
-              {(Object.keys(PRIORITY) as Priority[]).map((p) => (
-                <option key={p} value={p}>{PRIORITY[p].label}</option>
-              ))}
-            </Select>
-          </div>
           <div>
             <Label>Booking (optional)</Label>
             <Select value={bookingId} onChange={(e) => pickBooking(e.target.value)}>
@@ -390,32 +339,48 @@ function RequestForm({
               ))}
             </Select>
           </div>
-          <div>
-            <Label>Assigned to</Label>
-            <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
-              <option value="">Nobody yet</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>{s.label}</option>
-              ))}
-            </Select>
+        </div>
+        <ChoiceButtons
+          legend="How fast?"
+          options={{ low: "Can wait", normal: "Normal", urgent: "Urgent" }}
+          value={priority}
+          onChange={setPriority}
+        />
+        <MoreSection
+          title="Who does it, status and notes"
+          hint={[STATUS[status].label, staff.find((s) => s.id === assignedTo)?.label ?? "Nobody chosen yet"].join(" · ")}
+          icon={UserRound}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Who does it?</Label>
+                <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+                  <option value="">Nobody yet</option>
+                  {staff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>Status</Label>
+                <Select value={status} onChange={(e) => setStatus(e.target.value as Status)}>
+                  {(Object.keys(STATUS) as Status[]).map((s) => (
+                    <option key={s} value={s}>{STATUS[s].label}</option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label>Details</Label>
+              <Textarea value={details} maxLength={2000} rows={2} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Pick-up at 6 am, 2 bags" />
+            </div>
+            <div>
+              <Label>Notes for staff only</Label>
+              <Textarea value={notes} maxLength={4000} rows={2} onChange={(e) => setNotes(e.target.value)} />
+            </div>
           </div>
-          <div>
-            <Label>Status</Label>
-            <Select value={status} onChange={(e) => setStatus(e.target.value as Status)}>
-              {(Object.keys(STATUS) as Status[]).map((s) => (
-                <option key={s} value={s}>{STATUS[s].label}</option>
-              ))}
-            </Select>
-          </div>
-        </div>
-        <div>
-          <Label>Details (optional)</Label>
-          <Textarea value={details} maxLength={2000} rows={2} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. Pick-up at 6 am, 2 bags" />
-        </div>
-        <div>
-          <Label>Staff notes (only staff see these)</Label>
-          <Textarea value={notes} maxLength={4000} rows={2} onChange={(e) => setNotes(e.target.value)} />
-        </div>
+        </MoreSection>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={saving}>Save</Button>

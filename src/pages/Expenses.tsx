@@ -1,31 +1,15 @@
 import * as React from "react";
 import { toast } from "sonner";
-import {
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
-  Paperclip,
-  Wallet,
-  CalendarClock,
-  CalendarRange,
-  Clock,
-  PiggyBank,
-  ListTodo,
-  CheckCircle2,
-  Circle,
-  TrendingUp,
-  TrendingDown,
-  AlertTriangle,
-} from "lucide-react";
+import { Search, Plus, Paperclip, PiggyBank, PieChart, Receipt, ListTodo, CheckCircle2, Circle, AlertTriangle, SlidersHorizontal } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
+import { Input, Label, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { ChoiceButtons, FilterChips, SectionTiles } from "@/components/ui/choice";
+import { FactRow } from "@/components/ui/fact-row";
+import { RowActions } from "@/components/ui/row-menu";
 import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
-import { StatCard, GradientStatCard } from "@/components/dashboard/DashboardWidgets";
 import { ExpenseFormDialog, DeleteExpenseDialog } from "@/components/expenses/ExpenseDialogs";
 import { ReminderFormDialog, DeleteReminderDialog } from "@/components/expenses/ReminderDialogs";
 import { BudgetsDialog } from "@/components/expenses/BudgetsDialog";
@@ -35,7 +19,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, todayISO, advanceDate, cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/fetch-all";
 import { addMonthsISO, monthStartISO, nepalMonth, weekStartISO } from "@/lib/nepal-time";
-import { EXPENSE_PAYMENT_METHOD_LABELS, EXPENSE_STATUS_LABELS, EXPENSE_PRIORITY_LABELS, UTILITY_CATEGORY_NAMES } from "@/lib/constants";
+import { EXPENSE_PAYMENT_METHOD_LABELS, EXPENSE_STATUS_LABELS, UTILITY_CATEGORY_NAMES } from "@/lib/constants";
 import { expenseStatusTone, expensePriorityTone } from "@/lib/badge-tones";
 import type { ExpenseCategory, ExpenseReminder, ExpenseWithCategory } from "@/lib/database.types";
 
@@ -48,6 +32,8 @@ export default function Expenses() {
   const [reminders, setReminders] = React.useState<ExpenseReminder[]>([]);
   const [loading, setLoading] = React.useState(true);
 
+  const [section, setSection] = React.useState<"list" | "bills" | "summary">("list");
+  const [toolsOpen, setToolsOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [range, setRange] = React.useState<RangeFilter>("all");
   const [categoryFilter, setCategoryFilter] = React.useState("all");
@@ -76,7 +62,7 @@ export default function Expenses() {
           .order("date", { ascending: false })
           .order("created_at", { ascending: false })
           .order("id")
-          .range(from, to)
+          .range(from, to),
       );
       setExpenses(rows);
     } catch {
@@ -171,7 +157,8 @@ export default function Expenses() {
 
     const thisMonthTotal = monthlyTotal.get(thisMonthKey) ?? 0;
     const lastMonthTotal = monthlyTotal.get(lastMonthKey) ?? 0;
-    const expenseGrowthPct = lastMonthTotal === 0 ? (thisMonthTotal > 0 ? 100 : 0) : Math.round(((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 1000) / 10;
+    const expenseGrowthPct =
+      lastMonthTotal === 0 ? (thisMonthTotal > 0 ? 100 : 0) : Math.round(((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 1000) / 10;
 
     const monthTotals = Array.from(monthlyTotal.values());
     const avgMonthlyExpense = monthTotals.length > 0 ? monthTotals.reduce((a, b) => a + b, 0) / monthTotals.length : 0;
@@ -205,7 +192,7 @@ export default function Expenses() {
 
     const utilityBreakdown = UTILITY_CATEGORY_NAMES.map((name) => {
       const cat = categories.find((c) => c.name === name);
-      const amount = cat ? monthlyByCategory.get(cat.id)?.get(thisMonthKey) ?? 0 : 0;
+      const amount = cat ? (monthlyByCategory.get(cat.id)?.get(thisMonthKey) ?? 0) : 0;
       return { name, amount };
     });
 
@@ -239,7 +226,7 @@ export default function Expenses() {
           e.title.toLowerCase().includes(q) ||
           e.category?.name?.toLowerCase().includes(q) ||
           e.paid_by?.toLowerCase().includes(q) ||
-          e.description?.toLowerCase().includes(q)
+          e.description?.toLowerCase().includes(q),
       );
     }
 
@@ -372,353 +359,319 @@ export default function Expenses() {
 
   const visibleReminders = showAllReminders ? reminders : reminders.filter((r) => !r.is_completed).slice(0, 5);
 
+  const openReminders = reminders.filter((r) => !r.is_completed);
+  const activeFilters = (categoryFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0);
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Track apartment spending and stay on top of upcoming bills</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />
-          {isAdmin && (
-            <Button variant="outline" size="sm" onClick={() => setBudgetsOpen(true)}>
-              <PiggyBank className="h-4 w-4" /> Manage Budgets
-            </Button>
-          )}
-          {isAdmin && (
-            <Button size="sm" onClick={() => setEditingExpense("new")}>
-              <Plus className="h-4 w-4" /> Add Expense
-            </Button>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
+        {isAdmin && (
+          <Button onClick={() => setEditingExpense("new")}>
+            <Plus className="h-5 w-5" /> Add Expense
+          </Button>
+        )}
       </div>
 
-      {/* Stat cards */}
-      {loading ? (
-        <PageLoader rows={2} />
-      ) : (
+      <SectionTiles
+        label="Parts of this page"
+        value={section}
+        onChange={setSection}
+        tiles={[
+          { value: "list", label: "Expenses", icon: Receipt },
+          { value: "bills", label: "Bills to pay", icon: ListTodo, badge: openReminders.length },
+          { value: "summary", label: "Summary", icon: PieChart },
+        ]}
+      />
+
+      {section === "list" && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <GradientStatCard
-              label="Spent Today"
-              value={formatCurrency(stats.todayTotal)}
-              numeric={stats.todayTotal}
-              format={formatCurrency}
-              icon={<Wallet className="h-5 w-5" />}
-              tone="green"
-            />
-            <GradientStatCard
-              label="Spent This Month"
-              value={formatCurrency(stats.monthTotal)}
-              numeric={stats.monthTotal}
-              format={formatCurrency}
-              icon={<CalendarRange className="h-5 w-5" />}
-              tone="blue"
-            />
-            <GradientStatCard
-              label="Spent This Year"
-              value={formatCurrency(stats.yearTotal)}
-              numeric={stats.yearTotal}
-              format={formatCurrency}
-              icon={<CalendarClock className="h-5 w-5" />}
-              tone="purple"
-            />
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search expenses" aria-label="Search expenses" className="pl-12" />
+            </div>
+            <Button variant="outline" className="shrink-0" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
+              <SlidersHorizontal className="h-5 w-5" /> Filter{activeFilters > 0 && ` (${activeFilters})`}
+            </Button>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <StatCard
-              label="Pending Payments"
-              value={formatCurrency(stats.pendingTotal)}
-              numeric={stats.pendingTotal}
-              format={formatCurrency}
-              subtext={`${stats.pendingCount} expense${stats.pendingCount === 1 ? "" : "s"}`}
-              icon={<Clock className="h-5 w-5" />}
-              tone="amber"
-            />
-            <StatCard
-              label="Top Category"
-              value={stats.topCategory}
-              subtext={stats.topAmount > 0 ? formatCurrency(stats.topAmount) : undefined}
-              icon={<PiggyBank className="h-5 w-5" />}
-              tone="rose"
-            />
-          </div>
+
+          {toolsOpen && (
+            <Card className="flex flex-wrap items-end gap-3 p-4">
+              <div className="min-w-0 flex-1 basis-52">
+                <Label htmlFor="expense-category">Category</Label>
+                <Select id="expense-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                  <option value="all">All categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <ChoiceButtons
+                legend="Paid or not"
+                options={{ all: "All", paid: "Paid", pending: "Not paid" }}
+                value={statusFilter as "all" | "paid" | "pending"}
+                onChange={setStatusFilter}
+              />
+              <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />
+            </Card>
+          )}
+
+          <FilterChips
+            label="Which days"
+            value={range}
+            onChange={setRange}
+            options={[
+              { value: "all", label: "All" },
+              { value: "today", label: "Today" },
+              { value: "week", label: "This week" },
+              { value: "month", label: "This month" },
+            ]}
+          />
+
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {filtered.length} expense{filtered.length === 1 ? "" : "s"}
+              </p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100">{formatCurrency(filteredTotal)}</p>
+            </div>
+
+            {loading ? (
+              <PageLoader />
+            ) : filtered.length === 0 ? (
+              <EmptyState
+                title="No expenses found"
+                description="Press Add Expense to write one down."
+                action={
+                  isAdmin && (
+                    <Button size="sm" onClick={() => setEditingExpense("new")}>
+                      <Plus className="h-4 w-4" /> Add Expense
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <>
+                <div className="hidden xl:block">
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>Title</TH>
+                        <TH>Category</TH>
+                        <TH>Amount</TH>
+                        <TH>Date</TH>
+                        <TH>Method</TH>
+                        <TH>Status</TH>
+                        <TH></TH>
+                      </TR>
+                    </THead>
+                    <TBody>
+                      {filtered.map((e) => (
+                        <ExpenseRow
+                          key={e.id}
+                          expense={e}
+                          isAdmin={isAdmin}
+                          onEdit={() => setEditingExpense(e)}
+                          onDelete={() => setDeletingExpense(e)}
+                          onViewReceipt={() => e.receipt_url && viewReceipt(e.receipt_url)}
+                        />
+                      ))}
+                    </TBody>
+                  </Table>
+                </div>
+
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
+                  {filtered.map((e) => (
+                    <div key={e.id} className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">{e.title}</p>
+                          <p className="truncate text-sm text-slate-600 dark:text-slate-400">{e.category?.name ?? "—"}</p>
+                        </div>
+                        <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(e.amount)}</p>
+                      </div>
+                      <p className="text-[13px] text-slate-500 dark:text-slate-400">
+                        {formatDate(e.date)} · {EXPENSE_PAYMENT_METHOD_LABELS[e.payment_method]}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <Badge tone={expenseStatusTone(e.status)} className="mr-auto">
+                          {e.status === "pending" ? "Not paid" : EXPENSE_STATUS_LABELS[e.status]}
+                        </Badge>
+                        {e.receipt_url && (
+                          <Button variant="outline" size="sm" onClick={() => viewReceipt(e.receipt_url!)}>
+                            <Paperclip className="h-4 w-4" /> Receipt
+                          </Button>
+                        )}
+                        {isAdmin && <RowActions onEdit={() => setEditingExpense(e)} onDelete={() => setDeletingExpense(e)} />}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Card>
         </>
       )}
 
-      {/* Budget vs Actual */}
-      {insights.budgetVsActual.length > 0 && (
+      {section === "bills" && (
         <Card className="p-5">
-          <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Budget vs Actual (This Month)</p>
-          <div className="space-y-3">
-            {insights.budgetVsActual.map((b) => (
-              <div key={b.category.id}>
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-                  <span className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-300">{b.category.name}</span>
-                  <span className={cn("flex shrink-0 items-center whitespace-nowrap font-semibold", b.overspent ? "text-rose-600 dark:text-rose-400" : "text-slate-600 dark:text-slate-400")}>
-                    {formatCurrency(b.actual)} / {formatCurrency(b.budget)}
-                    {b.overspent && (
-                      <Badge tone="red" className="ml-2">
-                        Over Budget
-                      </Badge>
-                    )}
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className={cn("h-full rounded-full transition-all", b.overspent ? "bg-rose-500" : b.pct > 80 ? "bg-amber-500" : "bg-emerald-500")}
-                    style={{ width: `${Math.min(b.pct, 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Bills to pay</h2>
+            {isAdmin && (
+              <Button variant="outline" size="sm" onClick={() => setEditingReminder("new")}>
+                <Plus className="h-4 w-4" /> Add bill
+              </Button>
+            )}
           </div>
+
+          {reminders.length === 0 ? (
+            <p className="py-4 text-center text-sm text-slate-400 dark:text-slate-500">No bills yet. Add one so you do not forget to pay it.</p>
+          ) : (
+            <>
+              <div className="space-y-2">
+                {visibleReminders.map((r) => (
+                  <div key={r.id} className={cn("rounded-2xl border border-slate-200 p-4 dark:border-slate-700", r.is_completed && "opacity-60")}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className={cn("font-semibold text-slate-900 dark:text-slate-100", r.is_completed && "line-through")}>{r.title}</p>
+                        <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">
+                          {[r.due_date && `Pay by ${formatDate(r.due_date)}`, r.is_recurring && `Repeats ${r.recurrence_interval}`]
+                            .filter(Boolean)
+                            .join(" · ") || "No date"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {r.amount != null && <p className="font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(r.amount)}</p>}
+                        {r.priority !== "medium" && !r.is_completed && (
+                          <Badge tone={expensePriorityTone(r.priority)}>{r.priority === "high" ? "Important" : "Not urgent"}</Badge>
+                        )}
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1">
+                        <Button size="sm" variant={r.is_completed ? "outline" : "default"} className="mr-auto" onClick={() => toggleReminder(r)}>
+                          {r.is_completed ? <Circle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                          {r.is_completed ? "Not done" : "Done"}
+                        </Button>
+                        <RowActions onEdit={() => setEditingReminder(r)} onDelete={() => setDeletingReminder(r)} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {(showAllReminders || reminders.length > visibleReminders.length) && (
+                <Button variant="outline" className="mt-3 w-full" onClick={() => setShowAllReminders((v) => !v)}>
+                  {showAllReminders ? "Show less" : `Show all ${reminders.length}, also the done ones`}
+                </Button>
+              )}
+            </>
+          )}
         </Card>
       )}
 
-      {/* Expense Insights */}
-      <Card className="p-5">
-        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Expense Insights</p>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <StatCard label="Highest Category" value={insights.highestCategory?.name ?? "—"} subtext={insights.highestCategory ? formatCurrency(insights.highestCategory.amount) : undefined} icon={<TrendingUp className="h-5 w-5" />} tone="rose" />
-          <StatCard label="Lowest Category" value={insights.lowestCategory?.name ?? "—"} subtext={insights.lowestCategory ? formatCurrency(insights.lowestCategory.amount) : undefined} icon={<TrendingDown className="h-5 w-5" />} tone="green" />
-          <StatCard label="Average Monthly Expense" value={formatCurrency(insights.avgMonthlyExpense)} numeric={insights.avgMonthlyExpense} format={formatCurrency} icon={<CalendarRange className="h-5 w-5" />} tone="brand" subtext="Last 6 months" />
-          <StatCard
-            label="Expense Growth"
-            value={`${insights.expenseGrowthPct >= 0 ? "+" : ""}${insights.expenseGrowthPct}%`}
-            icon={insights.expenseGrowthPct >= 0 ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
-            tone={insights.expenseGrowthPct > 0 ? "rose" : "green"}
-            subtext="vs last month"
-          />
-        </div>
-        {insights.unusualAlerts.length > 0 && (
-          <div className="mt-4 space-y-2">
-            {insights.unusualAlerts.map((a) => (
-              <div key={a.name} className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-400">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>
-                  <strong>{a.name}</strong> is unusually high this month: {formatCurrency(a.thisMonth)} vs a typical {formatCurrency(a.average)}.
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      {/* Utility Tracking */}
-      <Card className="p-5">
-        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Utility Tracking (This Month)</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {insights.utilityBreakdown.map((u) => (
-            <div key={u.name} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{u.name}</p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(u.amount)}</p>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Reminders / todo */}
-      <Card className="p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ListTodo className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Expense Reminders</h2>
-          </div>
-          {isAdmin && (
-            <Button variant="outline" size="sm" onClick={() => setEditingReminder("new")}>
-              <Plus className="h-3.5 w-3.5" /> Add Reminder
-            </Button>
-          )}
-        </div>
-
-        {reminders.length === 0 ? (
-          <p className="py-4 text-center text-sm text-slate-400 dark:text-slate-500">No reminders yet. Add one to stay on top of upcoming bills.</p>
+      {section === "summary" &&
+        (loading ? (
+          <PageLoader rows={2} />
         ) : (
           <>
-            <div className="space-y-2">
-              {visibleReminders.map((r) => (
-                <div
-                  key={r.id}
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2.5 dark:border-slate-800",
-                    r.is_completed && "opacity-60"
-                  )}
-                >
-                  <button
-                    type="button"
-                    disabled={!isAdmin}
-                    onClick={() => toggleReminder(r)}
-                    aria-label={r.is_completed ? "Mark incomplete" : "Mark complete"}
-                    className="shrink-0 text-slate-400 dark:text-slate-500 hover:text-brand-600 dark:hover:text-brand-400 disabled:cursor-not-allowed"
+            <Card className="divide-y divide-slate-100 px-5 dark:divide-slate-800">
+              <FactRow label="Spent today" value={formatCurrency(stats.todayTotal)} />
+              <FactRow label="Spent this month" value={formatCurrency(stats.monthTotal)} strong />
+              <FactRow
+                label="Compared with last month"
+                value={`${insights.expenseGrowthPct >= 0 ? "+" : ""}${insights.expenseGrowthPct}%`}
+                tone={insights.expenseGrowthPct > 0 ? "bad" : "good"}
+              />
+              <FactRow label="Usual month" hint="Average of the last 6 months" value={formatCurrency(insights.avgMonthlyExpense)} />
+              <FactRow label="Spent this year" value={formatCurrency(stats.yearTotal)} />
+              <FactRow
+                label="Not paid yet"
+                hint={`${stats.pendingCount} expense${stats.pendingCount === 1 ? "" : "s"}`}
+                value={formatCurrency(stats.pendingTotal)}
+              />
+            </Card>
+
+            {insights.unusualAlerts.length > 0 && (
+              <div className="space-y-2">
+                {insights.unusualAlerts.map((a) => (
+                  <div
+                    key={a.name}
+                    className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-400"
                   >
-                    {r.is_completed ? <CheckCircle2 className="h-5 w-5 text-green-500 dark:text-green-400" /> : <Circle className="h-5 w-5" />}
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className={cn("truncate text-sm font-medium text-slate-800 dark:text-slate-200", r.is_completed && "line-through")}>
-                      {r.title}
-                    </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {r.due_date && <span>Due {formatDate(r.due_date)}</span>}
-                      {r.amount != null && <span>{formatCurrency(r.amount)}</span>}
-                      {r.is_recurring && <span>Repeats {r.recurrence_interval}</span>}
-                    </div>
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>
+                      <strong>{a.name}</strong> is higher than usual this month: {formatCurrency(a.thisMonth)}, usually {formatCurrency(a.average)}.
+                    </span>
                   </div>
-                  <Badge tone={expensePriorityTone(r.priority)} className="capitalize">
-                    {EXPENSE_PRIORITY_LABELS[r.priority]}
-                  </Badge>
-                  {isAdmin && (
-                    <div className="flex shrink-0 gap-1">
-                      <IconButton title="Edit reminder" onClick={() => setEditingReminder(r)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </IconButton>
-                      <IconButton title="Delete reminder" destructive onClick={() => setDeletingReminder(r)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </IconButton>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            {reminders.length > visibleReminders.length && !showAllReminders && (
-              <button
-                onClick={() => setShowAllReminders(true)}
-                className="mt-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
-              >
-                Show all {reminders.length} reminders
-              </button>
+                ))}
+              </div>
             )}
-            {showAllReminders && (
-              <button
-                onClick={() => setShowAllReminders(false)}
-                className="mt-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700"
-              >
-                Show less
-              </button>
-            )}
-          </>
-        )}
-      </Card>
-
-      {/* Filters */}
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, category, notes…" className="pl-9" />
-          </div>
-          <Select value={range} onChange={(e) => setRange(e.target.value as RangeFilter)} className="sm:w-36">
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="week">This Week</option>
-            <option value="month">This Month</option>
-          </Select>
-          <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="sm:w-48">
-            <option value="all">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="sm:w-36">
-            <option value="all">All statuses</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-          </Select>
-        </div>
-      </Card>
-
-      {/* Expense list */}
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {filtered.length} expense{filtered.length === 1 ? "" : "s"} · {formatCurrency(filteredTotal)} total
-          </p>
-        </div>
-
-        {loading ? (
-          <PageLoader />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            title="No expenses found"
-            description="Add your first expense to start tracking apartment spending."
-            action={
-              isAdmin && (
-                <Button size="sm" onClick={() => setEditingExpense("new")}>
-                  <Plus className="h-4 w-4" /> Add Expense
-                </Button>
-              )
-            }
-          />
-        ) : (
-          <>
-            <div className="hidden md:block">
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Title</TH>
-                    <TH>Category</TH>
-                    <TH>Amount</TH>
-                    <TH>Date</TH>
-                    <TH>Method</TH>
-                    <TH>Status</TH>
-                    <TH></TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {filtered.map((e) => (
-                    <ExpenseRow
-                      key={e.id}
-                      expense={e}
-                      isAdmin={isAdmin}
-                      onEdit={() => setEditingExpense(e)}
-                      onDelete={() => setDeletingExpense(e)}
-                      onViewReceipt={() => e.receipt_url && viewReceipt(e.receipt_url)}
-                    />
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
-              {filtered.map((e) => (
-                <div key={e.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-900 dark:text-slate-100">{e.title}</p>
-                      <p className="truncate text-sm text-slate-600 dark:text-slate-400">{e.category?.name ?? "—"}</p>
+            <Card className="p-5">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 className="text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Budgets this month</h2>
+                {isAdmin && (
+                  <Button variant="outline" size="sm" onClick={() => setBudgetsOpen(true)}>
+                    <PiggyBank className="h-4 w-4" /> Set budgets
+                  </Button>
+                )}
+              </div>
+              {insights.budgetVsActual.length === 0 && (
+                <p className="text-sm text-slate-500 dark:text-slate-400">No budgets yet. A budget shows when you spend too much on one thing.</p>
+              )}
+              <div className="space-y-3">
+                {insights.budgetVsActual.map((b) => (
+                  <div key={b.category.id}>
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
+                      <span className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-300">{b.category.name}</span>
+                      <span
+                        className={cn(
+                          "flex shrink-0 items-center whitespace-nowrap font-semibold",
+                          b.overspent ? "text-rose-600 dark:text-rose-400" : "text-slate-600 dark:text-slate-400",
+                        )}
+                      >
+                        {formatCurrency(b.actual)} of {formatCurrency(b.budget)}
+                        {b.overspent && (
+                          <Badge tone="red" className="ml-2">
+                            Too much
+                          </Badge>
+                        )}
+                      </span>
                     </div>
-                    <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(e.amount)}</p>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div
+                        className={cn("h-full rounded-full transition-all", b.overspent ? "bg-rose-500" : b.pct > 80 ? "bg-amber-500" : "bg-emerald-500")}
+                        style={{ width: `${Math.min(b.pct, 100)}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span>{formatDate(e.date)}</span>
-                    <span>{EXPENSE_PAYMENT_METHOD_LABELS[e.payment_method]}</span>
-                    <Badge tone={expenseStatusTone(e.status)}>{EXPENSE_STATUS_LABELS[e.status]}</Badge>
-                  </div>
-                  <div className="mt-2 flex gap-2">
-                    {e.receipt_url && (
-                      <Button variant="outline" size="sm" onClick={() => viewReceipt(e.receipt_url!)}>
-                        <Paperclip className="h-3.5 w-3.5" /> Receipt
-                      </Button>
-                    )}
-                    {isAdmin && (
-                      <>
-                        <Button variant="outline" size="sm" onClick={() => setEditingExpense(e)}>
-                          <Pencil className="h-3.5 w-3.5" /> Edit
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => setDeletingExpense(e)}>
-                          <Trash2 className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="p-5">
+              <h2 className="text-[17px] tracking-[-0.01em] font-bold text-slate-900 dark:text-slate-100">Where the money went this month</h2>
+              <div className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
+                <FactRow
+                  label="Most"
+                  hint={insights.highestCategory?.name ?? "Nothing yet"}
+                  value={insights.highestCategory ? formatCurrency(insights.highestCategory.amount) : "—"}
+                />
+                <FactRow
+                  label="Least"
+                  hint={insights.lowestCategory?.name ?? "Nothing yet"}
+                  value={insights.lowestCategory ? formatCurrency(insights.lowestCategory.amount) : "—"}
+                />
+                <FactRow label="Most, all time" hint={stats.topCategory} value={stats.topAmount > 0 ? formatCurrency(stats.topAmount) : "—"} />
+                {insights.utilityBreakdown.map((u) => (
+                  <FactRow key={u.name} label={u.name} value={formatCurrency(u.amount)} />
+                ))}
+              </div>
+            </Card>
           </>
-        )}
-      </Card>
+        ))}
 
       <ExpenseFormDialog
         expense={editingExpense === "new" ? null : editingExpense}
@@ -758,34 +711,23 @@ function ExpenseRow({
 }) {
   return (
     <TR>
-      <TD className="font-medium text-slate-900 dark:text-slate-100">
-        <div className="flex items-center gap-1.5">
-          {expense.title}
-          {expense.receipt_url && (
-            <button title="View receipt" onClick={onViewReceipt} className="text-slate-400 dark:text-slate-500 hover:text-brand-600 dark:hover:text-brand-400">
-              <Paperclip className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </TD>
+      <TD className="font-medium text-slate-900 dark:text-slate-100">{expense.title}</TD>
       <TD>{expense.category?.name ?? "—"}</TD>
       <TD className="font-semibold">{formatCurrency(expense.amount)}</TD>
       <TD>{formatDate(expense.date)}</TD>
       <TD>{EXPENSE_PAYMENT_METHOD_LABELS[expense.payment_method]}</TD>
       <TD>
-        <Badge tone={expenseStatusTone(expense.status)}>{EXPENSE_STATUS_LABELS[expense.status]}</Badge>
+        <Badge tone={expenseStatusTone(expense.status)}>{expense.status === "pending" ? "Not paid" : EXPENSE_STATUS_LABELS[expense.status]}</Badge>
       </TD>
       <TD>
-        {isAdmin && (
-          <div className="flex justify-end gap-1">
-            <IconButton title="Edit expense" onClick={onEdit}>
-              <Pencil className="h-3.5 w-3.5" />
-            </IconButton>
-            <IconButton title="Delete expense" destructive onClick={onDelete}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </IconButton>
-          </div>
-        )}
+        <div className="flex items-center justify-end gap-1">
+          {expense.receipt_url && (
+            <Button variant="outline" size="sm" onClick={onViewReceipt}>
+              <Paperclip className="h-4 w-4" /> Receipt
+            </Button>
+          )}
+          {isAdmin && <RowActions onEdit={onEdit} onDelete={onDelete} />}
+        </div>
       </TD>
     </TR>
   );

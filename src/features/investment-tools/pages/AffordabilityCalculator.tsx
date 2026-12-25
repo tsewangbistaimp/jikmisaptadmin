@@ -1,6 +1,6 @@
 import * as React from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { NumberField, ToolHeader, ResultGrid, SectionCard, Callout } from "../components/shared";
+import { FactRow } from "@/components/ui/fact-row";
+import { NumberField, ToolHeader, Results, SectionCard, MoreInputs, FIELD_GRID } from "../components/shared";
 import { type AffordabilityInputs, calcAffordability } from "../lib/calculations";
 import { formatNPR, formatNPRShort, formatPercent } from "../lib/format";
 import { GenerateReportButton } from "../reports/GenerateReportButton";
@@ -25,59 +25,57 @@ export default function AffordabilityCalculator() {
   return (
     <div className="space-y-5">
       <ToolHeader
-        title="Property Affordability Calculator"
-        description="Answers the question: how much property can I likely afford?"
+        title="What can I afford?"
+        description="The highest property price that fits your income."
         actions={<GenerateReportButton buildContent={() => buildAffordabilityReportContent(inputs, results)} />}
       />
-
-      <SectionCard title="Your Finances">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <NumberField label="Monthly Income" value={inputs.monthlyIncome} min={0} onChange={(v) => set("monthlyIncome", v)} hint={formatNPR(inputs.monthlyIncome)} />
-          <NumberField label="Other Monthly Income" value={inputs.otherMonthlyIncome} min={0} onChange={(v) => set("otherMonthlyIncome", v)} />
-          <NumberField label="Existing Monthly Debt" value={inputs.existingMonthlyDebt} min={0} onChange={(v) => set("existingMonthlyDebt", v)} />
+      <SectionCard title="Your money">
+        <div className={FIELD_GRID}>
           <NumberField
-            label="Available Down Payment"
+            label="Income each month"
+            value={inputs.monthlyIncome}
+            min={0}
+            onChange={(v) => set("monthlyIncome", v)}
+            hint={formatNPR(inputs.monthlyIncome)}
+          />
+          <NumberField
+            label="Down payment"
             value={inputs.availableDownPayment}
             min={0}
             onChange={(v) => set("availableDownPayment", v)}
             hint={formatNPR(inputs.availableDownPayment)}
           />
-          <NumberField label="Interest Rate" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
-          <NumberField label="Loan Term" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
+          <NumberField label="Interest a year" value={inputs.annualRatePct} min={0} step="0.1" onChange={(v) => set("annualRatePct", v)} suffix="%" />
+          <NumberField label="Loan years" value={inputs.termYears} min={1} max={40} onChange={(v) => set("termYears", v)} suffix="yrs" />
+        </div>
+        <MoreInputs>
+          <NumberField label="Other income a month" value={inputs.otherMonthlyIncome} min={0} onChange={(v) => set("otherMonthlyIncome", v)} />
+          <NumberField label="Loans you pay now" value={inputs.existingMonthlyDebt} min={0} onChange={(v) => set("existingMonthlyDebt", v)} hint="Each month" />
           <NumberField
-            label="Desired Debt-to-Income Ratio"
+            label="Part of income for loans"
             value={inputs.desiredDTIPct}
             min={0}
             max={100}
+            step="0.1"
             onChange={(v) => set("desiredDTIPct", v)}
             suffix="%"
-            hint="Typical comfortable range: 30–43%"
+            hint="Usually 30 to 43%"
           />
-        </div>
+        </MoreInputs>
       </SectionCard>
-
-      <Callout title="Your Estimate" tone="success">
-        <p className="text-base">
-          Estimated affordable property price: <strong>{formatNPR(results.maxEstimatedPropertyPrice)}</strong>
-        </p>
-        <p className="text-base">
-          Estimated monthly EMI: <strong>{formatNPR(results.estimatedEMI)}</strong>
-        </p>
-        <p className="text-base">
-          Estimated down payment: <strong>{formatNPR(results.requiredDownPayment)}</strong>
-        </p>
-      </Callout>
-
-      <ResultGrid cols={4}>
-        <StatCard label="Max Affordable Monthly Payment" value={formatNPRShort(results.maxAffordableMonthlyPayment)} tone="brand" />
-        <StatCard label="Max Estimated Loan" value={formatNPRShort(results.maxEstimatedLoan)} />
-        <StatCard label="Max Estimated Property Price" value={formatNPRShort(results.maxEstimatedPropertyPrice)} tone="green" />
-        <StatCard label="Required Down Payment" value={formatNPRShort(results.requiredDownPayment)} />
-        <StatCard label="Estimated EMI" value={formatNPR(results.estimatedEMI)} tone="amber" />
-        <StatCard label="Resulting DTI Ratio" value={formatPercent(results.dtiRatioPct)} />
-        <StatCard label="Remaining Monthly Income" value={formatNPRShort(results.remainingMonthlyIncome)} tone="green" />
-        <StatCard label="Total Monthly Income" value={formatNPRShort(results.totalMonthlyIncome)} />
-      </ResultGrid>
+      <Results>
+        <FactRow label="Highest property price" value={formatNPR(results.maxEstimatedPropertyPrice)} strong />
+        <FactRow label="Pay each month" value={formatNPR(results.estimatedEMI)} hint="EMI" />
+        <FactRow label="Down payment" value={formatNPR(results.requiredDownPayment)} />
+        <FactRow label="Loan from the bank" value={formatNPRShort(results.maxEstimatedLoan)} />
+        <FactRow label="Highest payment you can manage" value={formatNPRShort(results.maxAffordableMonthlyPayment)} hint="Each month" />
+        <FactRow
+          label="Income left each month"
+          value={formatNPRShort(results.remainingMonthlyIncome)}
+          hint={`From ${formatNPRShort(results.totalMonthlyIncome)}`}
+        />
+        <FactRow label="Part of income for loans" value={formatPercent(results.dtiRatioPct)} />
+      </Results>
     </div>
   );
 }
