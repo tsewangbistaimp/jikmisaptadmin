@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Plus, BookOpen } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -104,12 +105,7 @@ export default function AiKnowledge() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Knowledge</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Facts the AI may tell guests, like check-in time and Wi-Fi
-          </p>
-        </div>
+        <PageTitle title="AI Knowledge" subtitle="Facts the AI may tell guests, like check-in time and Wi-Fi" />
         <Button size="sm" onClick={() => setEditing("new")} className="shrink-0">
           <Plus className="h-4 w-4" /> Add Item
         </Button>

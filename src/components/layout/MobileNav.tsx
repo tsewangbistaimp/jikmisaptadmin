@@ -64,7 +64,7 @@ export function MobileNav() {
         whileTap={{ scale: 0.97 }}
         whileHover={{ y: -2 }}
         transition={{ duration: DURATION.fast, ease: EASE_OUT }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-500 text-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] md:hidden"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+92px)] right-4 z-40 flex h-14 w-14 items-center justify-center brand-fill rounded-full text-white md:hidden"
       >
         <Plus className="h-6 w-6" />
       </motion.button>
@@ -73,7 +73,7 @@ export function MobileNav() {
           website. The open tab is a soft pill with a red circle that slides
           to whichever tab is active, and shows its label. */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 rounded-t-4xl bg-white/84 px-4 pt-3 shadow-[0_0_18px_rgba(0,0,0,0.14)] backdrop-blur-[18px] md:hidden dark:bg-slate-900/84"
+        className="fixed inset-x-0 bottom-0 z-30 rounded-t-4xl border-t border-slate-200/70 bg-white/88 px-4 pt-3 shadow-[0_-8px_32px_rgba(0,0,0,0.12)] backdrop-blur-[18px] md:hidden dark:border-white/8 dark:bg-slate-900/88"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
         <div className="mx-auto flex max-w-[520px] items-center justify-between">
@@ -93,7 +93,7 @@ export function MobileNav() {
                     transition={{ duration: DURATION.fast }}
                     className={cn(
                       "relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors",
-                      isActive ? "bg-brand-500 text-white" : "text-slate-900 dark:text-slate-100"
+                      isActive ? "brand-fill text-white" : "text-slate-900 dark:text-slate-100"
                     )}
                   >
                     <tab.icon className="h-[22px] w-[22px]" />

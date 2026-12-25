@@ -156,7 +156,7 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex flex-col gap-3 rounded-b-4xl bg-brand-500 px-4 pb-5 pt-4 text-white md:px-6 xl:min-h-[84px] xl:flex-row xl:items-center xl:gap-4 xl:py-4">
+      <header className="sticky top-0 z-30 flex flex-col gap-3 brand-header rounded-b-4xl px-4 pb-5 pt-4 text-white md:px-6 xl:min-h-[84px] xl:flex-row xl:items-center xl:gap-4 xl:py-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0">
             <p className="truncate text-lg font-extrabold tracking-[-0.02em] text-white sm:text-xl">
@@ -175,7 +175,7 @@ export function Topbar() {
             whileFocus={{ boxShadow: "0 0 0 3px rgba(255,255,255,0.4)" }}
             whileTap={{ scale: 0.98 }}
             transition={{ duration: 0.12 }}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-full bg-white md:max-lg:basis-full px-5 text-[15px] text-slate-500 transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 xl:max-w-xs"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-full border border-transparent bg-white md:max-lg:basis-full px-5 text-[15px] text-slate-500 transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-slate-950/70 dark:text-slate-300 dark:hover:bg-slate-950/85 xl:max-w-xs"
           >
             <Search className="h-5 w-5 shrink-0" />
             <span className="hidden truncate sm:inline">Search anything…</span>
@@ -192,7 +192,7 @@ export function Topbar() {
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.94 }}
             transition={{ duration: 0.12 }}
-            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/12 text-white transition-colors hover:bg-white/22"
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
@@ -219,7 +219,7 @@ export function Topbar() {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.94 }}
               transition={{ duration: 0.12 }}
-              className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+              className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/12 text-white transition-colors hover:bg-white/22"
             >
               <Bell className="h-5 w-5" />
               <AnimatePresence>
@@ -329,7 +329,7 @@ export function Topbar() {
             </AnimatePresence>
           </div>
 
-          <div className="hidden shrink-0 items-center gap-2.5 rounded-full bg-black/18 py-1 pl-1 pr-4 sm:flex">
+          <div className="hidden shrink-0 items-center gap-2.5 rounded-full border border-white/10 bg-black/18 py-1 pl-1 pr-4 sm:flex">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-[#ae3a33]">
               {initials(profile?.full_name ?? "?")}
             </div>
@@ -340,7 +340,7 @@ export function Topbar() {
           </div>
 
           <Link to="/bookings/new" className="hidden shrink-0 sm:block">
-            <Button size="sm" className="h-12 bg-white px-5 text-[#ae3a33] hover:bg-brand-100 dark:hover:bg-slate-200">
+            <Button size="sm" className="h-12 bg-white bg-none px-5 text-[#ae3a33] hover:bg-brand-100 dark:hover:bg-slate-200">
               <PlusCircle className="h-4 w-4" /> New Booking
             </Button>
           </Link>

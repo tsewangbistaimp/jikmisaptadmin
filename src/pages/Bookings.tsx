@@ -2,6 +2,7 @@ import * as React from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Search, PlusCircle, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, Share2, Globe, SlidersHorizontal, ListChecks } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -228,10 +229,7 @@ export default function Bookings() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Bookings</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} booking{filtered.length === 1 ? "" : "s"}</p>
-        </div>
+        <PageTitle title="Bookings" subtitle={<>{filtered.length} booking{filtered.length === 1 ? "" : "s"}</>} />
         <Link to="/bookings/new" className="hidden md:block">
           <Button size="sm">
             <PlusCircle className="h-4 w-4" /> New Booking

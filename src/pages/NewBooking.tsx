@@ -3,6 +3,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { sendWhatsAppInvoice } from "@/lib/notifications/whatsappInvoice";
 import {
   ArrowLeft,
@@ -685,7 +686,7 @@ export default function NewBooking() {
   return (
     <div ref={pageRef} className="mx-auto max-w-6xl space-y-5 md:space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">New Booking</h1>
+        <PageTitle title="New Booking" />
         <Button type="button" variant="ghost" size="sm" onClick={() => navigate("/bookings")} disabled={isSubmitting}>
           Cancel
         </Button>
@@ -703,14 +704,13 @@ export default function NewBooking() {
                 disabled={!done || isSubmitting}
                 onClick={() => goTo(n, "replace")}
                 className={cn(
-                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors md:h-14 md:flex-row md:gap-2.5",
-                  n === step
-                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900"
-                    : "bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
-                  done && "hover:bg-slate-100 dark:hover:bg-slate-800"
+                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border transition-colors md:h-14 md:flex-row md:gap-2.5",
+                  "surface bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
+                  n === step && "surface-selected",
+                  done && "surface-link"
                 )}
               >
-                {done ? <CheckCircle2 className="h-6 w-6 text-green-500" aria-hidden /> : <Icon className="h-6 w-6" aria-hidden />}
+                {done ? <CheckCircle2 className="h-6 w-6 text-green-500" aria-hidden /> : <Icon className={cn("h-6 w-6", n === step ? "text-brand-600 dark:text-brand-400" : "text-slate-500 dark:text-slate-400")} aria-hidden />}
                 <span className="text-[13px] font-semibold">
                   {name}
                   {done && <span className="sr-only"> (done)</span>}

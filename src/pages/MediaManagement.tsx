@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Plus, ArrowUp, ArrowDown, ImagePlus, Film, Power, BedDouble } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -128,12 +129,7 @@ export default function MediaManagement() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Photos and Videos</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            What guests see on the website
-          </p>
-        </div>
+        <PageTitle title="Photos and Videos" subtitle="What guests see on the website" />
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> Add
         </Button>

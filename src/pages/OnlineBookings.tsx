@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Search, CheckCircle2, XCircle, Pencil, ArrowUpDown, RotateCw, Wallet } from "lucide-react";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -140,14 +141,7 @@ export default function OnlineBookings() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
-            Online Bookings
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {pendingCount > 0 ? `${pendingCount} new ${pendingCount === 1 ? "request" : "requests"} from the website` : "Booking requests from the website"}
-          </p>
-        </div>
+        <PageTitle title="Online Bookings" subtitle={pendingCount > 0 ? `${pendingCount} new ${pendingCount === 1 ? "request" : "requests"} from the website` : "Booking requests from the website"} />
       </div>
 
       <div className="space-y-3">
