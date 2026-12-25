@@ -1,6 +1,5 @@
 import * as React from "react";
 import { ArrowLeftRight, Building2, Home as HomeIcon, FileDown } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -272,7 +271,10 @@ export default function LoanCalculator() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle title="Loan Calculator" subtitle="Buy an apartment or a house? This does not change your bookings." />
+        <div>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Loan Calculator</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Buy an apartment or a house? This does not change your bookings.</p>
+        </div>
         <Button variant="outline" onClick={handleGeneratePdf} loading={generatingPdf} className="shrink-0">
           <FileDown className="h-4 w-4" /> PDF report
         </Button>

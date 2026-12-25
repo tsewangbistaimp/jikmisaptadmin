@@ -3,7 +3,6 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { sendWhatsAppInvoice } from "@/lib/notifications/whatsappInvoice";
 import {
   ArrowLeft,
@@ -686,7 +685,7 @@ export default function NewBooking() {
   return (
     <div ref={pageRef} className="mx-auto max-w-6xl space-y-5 md:space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <PageTitle title="New Booking" />
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">New Booking</h1>
         <Button type="button" variant="ghost" size="sm" onClick={() => navigate("/bookings")} disabled={isSubmitting}>
           Cancel
         </Button>
@@ -704,10 +703,10 @@ export default function NewBooking() {
                 disabled={!done || isSubmitting}
                 onClick={() => goTo(n, "replace")}
                 className={cn(
-                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border transition-colors md:h-14 md:flex-row md:gap-2.5",
+                  "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors md:h-14 md:flex-row md:gap-2.5",
                   n === step
-                    ? "border-transparent bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900"
-                    : "surface bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
+                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900"
+                    : "bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
                   done && "hover:bg-slate-100 dark:hover:bg-slate-800"
                 )}
               >

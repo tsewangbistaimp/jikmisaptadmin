@@ -1,6 +1,5 @@
 import * as React from "react";
 import { Search } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { FilterChips } from "@/components/ui/choice";
 import { Input } from "@/components/ui/input";
@@ -162,7 +161,12 @@ export default function Transactions() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <PageTitle title="Transactions" subtitle={loadError ? "Not loaded" : "Every payment and refund"} />
+        <div>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Transactions</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {loadError ? "Not loaded" : "Every payment and refund"}
+          </p>
+        </div>
         {!loading && !loadError && <ExportMenu onCsv={exportCsv} onExcel={exportExcel} onPdf={exportPdf} />}
       </div>
 

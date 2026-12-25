@@ -3,7 +3,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Plus, KeyRound, Ban, CheckCircle2, Trash2, ShieldCheck, RefreshCw, ScrollText, Users } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +42,9 @@ export default function UsersSettings() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Settings & Staff" />
+      <div>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Settings & Staff</h1>
+      </div>
 
       <SectionTiles
         label="Parts of this page"

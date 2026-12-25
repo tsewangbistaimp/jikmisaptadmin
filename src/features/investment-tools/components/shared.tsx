@@ -9,7 +9,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { FilterChips, MoreSection } from "@/components/ui/choice";
@@ -104,7 +103,8 @@ export function ToolHeader({
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <PageTitle title={title} subtitle={description} />
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500 dark:text-slate-400">{description}</p>
         </div>
         {actions && <div className="shrink-0">{actions}</div>}
       </div>

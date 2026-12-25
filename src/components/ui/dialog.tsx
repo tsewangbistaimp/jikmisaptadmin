@@ -39,7 +39,7 @@ export function Dialog({ open, onClose, title, description, children, className 
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute inset-0 bg-black/50 md:backdrop-blur-sm"
+            className="absolute inset-0 bg-black/50"
             onClick={onClose}
           />
           <motion.div

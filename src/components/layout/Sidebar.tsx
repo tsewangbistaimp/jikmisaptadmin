@@ -41,7 +41,7 @@ function SidebarNavLink({
       onClick={onClick}
       title={collapsed ? (badgeCount ? `${label} (${badgeCount})` : label) : undefined}
       className={cn(
-        "group relative flex items-center gap-3 overflow-hidden rounded-xl min-h-11 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800",
+        "group relative flex items-center gap-3 overflow-hidden rounded-full min-h-11 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800",
         collapsed && "justify-center px-0"
       )}
     >
@@ -50,7 +50,7 @@ function SidebarNavLink({
           {isActive && (
             <motion.span
               layoutId="sidebar-active-pill"
-              className="absolute inset-0 rounded-xl bg-brand-50 dark:bg-brand-500/15"
+              className="absolute inset-0 rounded-full bg-brand-50 dark:bg-brand-500/15"
               transition={SPRING_SOFT}
             />
           )}
@@ -116,13 +116,15 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       className="relative flex h-full shrink-0 flex-col overflow-hidden border-r border-transparent bg-white text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
     >
       <div className={cn("flex items-center gap-2.5 px-5 py-5", collapsed && "justify-center px-2")}>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-600 text-sm font-extrabold text-white" aria-hidden>
-          JA
-        </div>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">JIKMISAPARTMENT</p>
+            <p className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 dark:text-slate-100">JIKMISAPARTMENT</p>
             <p className="text-xs leading-tight text-slate-400 dark:text-slate-500">Front Desk</p>
+          </div>
+        )}
+        {collapsed && (
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-xs font-bold text-white">
+            JA
           </div>
         )}
       </div>

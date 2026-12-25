@@ -63,14 +63,14 @@ export function StatCard({
 }) {
   const colors = TONE_MAP[tone];
   return (
-    <motion.div variants={fadeUp} initial="initial" animate="animate" className="stat-tile surface rounded-3xl border bg-white p-4 dark:bg-slate-900 sm:p-5">
+    <motion.div variants={fadeUp} initial="initial" animate="animate" className="stat-tile rounded-3xl border border-transparent bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
       <div className="flex flex-col-reverse items-start gap-4">
-        <p className="min-w-0 text-2xl font-bold leading-none tracking-[-0.035em] text-slate-900 dark:text-slate-100 sm:text-[28px]">
+        <p className="min-w-0 text-xl font-bold tracking-[-0.035em] text-slate-900 dark:text-slate-100 2xl:text-2xl">
           {numeric !== undefined ? <AnimatedNumber value={numeric} format={format} /> : value}
         </p>
-        <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", colors.ring)}>{icon}</div>
+        <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", colors.ring)}>{icon}</div>
       </div>
-      <p className="mt-2 text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{label}</p>
       {subtext && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtext}</p>}
       {trend !== undefined && (
         <DelayedFadeIn>

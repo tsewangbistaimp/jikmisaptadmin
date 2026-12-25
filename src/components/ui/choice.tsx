@@ -48,12 +48,12 @@ export function SectionTiles<T extends string>({
           aria-pressed={tile === value}
           onClick={() => onChange(tile)}
           className={cn(
-            "relative flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border px-1 transition-colors md:h-14 md:flex-row md:gap-2.5",
-            tile === value ? cn("border-transparent", SELECTED) : "text-slate-900 dark:text-slate-100",
+            "relative flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl px-1 transition-colors md:h-14 md:flex-row md:gap-2.5",
+            tile === value ? SELECTED : "text-slate-900 dark:text-slate-100",
             tile !== value &&
               (inset
-                ? "border-transparent bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
-                : "surface bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"),
+                ? "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"
+                : "bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800"),
           )}
         >
           <Icon className="h-6 w-6 shrink-0" aria-hidden />

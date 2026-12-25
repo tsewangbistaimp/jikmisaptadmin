@@ -105,7 +105,7 @@ export default function Login() {
       <div className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6">
         <motion.div variants={fadeUp} initial="initial" animate="animate" className="w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500 text-white">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-500 text-white">
               <Building2 className="h-6 w-6" />
             </div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Jikmis Apartment</h1>
@@ -118,7 +118,7 @@ export default function Login() {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Enter your credentials to access the dashboard.</p>
           </div>
 
-          <div className="mt-6 surface rounded-3xl border bg-white p-6 dark:bg-slate-900">
+          <div className="mt-6 rounded-3xl border border-transparent bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
             {location.state?.disabled && (
               <div className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
                 Your account has been disabled. Contact the administrator.

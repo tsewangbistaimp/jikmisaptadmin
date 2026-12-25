@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Plus, Bot, UserRound, CheckCircle2 } from "lucide-react";
-import { PageTitle } from "@/components/layout/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -168,7 +167,12 @@ export default function ServiceRequests() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle title="Service Requests" subtitle="What guests asked for, like cleaning, towels or a taxi" />
+        <div>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Service Requests</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            What guests asked for, like cleaning, towels or a taxi
+          </p>
+        </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> Add request
         </Button>
