@@ -65,10 +65,6 @@ function Wave({ bars, done }: { bars: number[]; done: number }) {
   );
 }
 
-/** Brings the recorder to the middle of a phone screen, clear of the menu
- *  and the round + button. */
-const showAll = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center", behavior: "smooth" });
-
 function micProblem(err: unknown): string {
   const name = err instanceof DOMException ? err.name : "";
   if (name === "NotAllowedError") return "The microphone is blocked. Allow it for this website in your browser settings.";
@@ -211,7 +207,7 @@ export function VoiceRecorder({ onSend, onActive, disabled }: {
 
   if (stage === "recording") {
     return (
-      <div ref={showAll} className="w-full space-y-2">
+      <div className="w-full space-y-2">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden />
           <Wave bars={[...Array<number>(BARS - live.length).fill(0), ...live]} done={0} />
@@ -234,8 +230,8 @@ export function VoiceRecorder({ onSend, onActive, disabled }: {
     return <Review recording={finished} sending={stage === "sending"} onDelete={drop} onSend={send} />;
   }
   return (
-    <Button variant="outline" onClick={start} loading={stage === "starting"} disabled={disabled} aria-label="Record a voice message">
-      <Mic className="h-4 w-4" />
+    <Button size="icon" className="shrink-0" onClick={start} loading={stage === "starting"} disabled={disabled} aria-label="Record a voice message">
+      {stage !== "starting" && <Mic className="h-5 w-5" />}
     </Button>
   );
 }
@@ -259,7 +255,7 @@ function Review({ recording, sending, onDelete, onSend }: {
   };
 
   return (
-    <div ref={showAll} className="w-full space-y-2">
+    <div className="w-full space-y-2">
       <div className="flex items-center gap-2">
         <Wave bars={bars} done={(at / recording.seconds) * BARS} />
         <span className="shrink-0 text-sm tabular-nums text-slate-700 dark:text-slate-200">{clock(recording.seconds)}</span>

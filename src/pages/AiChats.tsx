@@ -1,17 +1,21 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertCircle, ArrowLeft, Bot, Check, CheckCheck, Clock, Hand, Send, UserRound } from "lucide-react";
-import { VoiceMessage } from "@/components/chats/VoiceMessage";
+import { ArrowLeft, Bot, Hand, MessagesSquare, Search, Send } from "lucide-react";
+import { ChatAvatar, ChatList } from "@/components/chats/ChatList";
+import { MessageList } from "@/components/chats/MessageList";
+import { chatName, matchesSearch, type ChatRow, type MessageRow } from "@/components/chats/types";
 import { VoiceRecorder, type VoiceRecording } from "@/components/chats/VoiceRecorder";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { FilterChips } from "@/components/ui/choice";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { useLiveChats } from "@/hooks/useAiChats";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { supabase } from "@/lib/supabase";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 // AI Chats (AI assistant, Step 13). Staff read guest chats with Jikmis
 // Assistant, take one over (the AI goes quiet), reply as reception, and hand
@@ -21,82 +25,21 @@ import { cn, formatDateTime } from "@/lib/utils";
 // WhatsApp chats (Step 16): replies go through the whatsapp-staff-reply
 // function, which saves them the same way and sends them on WhatsApp.
 // New messages and changes show up by themselves (useLiveChats).
-// Messages we send on WhatsApp show Sending, Sent, Delivered, Read or
-// "Not delivered" (DeliveryTick). While the WhatsApp AI is switched off,
+// Messages we send on WhatsApp show ticks (DeliveryStatus). While the WhatsApp AI is switched off,
 // guest messages are still saved here and wait for staff. Voice messages can
 // be played (VoiceMessage), and staff can record one for WhatsApp guests
 // (VoiceRecorder).
-
-interface ChatRow {
-  id: string;
-  channel: "website" | "whatsapp";
-  whatsapp_phone: string | null;
-  mode: "ai" | "human" | "closed";
-  needs_human: boolean;
-  needs_human_at: string | null;
-  last_message_at: string;
-  created_at: string;
-  handler: { full_name: string } | null;
-  booking: { booking_number: string; guests: { full_name: string } | null } | null;
-}
-
-interface MessageRow {
-  id: string;
-  sender: "guest" | "assistant" | "staff" | "system";
-  content: string;
-  created_at: string;
-  author: { full_name: string } | null;
-  /** Only for messages sent on WhatsApp since the ticks were added. */
-  delivery_status: "sending" | "sent" | "delivered" | "read" | "failed" | null;
-  delivery_error: string | null;
-  /** Only for WhatsApp voice messages since recordings are kept. */
-  audio_status: "saving" | "ready" | "failed" | null;
-  audio_path: string | null;
-  audio_seconds: number | null;
-}
+//
+// On a computer the list and the open chat sit side by side and fill the
+// screen. On a phone the open chat covers the whole screen. The open chat is
+// in the address (?chat=...), so the phone's back button returns to the list.
 
 /** How often to check for changes while there is no live connection. */
 const OFFLINE_REFRESH_MS = 5000;
-/** A message still "sending" after this long probably lost its result. */
-const SENDING_TOO_LONG_MS = 2 * 60 * 1000;
 
-/** What happened to a message we sent on WhatsApp. */
-function DeliveryTick({ message: m }: { message: MessageRow }) {
-  if (!m.delivery_status) return null;
-  const line = "mt-0.5 flex items-center gap-1 text-[11px]";
-  if (m.delivery_status === "failed") {
-    return (
-      <span className={cn(line, "max-w-[85%] text-red-600 dark:text-red-400")}>
-        <AlertCircle className="h-3 w-3 shrink-0" /> Not delivered{m.delivery_error ? `: ${m.delivery_error}` : ""}
-      </span>
-    );
-  }
-  if (m.delivery_status === "sending" && Date.now() - new Date(m.created_at).getTime() > SENDING_TOO_LONG_MS) {
-    return (
-      <span className={cn(line, "text-amber-700 dark:text-amber-400")}>
-        <AlertCircle className="h-3 w-3 shrink-0" /> Not sure if it was sent
-      </span>
-    );
-  }
-  const [Icon, label] = {
-    sending: [Clock, "Sending"] as const,
-    sent: [Check, "Sent"] as const,
-    delivered: [CheckCheck, "Delivered"] as const,
-    read: [CheckCheck, "Read"] as const,
-  }[m.delivery_status];
-  return (
-    <span className={cn(line, m.delivery_status === "read" ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500")}>
-      <Icon className="h-3 w-3" /> {label}
-    </span>
-  );
-}
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The name shown for a chat: the verified guest, else where they wrote from. */
-function chatName(c: ChatRow): string {
-  if (c.booking?.guests?.full_name) return c.booking.guests.full_name;
-  if (c.booking) return c.booking.booking_number;
-  return c.channel === "whatsapp" && c.whatsapp_phone ? `+${c.whatsapp_phone}` : "Website visitor";
-}
+type Filter = "all" | "needs" | "human";
 
 /** The error text an Edge Function sent back, if any. */
 async function functionError(error: unknown): Promise<string> {
@@ -118,9 +61,18 @@ const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ?
 export default function AiChats() {
   const [chats, setChats] = React.useState<ChatRow[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [filter, setFilter] = React.useState<"all" | "needs" | "human">("all");
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const [search, setSearch] = React.useState("");
+  const [params, setParams] = useSearchParams();
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const area = useFillHeight(wide);
   const [whatsappAiOn, setWhatsappAiOn] = React.useState(true);
+
+  const open = params.get("chat") ?? "";
+  const selectedId = UUID.test(open) ? open : null;
+  // On a phone, opening a chat is a step that the back button undoes.
+  const select = (id: string) => setParams({ chat: id }, { replace: wide || !!selectedId });
+  const close = () => setParams({}, { replace: true });
 
   // Only the newest load may update the list, so a slow older one can't undo it.
   const loadNo = React.useRef(0);
@@ -130,15 +82,20 @@ export default function AiChats() {
     let q = supabase
       .from("ai_conversations")
       .select(
-        "id, channel, whatsapp_phone, mode, needs_human, needs_human_at, last_message_at, created_at, " +
+        "id, channel, whatsapp_phone, mode, needs_human, last_message_at, " +
           "handler:profiles!ai_conversations_handled_by_fkey(full_name), " +
-          "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name))",
+          "booking:bookings!ai_conversations_verified_booking_id_fkey(booking_number, guests(full_name)), " +
+          "last:ai_messages(sender, content, audio_status, delivery_status)",
       )
       .order("needs_human", { ascending: false })
       .order("last_message_at", { ascending: false })
+      .neq("last.sender", "system")
+      .order("created_at", { referencedTable: "last", ascending: false })
+      .limit(1, { referencedTable: "last" })
       .limit(100);
-    if (filter === "needs") q = q.eq("needs_human", true);
-    if (filter === "human") q = q.eq("mode", "human");
+    // The open chat always comes along, so it stays open when it no longer fits the filter.
+    const only = { all: null, needs: "needs_human.eq.true", human: "mode.eq.human" }[filter];
+    if (only) q = q.or(selectedId ? `${only},id.eq.${selectedId}` : only);
     const [{ data, error }, settings] = await Promise.all([
       q,
       supabase.from("ai_settings").select("whatsapp_enabled").maybeSingle(),
@@ -154,12 +111,13 @@ export default function AiChats() {
         return {
           ...c,
           handler: one(c.handler),
+          last: one(c.last),
           booking: booking ? { ...booking, guests: one(booking.guests as never) } : null,
         };
       }) as ChatRow[]);
     }
     setLoading(false);
-  }, [filter]);
+  }, [filter, selectedId]);
 
   React.useEffect(() => {
     loadChats();
@@ -169,87 +127,108 @@ export default function AiChats() {
   const selected = chats.find((c) => c.id === selectedId) ?? null;
   const aiOff = (c: ChatRow) => c.channel === "whatsapp" && !whatsappAiOn;
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Chats</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Guests talk with the AI here. Press Take over to answer yourself.
-        </p>
+  const listed = chats.filter(
+    (c) => (filter === "all" || (filter === "needs" ? c.needs_human : c.mode === "human")) && matchesSearch(c, search),
+  );
+
+  const list = (
+    <>
+      <div className="space-y-3 border-b border-slate-100 p-4 dark:border-slate-800">
+        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em] text-slate-900 dark:text-slate-100">AI Chats</h1>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, phone or message"
+            aria-label="Search chats"
+            className="h-11 rounded-full pl-11 md:h-11"
+          />
+        </div>
+        <FilterChips
+          label="Show chats"
+          inset
+          options={[
+            { value: "all", label: "All" },
+            { value: "needs", label: "Needs you" },
+            { value: "human", label: "Staff" },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
-
-      <FilterChips
-        label="Show chats"
-        options={[
-          { value: "all", label: "All" },
-          { value: "needs", label: "Needs you" },
-          { value: "human", label: "Staff answering" },
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-        <Card className={cn("overflow-hidden", selected && "hidden lg:block")}>
-          {loading ? (
-            <PageLoader />
-          ) : chats.length === 0 ? (
-            <EmptyState title="No chats here" description="Guest chats from the website show up here." />
-          ) : (
-            <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
-              {chats.map((c) => (
-                <li key={c.id}>
-                  <button
-                    onClick={() => setSelectedId(c.id)}
-                    className={cn(
-                      "w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60",
-                      c.id === selectedId && "bg-slate-50 dark:bg-slate-800/60",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">
-                        {chatName(c)}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{formatDateTime(c.last_message_at)}</span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {c.needs_human && <Badge tone="red">Needs you</Badge>}
-                      {c.mode === "human" ? (
-                        <Badge tone="amber">{c.handler?.full_name ?? "Staff"} answering</Badge>
-                      ) : c.mode === "ai" && aiOff(c) ? (
-                        <Badge tone="slate">AI off</Badge>
-                      ) : c.mode === "ai" ? (
-                        <Badge tone="violet">AI answering</Badge>
-                      ) : (
-                        <Badge tone="slate">Closed</Badge>
-                      )}
-                      {c.booking && <Badge tone="slate">{c.booking.booking_number}</Badge>}
-                      {c.channel === "whatsapp" && <Badge tone="green">WhatsApp</Badge>}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        {selected ? (
-          <ChatView key={selected.id} chat={selected} aiOff={aiOff(selected)} onBack={() => setSelectedId(null)} onChanged={loadChats} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading ? (
+          <PageLoader />
+        ) : listed.length === 0 ? (
+          <EmptyState
+            title={search ? "No chat found" : "No chats here"}
+            description={search ? "Try another name, number or word." : "Guest chats from the website and WhatsApp show up here."}
+          />
         ) : (
-          <Card className="hidden items-center justify-center p-10 text-sm text-slate-500 dark:text-slate-400 lg:flex">
-            Pick a chat on the left to read it.
-          </Card>
+          <ChatList chats={listed} selectedId={selectedId} aiOff={aiOff} onSelect={select} />
         )}
       </div>
+    </>
+  );
+  const chat = selected && (
+    <ChatView key={selected.id} chat={selected} aiOff={aiOff(selected)} onBack={wide ? undefined : close} onChanged={loadChats} />
+  );
+
+  if (!wide) {
+    return (
+      <>
+        <Card whileHover={{}} className="overflow-hidden">{list}</Card>
+        {/* Outside the page, so it covers the top bar and the menu too. */}
+        {chat && createPortal(<div className="fixed inset-0 z-50 flex h-[100dvh] flex-col bg-white dark:bg-slate-900">{chat}</div>, document.body)}
+      </>
+    );
+  }
+  return (
+    <div ref={area} className="min-h-[480px]">
+      <Card whileHover={{}} className="grid h-full grid-cols-[360px_minmax(0,1fr)] overflow-hidden">
+        <div className="flex min-h-0 flex-col border-r border-slate-100 dark:border-slate-800">{list}</div>
+        <div className="flex min-h-0 flex-col">
+          {chat || (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-slate-50 p-10 text-center dark:bg-slate-950/50">
+              <MessagesSquare className="h-10 w-10 text-slate-300 dark:text-slate-600" aria-hidden />
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Pick a chat to read it.<br />Press Take over to answer the guest yourself.
+              </p>
+            </div>
+          )}
+        </div>
+      </Card>
     </div>
   );
+}
+
+/** Makes an element as tall as the space the page has, below the top bar. */
+function useFillHeight(on: boolean) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    const main = el?.closest("main");
+    if (!on || !el || !main) return;
+    const fill = () => {
+      const { paddingTop, paddingBottom } = getComputedStyle(main);
+      el.style.height = `${main.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)}px`;
+    };
+    fill();
+    const size = new ResizeObserver(fill);
+    size.observe(main);
+    return () => size.disconnect();
+  }, [on]);
+  return ref;
 }
 
 function ChatView({ chat, aiOff, onBack, onChanged }: {
   chat: ChatRow;
   /** The WhatsApp AI is switched off, so only staff can answer this chat. */
   aiOff: boolean;
-  onBack: () => void;
+  /** Only on a phone, where the chat covers the list. */
+  onBack?: () => void;
   onChanged: () => void;
 }) {
   const [messages, setMessages] = React.useState<MessageRow[]>([]);
@@ -257,7 +236,6 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
   const [draft, setDraft] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [recording, setRecording] = React.useState(false);
-  const listRef = React.useRef<HTMLDivElement>(null);
   const loadNo = React.useRef(0);
   // True from the moment a reply is sent, so a second Enter can't send it again.
   const sending = React.useRef(false);
@@ -284,10 +262,6 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
     load();
   }, [load]);
   useLiveChats(load, OFFLINE_REFRESH_MS, chat.id);
-
-  React.useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages.length]);
 
   const call = async (fn: string, args: Record<string, unknown>, ok: string) => {
     setBusy(true);
@@ -354,35 +328,36 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
     return inChat;
   };
 
+  const status =
+    chat.mode === "human"
+      ? `${chat.handler?.full_name ?? "Reception"} is answering`
+      : chat.mode === "closed"
+      ? "Closed"
+      : aiOff
+      ? "The WhatsApp AI is off"
+      : "The AI is answering";
+  const name = chatName(chat);
+  const details = [chat.booking?.booking_number, chat.whatsapp_phone && `+${chat.whatsapp_phone}`].filter((d) => d && d !== name);
+  // The microphone and Send share one place, like in WhatsApp.
+  const canRecord = chat.channel === "whatsapp" && !draft.trim();
+
   return (
-    <Card className="flex max-h-[80vh] flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={onBack} className="lg:hidden" aria-label="Back to chats">
-            <ArrowLeft className="h-4 w-4" />
+    <>
+      <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-3 md:px-4 dark:border-slate-800">
+        {onBack && (
+          <Button size="icon" variant="ghost" onClick={onBack} className="-mr-2 h-11 w-11 shrink-0" aria-label="Back to chats">
+            <ArrowLeft className="h-5 w-5" />
           </Button>
-          <div>
-            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-              {chatName(chat)}
-              {chat.booking && <span className="ml-1 text-slate-500 dark:text-slate-400">· {chat.booking.booking_number}</span>}
-              {chat.channel === "whatsapp" && chat.booking && chat.whatsapp_phone && (
-                <span className="ml-1 text-slate-500 dark:text-slate-400">· +{chat.whatsapp_phone}</span>
-              )}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {chat.mode === "human"
-                ? `Reception is answering${chat.handler ? ` (${chat.handler.full_name})` : ""}. The AI is quiet.`
-                : chat.mode === "ai"
-                ? aiOff
-                  ? "The WhatsApp AI is off. Only staff can answer."
-                  : "The AI is answering."
-                : "This chat is closed."}
-            </p>
-          </div>
+        )}
+        <ChatAvatar chat={chat} className="h-11 w-11" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-slate-900 dark:text-slate-100">{name}</p>
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">{[status, ...details].join(" · ")}</p>
         </div>
         {chat.mode === "ai" && (
           <Button
             size="sm"
+            className="shrink-0"
             loading={busy}
             onClick={() => call("staff_take_over_chat", { p_conversation_id: chat.id }, "You have the chat now")}
           >
@@ -393,69 +368,27 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
           <Button
             size="sm"
             variant="outline"
+            className="shrink-0"
             loading={busy}
+            aria-label="Hand back to AI"
             onClick={() => call("staff_hand_back_chat", { p_conversation_id: chat.id }, aiOff ? "Handed back. The WhatsApp AI is off, so it will not answer." : "The AI has the chat again")}
           >
-            <Bot className="h-4 w-4" /> Hand back to AI
+            <Bot className="h-4 w-4" /> <span className="sm:hidden">To AI</span><span className="hidden sm:inline">Hand back to AI</span>
           </Button>
         )}
       </div>
 
-      <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto bg-slate-50/60 px-4 py-4 dark:bg-slate-900/40">
-        {loading ? (
-          <PageLoader rows={3} />
-        ) : messages.length === 0 ? (
-          <p className="text-center text-sm text-slate-500 dark:text-slate-400">No messages yet.</p>
-        ) : (
-          messages.map((m) =>
-            m.sender === "system" ? (
-              m.content === "booking_check_failed" ? null : (
-                <p key={m.id} className="text-center text-[11px] text-slate-400 dark:text-slate-500">
-                  {m.content} · {formatDateTime(m.created_at)}
-                </p>
-              )
-            ) : (
-              <div key={m.id} className={cn("flex flex-col", m.sender === "guest" ? "items-start" : "items-end")}>
-                <span className="mb-0.5 flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
-                  {m.sender === "guest" ? (
-                    <><UserRound className="h-3 w-3" /> Guest</>
-                  ) : m.sender === "assistant" ? (
-                    <><Bot className="h-3 w-3" /> AI</>
-                  ) : (
-                    <>Reception{m.author ? `: ${m.author.full_name}` : ""}</>
-                  )}
-                  {" · "}
-                  {formatDateTime(m.created_at)}
-                </span>
-                <div
-                  className={cn(
-                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-[15px]",
-                    m.sender === "guest" && "rounded-bl-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100",
-                    m.sender === "assistant" && "rounded-br-md bg-violet-50 text-slate-800 dark:bg-violet-500/15 dark:text-slate-100",
-                    m.sender === "staff" && "rounded-br-md bg-[#1c1e2b] text-white",
-                  )}
-                >
-                  {m.audio_status ? (
-                    <VoiceMessage status={m.audio_status} path={m.audio_path} seconds={m.audio_seconds} createdAt={m.created_at} onDark={m.sender === "staff"} />
-                  ) : (
-                    m.content
-                  )}
-                </div>
-                {m.sender !== "guest" && <DeliveryTick message={m} />}
-              </div>
-            ),
-          )
-        )}
-      </div>
+      {loading ? <div className="flex-1 bg-slate-50 dark:bg-slate-950/50"><PageLoader rows={3} /></div> : <MessageList messages={messages} />}
 
       {chat.mode === "human" ? (
-        <div className="flex items-end gap-2 border-t border-slate-100 p-3 dark:border-slate-800">
+        <div className="flex items-end gap-2 border-t border-slate-100 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
           <Textarea
-            className={cn(recording && "hidden")}
+            className={cn("field-sizing-content max-h-40 min-h-12 resize-none rounded-3xl py-3", recording && "hidden")}
             value={draft}
             maxLength={2000}
-            rows={2}
-            placeholder={chat.channel === "whatsapp" ? "Type your WhatsApp reply to the guest…" : "Type your reply to the guest…"}
+            rows={1}
+            aria-label="Your reply"
+            placeholder="Type a reply…"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -464,18 +397,18 @@ function ChatView({ chat, aiOff, onBack, onChanged }: {
               }
             }}
           />
-          {chat.channel === "whatsapp" && <VoiceRecorder onSend={sendVoice} onActive={setRecording} disabled={busy} />}
-          {!recording && (
-            <Button onClick={send} loading={busy} disabled={!draft.trim()}>
-              <Send className="h-4 w-4" /> Send
+          {canRecord && <VoiceRecorder onSend={sendVoice} onActive={setRecording} disabled={busy} />}
+          {!canRecord && (
+            <Button size="icon" className="shrink-0" onClick={send} loading={busy} disabled={!draft.trim()} aria-label="Send">
+              {!busy && <Send className="h-5 w-5" />}
             </Button>
           )}
         </div>
       ) : chat.mode === "ai" ? (
-        <p className="border-t border-slate-100 p-3 text-center text-xs text-slate-500 dark:text-slate-400 dark:border-slate-800">
+        <p className="border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {aiOff ? "The AI is off, so this guest is waiting for you. Press Take over to reply." : "Press Take over to reply yourself."}
         </p>
       ) : null}
-    </Card>
+    </>
   );
 }
