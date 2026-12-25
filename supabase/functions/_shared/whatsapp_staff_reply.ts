@@ -8,10 +8,13 @@
 //   3. WhatsApp only allows free replies within 24 hours of the guest's last
 //      message. After that, refuse with plain words (no template exists
 //      for this).
-//   4. Save the reply with the same database function as website chats
-//      (staff_send_chat_message, which checks staff again), then send it.
-//   5. If WhatsApp refuses it, a note "Not delivered on WhatsApp" is added
-//      to the chat and staff see why.
+//   4. Save the reply (staff_send_whatsapp_message, which checks staff
+//      again), then send it. The page gives every reply its own key: if the
+//      same key comes twice, the reply is not sent again.
+//   5. Save what happened. The page shows it as ticks, or as "Not delivered"
+//      with the reason.
+
+import type { SendOutcome } from "./whatsapp_delivery.ts";
 
 export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const MAX_STAFF_REPLY_CHARS = 2000;
@@ -24,18 +27,30 @@ export interface StaffChatInfo {
   mode: "ai" | "human" | "closed";
 }
 
+/** A saved reply. isNew is false if this key was used before. */
+export interface SavedReply {
+  messageId: string;
+  isNew: boolean;
+  status: string | null;
+  error: string | null;
+}
+
 export interface StaffReplyRepo {
   /** Read as the logged-in staff member: null if not found or not staff. */
   chatInfo(conversationId: string): Promise<StaffChatInfo | null>;
   /** When the guest last wrote (ISO), or null. */
   lastGuestMessageAt(conversationId: string): Promise<string | null>;
-  /** staff_send_chat_message, run as the logged-in staff member. */
-  saveStaffReply(conversationId: string, text: string): Promise<{ ok: true } | { ok: false; error: string }>;
-  /** Adds a system note to the chat (server only). */
-  addNote(conversationId: string, note: string): Promise<void>;
+  /** staff_send_whatsapp_message, run as the logged-in staff member. */
+  saveStaffReply(
+    conversationId: string,
+    text: string,
+    clientId: string,
+  ): Promise<{ ok: true; reply: SavedReply } | { ok: false; error: string }>;
+  /** Saves how sending went (server only). */
+  saveOutcome(messageId: string, outcome: SendOutcome): Promise<void>;
 }
 
-export type StaffSend = (to: string, body: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+export type StaffSend = (to: string, body: string) => Promise<SendOutcome>;
 
 export interface StaffReplyResult {
   status: number;
@@ -43,14 +58,17 @@ export interface StaffReplyResult {
 }
 
 export async function handleStaffWhatsAppReply(
-  input: { conversation_id?: unknown; text?: unknown },
+  input: { conversation_id?: unknown; text?: unknown; client_id?: unknown },
   repo: StaffReplyRepo,
   send: StaffSend,
   now: Date = new Date(),
 ): Promise<StaffReplyResult> {
   const id = typeof input.conversation_id === "string" ? input.conversation_id : "";
   const text = typeof input.text === "string" ? input.text.trim() : "";
+  // A page opened before this update sends no key.
+  const clientId = input.client_id === undefined ? crypto.randomUUID() : input.client_id;
   if (!UUID_RE.test(id)) return { status: 400, error: "Invalid chat." };
+  if (typeof clientId !== "string" || !UUID_RE.test(clientId)) return { status: 400, error: "Invalid reply." };
   if (!text) return { status: 400, error: "Please type a reply." };
   if (text.length > MAX_STAFF_REPLY_CHARS) {
     return { status: 400, error: `Please keep the reply under ${MAX_STAFF_REPLY_CHARS} characters.` };
@@ -70,13 +88,23 @@ export async function handleStaffWhatsAppReply(
     };
   }
 
-  const saved = await repo.saveStaffReply(id, text);
+  const saved = await repo.saveStaffReply(id, text, clientId);
   if (!saved.ok) return { status: 403, error: saved.error };
+  const { reply } = saved;
+  if (!reply.isNew) {
+    if (reply.status === "failed") return { status: 502, error: notDelivered(reply.error ?? "unknown reason") };
+    if (reply.status === "sending") {
+      return { status: 409, error: "This reply is already being sent. Look at its ticks in the chat before you send it again." };
+    }
+    return { status: 200 };
+  }
 
   const sent = await send(chat.whatsapp_phone, text);
-  if (!sent.ok) {
-    await repo.addNote(id, `Not delivered on WhatsApp: ${sent.error}`.slice(0, 500)).catch(() => {});
-    return { status: 502, error: `Saved, but WhatsApp did not deliver it: ${sent.error}` };
-  }
+  await repo.saveOutcome(reply.messageId, sent).catch((err) =>
+    console.error("whatsapp-staff-reply: could not save the status:", err instanceof Error ? err.message : err)
+  );
+  if (!sent.ok) return { status: 502, error: notDelivered(sent.error) };
   return { status: 200 };
 }
+
+const notDelivered = (reason: string) => `Saved, but WhatsApp did not deliver it: ${reason}`;

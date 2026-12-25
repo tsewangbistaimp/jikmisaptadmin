@@ -2,10 +2,11 @@
 //
 // AI assistant, Step 16: reception's reply to a WhatsApp chat on the AI
 // Chats page. The admin panel calls it with the staff member's login:
-//   { "conversation_id": "...", "text": "Your taxi is booked for 9 AM." }
+//   { "conversation_id": "...", "text": "Your taxi is booked for 9 AM.",
+//     "client_id": "<a new key for each reply>" }
 // The rules live in ../_shared/whatsapp_staff_reply.ts. Reading the chat and
 // saving the reply run AS the staff member (so the database's own staff
-// checks apply); only sending to WhatsApp and the "not delivered" note use
+// checks apply); only sending to WhatsApp and saving the delivery status use
 // the server keys.
 //
 // Deploy:  npx supabase functions deploy whatsapp-staff-reply
@@ -16,6 +17,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
+import { saveSendOutcome } from "../_shared/whatsapp_delivery.ts";
 import { handleStaffWhatsAppReply, type StaffReplyRepo } from "../_shared/whatsapp_staff_reply.ts";
 
 const corsHeaders = {
@@ -43,7 +45,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "WhatsApp is not set up on the server." }, 500);
     }
 
-    let body: { conversation_id?: unknown; text?: unknown };
+    let body: { conversation_id?: unknown; text?: unknown; client_id?: unknown };
     try {
       body = await req.json();
     } catch {
@@ -75,19 +77,28 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
         return data?.created_at ?? null;
       },
-      async saveStaffReply(id, text) {
-        const { error } = await asStaff.rpc("staff_send_chat_message", { p_conversation_id: id, p_content: text });
-        return error ? { ok: false, error: error.message || "Could not save the reply." } : { ok: true };
+      async saveStaffReply(id, text, clientId) {
+        const { data, error } = await asStaff
+          .rpc("staff_send_whatsapp_message", { p_conversation_id: id, p_content: text, p_client_id: clientId })
+          .single<{ message_id: string; is_new: boolean; delivery_status: string | null; delivery_error: string | null }>();
+        if (error || !data) return { ok: false, error: error?.message || "Could not save the reply." };
+        return {
+          ok: true,
+          reply: {
+            messageId: data.message_id,
+            isNew: data.is_new,
+            status: data.delivery_status,
+            error: data.delivery_error,
+          },
+        };
       },
-      async addNote(id, note) {
-        await server.from("ai_messages").insert({ conversation_id: id, sender: "system", content: note });
-      },
+      saveOutcome: (messageId, outcome) => saveSendOutcome(server, messageId, outcome),
     };
 
     const client = createWhatsAppClient(config);
     const result = await handleStaffWhatsAppReply(body ?? {}, repo, async (to, text) => {
       const r = await client.sendText(to, text);
-      return r.ok ? { ok: true } : { ok: false, error: r.error.message };
+      return r.ok ? { ok: true, messageId: r.messageId } : { ok: false, error: r.error.message };
     });
     return json(result.status === 200 ? { status: "ok" } : { error: result.error }, result.status);
   } catch (err) {

@@ -212,7 +212,7 @@ export default function AiSettings() {
               </Badge>
             </div>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {settings.whatsapp_enabled ? "The AI answers guests on your WhatsApp business number." : "The AI does not read or answer WhatsApp messages."}
+              {settings.whatsapp_enabled ? "The AI answers guests on your WhatsApp business number." : "The AI does not answer WhatsApp messages. They are saved in AI Chats, and staff must answer them."}
             </p>
             <Button
               variant={settings.whatsapp_enabled ? "outline" : "default"}

@@ -1,15 +1,18 @@
 // Tests for Jikmis Assistant on WhatsApp (Step 16), with a fake database,
 // a fake AI and a fake WhatsApp. Nothing real is called.
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import type { AiClient, ChatTurn } from "./anthropic.ts";
 import type { AiSettings, Conversation, StoredMessage } from "./chat.ts";
 import { MAX_GUEST_MESSAGES_PER_HOUR, WHATSAPP_NOTE } from "./chat.ts";
 import {
+  answerWhatsAppMessage,
   deliverWhatsAppReply,
   handleWhatsAppMessage,
   type IncomingWhatsApp,
   isWhatsAppVideo,
   pdfFilename,
+  receiveWhatsAppMessage,
+  UNREADABLE_PREFIX,
   type WhatsAppChatRepo,
   WHATSAPP_REPLIES,
   type WhatsAppSender,
@@ -30,6 +33,7 @@ function fakeRepo(opts: {
   const created: string[] = [];
   const needsHuman: string[] = [];
   const usage: unknown[] = [];
+  const replies: string[] = [];
   const repo: WhatsAppChatRepo = {
     getSettings: () => Promise.resolve(opts.settings === undefined ? ON : opts.settings),
     findWhatsAppConversation: (phone) =>
@@ -46,6 +50,16 @@ function fakeRepo(opts: {
       messages.push({ conversation_id, sender: "guest", content, wa });
       return Promise.resolve(true);
     },
+    saveWhatsAppReply: (conversation_id, content) => {
+      messages.push({ conversation_id, sender: "assistant", content });
+      replies.push(content);
+      return Promise.resolve(`reply-${replies.length}`);
+    },
+    isNewestGuestText: (id, wa) =>
+      Promise.resolve(
+        messages.filter((m) => m.conversation_id === id && m.sender === "guest" && !m.content.startsWith(UNREADABLE_PREFIX))
+          .at(-1)?.wa === wa,
+      ),
     findWebsiteConversation: () => Promise.resolve(null),
     createWebsiteConversation: () => Promise.reject(new Error("not used")),
     countNewConversationsSince: () => Promise.resolve(0),
@@ -116,14 +130,14 @@ const msg = (over: Partial<IncomingWhatsApp> = {}): IncomingWhatsApp => ({
 const run = (m: IncomingWhatsApp, repo: WhatsAppChatRepo, ai: AiClient) =>
   handleWhatsAppMessage(m, { repo, ai, now: () => NOW });
 
-Deno.test("WhatsApp AI off: nothing is saved, nothing is answered", async () => {
+Deno.test("WhatsApp AI off: saved for reception, nothing is answered", async () => {
   for (const settings of [null, { ...ON, whatsapp_enabled: false }, { ...ON, whatsapp_enabled: undefined }]) {
     const db = fakeRepo({ settings });
     const { ai, calls } = fakeAi();
     const r = await run(msg(), db.repo, ai);
-    assertEquals(r, { status: "ignored", reply: null, media: [] });
-    assertEquals(db.messages.length, 0);
-    assertEquals(db.created.length, 0);
+    assertEquals(r, { status: "ai_off", reply: null, media: [] });
+    assertEquals(db.messages.map((m) => m.content), ["Hello"]);
+    assertEquals(db.needsHuman, ["wa-new"]);
     assertEquals(calls.length, 0);
   }
 });
@@ -207,6 +221,7 @@ Deno.test("too many messages in an hour: no reply at all", async () => {
   const r = await run(msg(), db.repo, ai);
   assertEquals(r.status, "limited");
   assertEquals(r.reply, null);
+  assertEquals(db.needsHuman.length, 1);
   assertEquals(calls.length, 0);
 });
 
@@ -309,12 +324,12 @@ function slowRepo(repo: WhatsAppChatRepo) {
   return { slow, count };
 }
 
-Deno.test("database requests run together: a known guest waits 4 times, not 11", async () => {
+Deno.test("database requests run together: a known guest waits 5 times, not 13", async () => {
   const db = fakeRepo({ existing: "ai" });
   const { slow, count } = slowRepo(db.repo);
   const r = await run(msg(), slow, fakeAi().ai);
   assertEquals(r.status, "ok");
-  assertEquals(count, { waits: 4, requests: 11 });
+  assertEquals(count, { waits: 5, requests: 13 });
 });
 
 Deno.test("the AI still sees the newest message when requests run together", async () => {
@@ -355,4 +370,62 @@ Deno.test("the guest still gets the answer if typing or saving the cost fails", 
   });
   assertEquals(r.status, "ok");
   assertEquals(db.messages.map((m) => m.sender), ["guest", "assistant"]);
+});
+
+// ---- Nothing lost, nothing twice (chat upgrade, Phase 3) ----------------------------
+
+Deno.test("a message that can't be saved throws, so Meta sends it again", async () => {
+  const db = fakeRepo({ existing: "ai" });
+  db.repo.saveWhatsAppGuestMessage = () => Promise.reject(new Error("db down"));
+  await assertRejects(() => receiveWhatsAppMessage(msg(), { repo: db.repo, now: () => NOW }));
+});
+
+Deno.test("very many new chats: still saved, for reception", async () => {
+  const db = fakeRepo({ newChats: 10_000 });
+  const { ai, calls } = fakeAi();
+  assertEquals((await run(msg(), db.repo, ai)).status, "busy");
+  assertEquals(db.messages.length, 1);
+  assertEquals(db.needsHuman.length, 1);
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("two quick texts get one answer, to the newest", async () => {
+  const db = fakeRepo({ existing: "ai" });
+  const { ai, calls } = fakeAi();
+  const deps = { repo: db.repo, ai, now: () => NOW };
+  const first = await receiveWhatsAppMessage(msg({ text: "Hi" }), deps);
+  const second = await receiveWhatsAppMessage(msg({ messageId: "wamid.2", text: "Any room?" }), deps);
+  assert(typeof first !== "string" && typeof second !== "string");
+  assertEquals((await answerWhatsAppMessage(first, deps)).status, "superseded");
+  assertEquals(calls.length, 0);
+  assertEquals((await answerWhatsAppMessage(second, deps)).status, "ok");
+  assertEquals(db.messages.filter((m) => m.sender === "assistant").length, 1);
+});
+
+Deno.test("a new text while the AI is thinking: the old answer is dropped, a photo changes nothing", async () => {
+  for (const [next, status] of [[{ text: "And breakfast?" }, "superseded"], [{ type: "image", text: undefined }, "ok"]] as const) {
+    const db = fakeRepo({ existing: "ai" });
+    const { ai } = fakeAi();
+    const thinking: AiClient = {
+      reply: async (o) => {
+        await receiveWhatsAppMessage(msg({ messageId: "wamid.2", ...next }), { repo: db.repo, now: () => NOW });
+        return await ai.reply(o);
+      },
+    };
+    const r = await run(msg(), db.repo, thinking);
+    assertEquals(r.status, status);
+    assertEquals(db.messages.filter((m) => m.sender === "assistant").length, status === "ok" ? 1 : 0);
+    assertEquals(db.usage.length, 1); // paid for either way
+  }
+});
+
+Deno.test("the result of sending is passed on with WhatsApp's id", async () => {
+  const { sender } = fakeSender();
+  sender.sendText = () => Promise.resolve({ ok: true, messageId: "wamid.out" });
+  const results: unknown[] = [];
+  await deliverWhatsAppReply("977", { status: "ok", reply: "Hi", replyId: "r1", media: [] }, sender, (r) => {
+    results.push(r);
+    return Promise.reject(new Error("db down")); // only logged
+  });
+  assertEquals(results, [{ ok: true, messageId: "wamid.out" }]);
 });

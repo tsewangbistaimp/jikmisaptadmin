@@ -1,20 +1,24 @@
 // Jikmis Assistant on WhatsApp (AI assistant, Step 16).
 //
-// handleWhatsAppMessage() takes one guest message that Meta's webhook
-// delivered and decides what to answer, in this order:
-//   1. Is the WhatsApp AI switched ON (ai_settings.whatsapp_enabled)? If not,
-//      do nothing at all: nothing is saved or sent, exactly as before.
-//   2. Find the guest's open WhatsApp chat (by phone number) or start one.
-//   3. Save the message with WhatsApp's own message id. If Meta sent the
-//      same message twice, stop here (it is answered only once).
-//   4. Reception has taken over: stay quiet, mark "Needs reception".
-//   5. A message older than 15 minutes (Meta retried late): don't answer
+// receiveWhatsAppMessage() runs before Meta gets its "ok": it finds the
+// guest's chat by phone number (or starts one) and saves the message with
+// WhatsApp's own message id. If saving fails, Meta sends the message again
+// later. If Meta sends the same message twice, it is saved and answered once.
+//
+// answerWhatsAppMessage() then decides what to answer, in this order:
+//   1. The WhatsApp AI is switched OFF (ai_settings.whatsapp_enabled), or
+//      very many new chats started this hour: don't answer, mark "Needs
+//      reception" so staff can reply.
+//   2. Reception has taken over: stay quiet, mark "Needs reception".
+//   3. A message older than 15 minutes (Meta retried late): don't answer
 //      with the AI, mark "Needs reception".
-//   6. A photo, voice note, etc.: a fixed "text only, please" reply.
-//   7. The main AI switch is off, too many messages, or the monthly budget
+//   4. A photo, voice note, etc.: a fixed "text only, please" reply.
+//   5. The main AI switch is off, too many messages, or the monthly budget
 //      is used up: a fixed reply (or none), and reception is asked to help.
-//   8. Otherwise the same AI as the website chat answers (chat.ts), with
-//      the same tools, knowledge, night mode and budget.
+//   6. Otherwise the same AI as the website chat answers (chat.ts), with
+//      the same tools, knowledge, night mode and budget. If the guest sent
+//      another text meanwhile, only the newest one is answered: that answer
+//      has read them all.
 // Fixed replies are written by us, never by the AI, and are saved in the
 // chat so reception sees them on the AI Chats page.
 //
@@ -36,6 +40,7 @@ import {
 } from "./chat.ts";
 import { isKnownModel } from "./cost.ts";
 import type { MediaAttachment } from "./media.ts";
+import type { SendOutcome } from "../whatsapp_delivery.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Older messages are not answered by the AI (Meta can retry for hours). */
@@ -72,11 +77,17 @@ export interface WhatsAppChatRepo extends ChatRepo {
   countNewWhatsAppConversationsSince(sinceIso: string): Promise<number>;
   /** Saves the guest's message. false if this WhatsApp message id was already saved. */
   saveWhatsAppGuestMessage(conversationId: string, content: string, whatsappMessageId: string): Promise<boolean>;
+  /** Saves our reply as "sending" and returns its id. */
+  saveWhatsAppReply(conversationId: string, content: string): Promise<string>;
+  /** Is this the last text the guest sent in this chat? */
+  isNewestGuestText(conversationId: string, whatsappMessageId: string): Promise<boolean>;
 }
 
 export type WhatsAppStatus =
   | "ignored"
   | "duplicate"
+  | "superseded"
+  | "ai_off"
   | "busy"
   | "human"
   | "stale"
@@ -91,10 +102,15 @@ export interface WhatsAppOutcome {
   status: WhatsAppStatus;
   /** Text to send to the guest, or null to send nothing. */
   reply: string | null;
+  /** The saved reply, to keep its delivery status. */
+  replyId?: string;
   media: MediaAttachment[];
 }
 
 const PHONE_RE = /^[0-9]{8,15}$/;
+
+/** Starts the note saved for a photo, voice message and so on. */
+export const UNREADABLE_PREFIX = "(The guest sent a ";
 
 const TYPE_WORDS: Record<string, string> = {
   image: "photo",
@@ -110,106 +126,142 @@ function nothing(status: WhatsAppStatus): WhatsAppOutcome {
   return { status, reply: null, media: [] };
 }
 
-export async function handleWhatsAppMessage(
+type ReceiveDeps = Pick<ChatDeps, "now"> & { repo: WhatsAppChatRepo };
+type AnswerDeps = ChatDeps & {
+  repo: WhatsAppChatRepo;
+  /** Called when the AI starts on an answer: shows the guest blue ticks and
+   *  "typing…". The answer never waits for it. */
+  onAnswering?: () => Promise<unknown>;
+};
+
+/** A message that is safely saved and may need an answer. */
+export interface ReceivedWhatsApp {
+  input: IncomingWhatsApp;
+  settings: AiSettings | null;
+  conversation: Conversation;
+  text: string;
+  /** Very many new chats started this hour, so the AI doesn't answer this one. */
+  crowded: boolean;
+}
+
+const isText = (input: IncomingWhatsApp) => input.type === "text";
+const hourBefore = (now: Date) => new Date(now.getTime() - HOUR_MS).toISOString();
+
+/** Saves one guest message. Throws if it could not be saved. */
+export async function receiveWhatsAppMessage(
   input: IncomingWhatsApp,
-  deps: ChatDeps & {
-    repo: WhatsAppChatRepo;
-    /** Called when the AI starts on an answer: shows the guest blue ticks and
-     *  "typing…". The answer never waits for it. */
-    onAnswering?: () => Promise<unknown>;
-  },
-): Promise<WhatsAppOutcome> {
+  deps: ReceiveDeps,
+): Promise<ReceivedWhatsApp | "ignored" | "duplicate"> {
   const now = deps.now ?? (() => new Date());
   const { repo } = deps;
+  if (!PHONE_RE.test(input.from) || !input.messageId || input.messageId.length > 200) return "ignored";
+  const text = isText(input)
+    ? (input.text ?? "").trim().slice(0, MAX_MESSAGE_CHARS)
+    : `${UNREADABLE_PREFIX}${TYPE_WORDS[input.type] ?? "message"} that the assistant can't read.)`;
+  if (!text) return "ignored";
 
-  // 1. Only when the WhatsApp AI is switched on.
   // Database requests that don't need each other's answers run together
   // everywhere below, so the guest waits once instead of once per request.
-  if (!PHONE_RE.test(input.from) || !input.messageId || input.messageId.length > 200) return nothing("ignored");
   const [settings, found]: [AiSettings | null, Conversation | null] = await Promise.all([
     repo.getSettings(),
     repo.findWhatsAppConversation(input.from),
   ]);
-  if (!settings || settings.whatsapp_enabled !== true) return nothing("ignored");
-
-  let text = "";
-  let unsupported = false;
-  if (input.type === "text") {
-    text = (input.text ?? "").trim().slice(0, MAX_MESSAGE_CHARS);
-    if (!text) return nothing("ignored");
-  } else {
-    unsupported = true;
-    text = `(The guest sent a ${TYPE_WORDS[input.type] ?? "message"} that the assistant can't read.)`;
-  }
-
-  const hourAgo = new Date(now().getTime() - HOUR_MS).toISOString();
-
-  // 2. The guest's chat.
   let conversation = found;
+  let crowded = false;
   if (!conversation) {
-    if ((await repo.countNewWhatsAppConversationsSince(hourAgo)) >= MAX_NEW_CHATS_PER_HOUR) return nothing("busy");
+    crowded = (await repo.countNewWhatsAppConversationsSince(hourBefore(now()))) >= MAX_NEW_CHATS_PER_HOUR;
     conversation = await repo.createWhatsAppConversation(input.from);
   }
-  const chatId = conversation.id;
+  if (!(await repo.saveWhatsAppGuestMessage(conversation.id, text, input.messageId))) return "duplicate";
+  return { input, settings, conversation, text, crowded };
+}
 
-  // 3. Save once.
-  if (!(await repo.saveWhatsAppGuestMessage(chatId, text, input.messageId))) return nothing("duplicate");
+/** Decides what to answer to a saved message, and saves the answer. */
+export async function answerWhatsAppMessage(received: ReceivedWhatsApp, deps: AnswerDeps): Promise<WhatsAppOutcome> {
+  const now = deps.now ?? (() => new Date());
+  const { repo } = deps;
+  const { input, settings, conversation, text } = received;
+  const chatId = conversation.id;
 
   const askReception = () =>
     repo.markNeedsHuman(chatId).catch((err) =>
       console.error("whatsapp-ai: could not mark the chat:", err instanceof Error ? err.message : err)
     );
+  /** No answer from us: reception has to. */
+  const leaveToReception = async (status: WhatsAppStatus): Promise<WhatsAppOutcome> => {
+    await Promise.all([repo.touchConversation(chatId), askReception()]);
+    return nothing(status);
+  };
   const fixed = async (status: WhatsAppStatus, reply: string, needsHuman: boolean): Promise<WhatsAppOutcome> => {
-    if (needsHuman) await askReception();
-    await repo.saveMessage(chatId, "assistant", reply);
-    await repo.touchConversation(chatId);
-    return { status, reply, media: [] };
+    const [replyId] = await Promise.all([
+      repo.saveWhatsAppReply(chatId, reply),
+      repo.touchConversation(chatId),
+      needsHuman ? askReception() : null,
+    ]);
+    return { status, reply, replyId, media: [] };
   };
 
-  // 4. Reception is handling this chat.
-  if (conversation.mode !== "ai") {
-    await Promise.all([repo.touchConversation(chatId), askReception()]);
-    return nothing("human");
-  }
+  // 1. The WhatsApp AI is off, or there are too many new chats.
+  if (!settings || settings.whatsapp_enabled !== true) return await leaveToReception("ai_off");
+  if (received.crowded) return await leaveToReception("busy");
 
-  // 5. Too old to answer automatically.
+  // 2. Reception is handling this chat.
+  if (conversation.mode !== "ai") return await leaveToReception("human");
+
+  // 3. Too old to answer automatically.
   const sentAt = typeof input.timestamp === "number" && input.timestamp > 0 ? input.timestamp * 1000 : now().getTime();
-  if (now().getTime() - sentAt > MAX_MESSAGE_AGE_MS) {
-    await Promise.all([repo.touchConversation(chatId), askReception()]);
-    return nothing("stale");
-  }
+  if (now().getTime() - sentAt > MAX_MESSAGE_AGE_MS) return await leaveToReception("stale");
 
-  // 6. Not text.
-  if (unsupported) return await fixed("unsupported", WHATSAPP_REPLIES.unsupported, false);
+  // 4. Not text.
+  if (!isText(input)) return await fixed("unsupported", WHATSAPP_REPLIES.unsupported, false);
 
-  // 7. Main switch, limits, budget.
+  // 5. Main switch, limits, budget.
   if (!settings.enabled || !isKnownModel(settings.model)) return await fixed("off", WHATSAPP_REPLIES.off, true);
-  const [guestMessages, spent, context] = await Promise.all([
-    repo.countGuestMessagesSince(chatId, hourAgo),
+  const isNewest = () => repo.isNewestGuestText(chatId, input.messageId);
+  const [guestMessages, spent, context, newest] = await Promise.all([
+    repo.countGuestMessagesSince(chatId, hourBefore(now())),
     repo.spentUsdSince(nepalMonthStartIso(now())),
     loadReplyContext(conversation, repo),
+    isNewest(),
     repo.touchConversation(chatId),
   ]);
+  if (!newest) return nothing("superseded");
   // This message is already saved, so it is counted too.
-  if (guestMessages > MAX_GUEST_MESSAGES_PER_HOUR) return nothing("limited");
+  if (guestMessages > MAX_GUEST_MESSAGES_PER_HOUR) {
+    await askReception();
+    return nothing("limited");
+  }
   if (spent >= settings.monthly_budget_usd) {
     return await fixed("paused", WHATSAPP_REPLIES.paused, true);
   }
 
-  // 8. The AI answers.
+  // 6. The AI answers.
   deps.onAnswering?.().catch((err) =>
     console.error("whatsapp-ai: could not show typing:", err instanceof Error ? err.message : err)
   );
-  const out = await generateReply(conversation, text, settings, deps, "whatsapp", context);
+  let replyId: string | undefined;
+  const out = await generateReply(conversation, text, settings, deps, "whatsapp", context, {
+    stillWanted: isNewest,
+    save: async (reply) => {
+      replyId = await repo.saveWhatsAppReply(chatId, reply);
+    },
+  });
+  if (out.superseded) return nothing("superseded");
   if (!out.reply) return await fixed("error", WHATSAPP_REPLIES.error, true);
-  return { status: "ok", reply: out.reply, media: out.media };
+  return { status: "ok", reply: out.reply, replyId, media: out.media };
+}
+
+/** Both steps, one after the other. */
+export async function handleWhatsAppMessage(input: IncomingWhatsApp, deps: AnswerDeps): Promise<WhatsAppOutcome> {
+  const received = await receiveWhatsAppMessage(input, deps);
+  return typeof received === "string" ? nothing(received) : await answerWhatsAppMessage(received, deps);
 }
 
 // ---------------------------------------------------------------------------
 // Sending
 // ---------------------------------------------------------------------------
 
-export type SendOk = { ok: true } | { ok: false; error: string };
+export type SendOk = SendOutcome;
 
 /** The three kinds of message the assistant sends (see whatsapp.ts). */
 export interface WhatsAppSender {
@@ -234,8 +286,14 @@ export function isWhatsAppVideo(url: string): boolean {
 }
 
 /** Sends the reply, then each video or PDF. A video or PDF WhatsApp won't
- *  take is sent as a link instead. Returns how many messages failed. */
-export async function deliverWhatsAppReply(to: string, outcome: WhatsAppOutcome, sender: WhatsAppSender): Promise<number> {
+ *  take is sent as a link instead. Returns how many messages failed.
+ *  onReplySent gets the result for the reply itself, to save its status. */
+export async function deliverWhatsAppReply(
+  to: string,
+  outcome: WhatsAppOutcome,
+  sender: WhatsAppSender,
+  onReplySent?: (result: SendOk) => Promise<void>,
+): Promise<number> {
   let failed = 0;
   const note = (r: SendOk) => {
     if (!r.ok) {
@@ -244,7 +302,13 @@ export async function deliverWhatsAppReply(to: string, outcome: WhatsAppOutcome,
     }
     return r.ok;
   };
-  if (outcome.reply) note(await sender.sendText(to, outcome.reply.slice(0, MAX_WHATSAPP_TEXT)));
+  if (outcome.reply) {
+    const result = await sender.sendText(to, outcome.reply.slice(0, MAX_WHATSAPP_TEXT));
+    note(result);
+    await onReplySent?.(result).catch((err) =>
+      console.error("whatsapp-ai: could not save the status:", err instanceof Error ? err.message : err)
+    );
+  }
   for (const m of outcome.media) {
     const caption = m.title.slice(0, 200);
     let sent = false;

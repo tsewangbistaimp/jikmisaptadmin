@@ -5,11 +5,12 @@
 // see what happened to each message. The rules live in
 // ../_shared/whatsapp_webhook.ts.
 //
-// AI assistant, Step 16: guest messages are passed to Jikmis Assistant
-// (../_shared/assistant/whatsapp_chat.ts), which answers on WhatsApp only
-// while the "WhatsApp AI" switch on the AI Settings page is ON. When it is
-// off, guest messages are ignored exactly as before. Meta gets its "ok"
-// straight away; the AI reply is made and sent in the background.
+// AI assistant, Step 16: guest messages are saved in the chat first. If that
+// fails, Meta gets an error and sends the message again later, so no message
+// is lost. Once saved, Meta gets its "ok" straight away, and Jikmis Assistant
+// (../_shared/assistant/whatsapp_chat.ts) answers in the background. While the
+// "WhatsApp AI" switch on the AI Settings page is off, messages are only saved
+// and marked "Needs you" for reception.
 //
 // Security:
 //   - GET (connecting the webhook in Meta): answered only when Meta sends
@@ -17,7 +18,6 @@
 //   - POST (every report): refused with 401 unless the X-Hub-Signature-256
 //     signature matches META_APP_SECRET. Meta can't send a Supabase login,
 //     so this signature IS the login check.
-//   - Guest messages: only handled when the WhatsApp AI switch is ON.
 //   - Only rows that already have a matching whatsapp_message_id are touched.
 //
 // Deploy:  npx supabase functions deploy whatsapp-webhook --no-verify-jwt
@@ -34,8 +34,17 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createAnthropicClient } from "../_shared/assistant/anthropic.ts";
 import { supabaseChatRepo } from "../_shared/assistant/repo.ts";
 import { timeAi, timingLine } from "../_shared/assistant/timing.ts";
-import { deliverWhatsAppReply, handleWhatsAppMessage, type IncomingWhatsApp } from "../_shared/assistant/whatsapp_chat.ts";
-import { createWhatsAppClient, readWhatsAppConfig } from "../_shared/whatsapp.ts";
+import {
+  answerWhatsAppMessage,
+  deliverWhatsAppReply,
+  type IncomingWhatsApp,
+  type ReceivedWhatsApp,
+  receiveWhatsAppMessage,
+  type WhatsAppChatRepo,
+  type WhatsAppSender,
+} from "../_shared/assistant/whatsapp_chat.ts";
+import { createWhatsAppClient, readWhatsAppConfig, type SendResult } from "../_shared/whatsapp.ts";
+import { applyChatStatus, saveSendOutcome, type SendOutcome } from "../_shared/whatsapp_delivery.ts";
 import {
   type DeliveryStatus,
   handleWebhookPost,
@@ -46,6 +55,7 @@ import {
 } from "../_shared/whatsapp_webhook.ts";
 
 Deno.serve(async (req: Request) => {
+  const startedMs = Date.now();
   try {
     if (req.method === "GET") {
       const challenge = verifySubscription(new URL(req.url).searchParams, Deno.env.get("WHATSAPP_WEBHOOK_VERIFY_TOKEN"));
@@ -81,14 +91,24 @@ Deno.serve(async (req: Request) => {
         incoming = parseIncomingMessages(payload, phoneNumberId);
       },
     );
+    let allSaved = true;
     if (incoming.length > 0) {
+      const repo = supabaseChatRepo(db);
+      const received: ReceivedWhatsApp[] = [];
+      for (const message of incoming) {
+        try {
+          const r = await receiveWhatsAppMessage(message, { repo });
+          if (typeof r !== "string") received.push(r);
+        } catch (err) {
+          allSaved = false;
+          console.error("whatsapp-webhook: could not save a guest message:", err instanceof Error ? err.message : typeof err);
+        }
+      }
       // Answer Meta now; the AI can take a few seconds.
-      const work = answerGuests(incoming, db);
-      // deno-lint-ignore no-explicit-any
-      const runtime = (globalThis as any).EdgeRuntime;
-      if (runtime?.waitUntil) runtime.waitUntil(work);
-      else await work;
+      if (received.length > 0) await inBackground(answerGuests(received, repo, db, startedMs));
     }
+    // Anything but 200 makes Meta send it again. What was saved is not saved twice.
+    if (result.status === 200 && !allSaved) return new Response("Not saved", { status: 500 });
     return new Response(result.status === 200 ? "ok" : "refused", { status: result.status });
   } catch (err) {
     console.error("whatsapp-webhook failure:", err instanceof Error ? err.name : typeof err);
@@ -96,47 +116,63 @@ Deno.serve(async (req: Request) => {
   }
 });
 
-/** Step 16: lets Jikmis Assistant answer each guest message, one by one. */
-async function answerGuests(messages: IncomingWhatsApp[], db: SupabaseClient): Promise<void> {
-  let startedMs = Date.now();
+/** Lets the work finish after Meta got its answer. */
+async function inBackground(work: Promise<unknown>): Promise<void> {
+  // deno-lint-ignore no-explicit-any
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(work);
+  else await work;
+}
+
+/** Step 16: lets Jikmis Assistant answer each saved message, one by one. */
+async function answerGuests(
+  messages: ReceivedWhatsApp[],
+  repo: WhatsAppChatRepo,
+  db: SupabaseClient,
+  startedMs: number,
+): Promise<void> {
+  const askReception = (m: ReceivedWhatsApp) =>
+    repo.markNeedsHuman(m.conversation.id).catch(() => console.error("whatsapp-ai: could not mark the chat"));
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY")?.trim();
-  let sender;
   let client: ReturnType<typeof createWhatsAppClient>;
   try {
     client = createWhatsAppClient(readWhatsAppConfig());
-    sender = {
-      sendText: async (to: string, body: string) => toSendOk(await client.sendText(to, body)),
-      sendVideoLink: async (to: string, link: string, caption: string) =>
-        toSendOk(await client.sendVideoLink(to, link, caption)),
-      sendDocumentLink: async (to: string, link: string, filename: string, caption: string) =>
-        toSendOk(await client.sendDocumentLink(to, link, filename, caption)),
-    };
+    if (!apiKey) throw new Error("missing ANTHROPIC_API_KEY");
   } catch (err) {
     console.error("whatsapp-ai:", err instanceof Error ? err.message : "WhatsApp is not configured");
+    await Promise.all(messages.map(askReception));
     return;
   }
-  if (!apiKey) {
-    console.error("whatsapp-ai: missing ANTHROPIC_API_KEY");
-    return;
-  }
-  const repo = supabaseChatRepo(db);
+  const sender: WhatsAppSender = {
+    sendText: async (to, body) => toSendOk(await client.sendText(to, body)),
+    sendVideoLink: async (to, link, caption) => toSendOk(await client.sendVideoLink(to, link, caption)),
+    sendDocumentLink: async (to, link, filename, caption) =>
+      toSendOk(await client.sendDocumentLink(to, link, filename, caption)),
+  };
   const ai = createAnthropicClient(apiKey);
   for (const message of messages) {
     try {
       const timer = timeAi(ai);
-      const outcome = await handleWhatsAppMessage(message, {
+      const outcome = await answerWhatsAppMessage(message, {
         repo,
         ai: timer.ai,
         onAnswering: async () => {
-          const r = await client.showTyping(message.messageId);
+          const r = await client.showTyping(message.input.messageId);
           if (!r.ok) throw new Error(r.error.message);
         },
       });
       const answeredMs = Date.now();
-      if (outcome.reply || outcome.media.length > 0) await deliverWhatsAppReply(message.from, outcome, sender);
+      if (outcome.reply || outcome.media.length > 0) {
+        await deliverWhatsAppReply(message.input.from, outcome, sender, async (r) => {
+          await Promise.all([
+            outcome.replyId ? saveSendOutcome(db, outcome.replyId, r) : null,
+            r.ok ? null : askReception(message),
+          ]);
+        });
+      }
       console.log(timingLine({
         status: outcome.status,
-        sentAt: message.timestamp,
+        sentAt: message.input.timestamp,
         startedMs,
         answeredMs,
         finishedMs: Date.now(),
@@ -145,14 +181,18 @@ async function answerGuests(messages: IncomingWhatsApp[], db: SupabaseClient): P
       }));
     } catch (err) {
       console.error("whatsapp-ai failure:", err instanceof Error ? err.message : typeof err);
+      await askReception(message);
     }
     startedMs = Date.now();
   }
 }
 
-function toSendOk(r: { ok: true } | { ok: false; error: { message: string } }) {
-  return r.ok ? { ok: true as const } : { ok: false as const, error: r.error.message };
+function toSendOk(r: SendResult): SendOutcome {
+  return r.ok ? { ok: true as const, messageId: r.messageId } : { ok: false as const, error: r.error.message };
 }
+
+/** How long to wait when a report arrives before the message's id is saved. */
+const EARLY_REPORT_MS = 3_000;
 
 function supabaseRepo(db: SupabaseClient): WebhookRepo {
   return {
@@ -162,12 +202,25 @@ function supabaseRepo(db: SupabaseClient): WebhookRepo {
         ...(allowedFrom.includes(null) ? ["delivery_status.is.null"] : []),
         ...(values.length > 0 ? [`delivery_status.in.(${values.join(",")})`] : []),
       ];
-      const { error } = await db
-        .from("notification_log")
-        .update(patch)
-        .eq("whatsapp_message_id", messageId)
-        .or(filters.join(","));
+      const [{ data, error }, inChat] = await Promise.all([
+        db
+          .from("notification_log")
+          .update(patch)
+          .eq("whatsapp_message_id", messageId)
+          .or(filters.join(","))
+          .select("id"),
+        applyChatStatus(db, messageId, patch, allowedFrom),
+      ]);
       if (error) throw new Error("update failed");
+      if (inChat || (data ?? []).length > 0) return;
+      // Nothing matched. WhatsApp can be faster than our own saving, so look
+      // once more a little later ("sent" is saved by us anyway).
+      if (patch.delivery_status === "sent") return;
+      const again = async () => {
+        await new Promise((done) => setTimeout(done, EARLY_REPORT_MS));
+        await applyChatStatus(db, messageId, patch, allowedFrom);
+      };
+      await inBackground(again().catch(() => console.error("whatsapp-webhook: could not save a delivery update")));
     },
   };
 }

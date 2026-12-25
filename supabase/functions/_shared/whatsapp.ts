@@ -253,6 +253,10 @@ export type UploadResult =
   | { ok: false; error: WhatsAppError };
 
 export const REQUEST_TIMEOUT_MS = 15_000;
+/** How long to wait before trying a refused message once more. */
+export const RETRY_AFTER_MS = 1_000;
+/** Short problems on WhatsApp's side, where trying again soon can help. */
+const RETRY_CODES = new Set([1, 2, 130429, 131000, 131016]);
 
 /** The only parts of Meta's success answers we read. */
 interface MetaBody {
@@ -262,7 +266,7 @@ interface MetaBody {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLike = fetch) {
+export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLike = fetch, retryAfterMs = RETRY_AFTER_MS) {
   const base = `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}`;
   const auth = { Authorization: `Bearer ${config.accessToken}` };
 
@@ -389,11 +393,19 @@ export function createWhatsAppClient(config: WhatsAppConfig, fetchImpl: FetchLik
   };
 
   async function sendFreeForm(to: string, message: Record<string, unknown>): Promise<SendResult> {
-    const r = await call("/messages", {
-      method: "POST",
-      headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...message }),
-    });
+    const send = () =>
+      call("/messages", {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, ...message }),
+      });
+    let r = await send();
+    // Only when WhatsApp clearly refused it. After a timeout or a lost
+    // connection it may have been sent, and the guest would get it twice.
+    if (!r.ok && RETRY_CODES.has(r.error.code)) {
+      await new Promise((done) => setTimeout(done, retryAfterMs));
+      r = await send();
+    }
     if (!r.ok) return r;
     const id = r.body.messages?.[0]?.id;
     if (typeof id !== "string" || !id) {
