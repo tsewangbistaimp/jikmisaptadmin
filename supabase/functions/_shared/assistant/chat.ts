@@ -153,6 +153,9 @@ export interface ChatDeps {
   now?: () => Date;
   /** Makes a new secret chat token (tests pass a fixed one). */
   newToken?: () => string;
+  /** Told about each saved website message, to alert staff phones
+   *  (../guest_alerts.ts). The answer never waits for it. */
+  onGuestMessage?: (conversationId: string, message: string) => void;
 }
 
 export type ChatStatus = "ok" | "off" | "paused" | "error" | "limited" | "busy" | "human" | "invalid";
@@ -293,10 +296,15 @@ export async function handleWebsiteMessage(
   }
   const withToken = (r: ChatResult): ChatResult => (newToken ? { ...r, token: newToken } : r);
 
+  const saveGuestMessage = async (conversationId: string) => {
+    await repo.saveMessage(conversationId, "guest", message);
+    deps.onGuestMessage?.(conversationId, message);
+  };
+
   // 4. Reception has taken over (or the chat is closed): save and stay quiet.
   // The chat shows as "Needs reception" until a receptionist answers (Step 13).
   if (conversation.mode !== "ai") {
-    await repo.saveMessage(conversation.id, "guest", message);
+    await saveGuestMessage(conversation.id);
     await repo.touchConversation(conversation.id);
     if (conversation.mode === "human") {
       await repo.markNeedsHuman(conversation.id).catch((err) =>
@@ -317,13 +325,13 @@ export async function handleWebsiteMessage(
 
   // 6. Monthly budget.
   if (spent >= settings.monthly_budget_usd) {
-    await repo.saveMessage(conversation.id, "guest", message);
+    await saveGuestMessage(conversation.id);
     await repo.touchConversation(conversation.id);
     return withToken({ status: "paused", reply: REPLIES.paused });
   }
 
   // 7. Save the guest message, then ask the AI with only the recent history.
-  await repo.saveMessage(conversation.id, "guest", message);
+  await saveGuestMessage(conversation.id);
   const [context] = await Promise.all([
     loadReplyContext(conversation, repo),
     repo.touchConversation(conversation.id),

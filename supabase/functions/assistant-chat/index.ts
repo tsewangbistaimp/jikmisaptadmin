@@ -18,12 +18,15 @@
 // Secrets (Supabase Dashboard -> Edge Functions -> Secrets, or
 //          npx supabase secrets set ANTHROPIC_API_KEY=...):
 //   ANTHROPIC_API_KEY   the Claude API key (never put it in code)
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   for alerts on staff phones
+//                       (../_shared/guest_alerts.ts)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createAnthropicClient } from "../_shared/assistant/anthropic.ts";
 import { handleWebsiteMessage, pollWebsiteChat, REPLIES } from "../_shared/assistant/chat.ts";
 import { supabaseChatRepo } from "../_shared/assistant/repo.ts";
+import { alertDeps, alertStaff } from "../_shared/guest_alerts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,7 +79,11 @@ Deno.serve(async (req: Request) => {
 
     const result = await handleWebsiteMessage(
       { message: body.message, token: body.token },
-      { repo: supabaseChatRepo(db), ai: createAnthropicClient(apiKey) },
+      {
+        repo: supabaseChatRepo(db),
+        ai: createAnthropicClient(apiKey),
+        onGuestMessage: (chatId, message) => inBackground(alertStaff(chatId, message, alertDeps(db))),
+      },
     );
 
     if (result.status === "invalid") return json({ status: "invalid", error: result.error }, 400);
@@ -86,6 +93,12 @@ Deno.serve(async (req: Request) => {
     return json({ status: "error", reply: REPLIES.error }, 500);
   }
 });
+
+/** Lets the work finish after the guest got the answer. alertStaff never throws. */
+function inBackground(work: Promise<void>): void {
+  // deno-lint-ignore no-explicit-any
+  (globalThis as any).EdgeRuntime?.waitUntil(work);
+}
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
