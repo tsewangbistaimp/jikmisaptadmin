@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { linkAlertsToStaff, pauseAlertsForLogout } from "@/lib/push-alerts";
 import type { Profile } from "@/lib/database.types";
 import { PageLoader } from "@/components/ui/misc";
 
@@ -61,12 +62,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadProfile]);
 
+  const staffId = profile?.id;
+  React.useEffect(() => {
+    if (staffId) void linkAlertsToStaff();
+  }, [staffId]);
+
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error?.message ?? null };
   };
 
   const signOut = async () => {
+    await pauseAlertsForLogout();
     await supabase.auth.signOut();
   };
 

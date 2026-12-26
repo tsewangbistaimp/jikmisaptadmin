@@ -1,13 +1,17 @@
 import * as React from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { pageVariants } from "@/lib/motion";
+import { onAlertTapped } from "@/lib/push-alerts";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  React.useEffect(() => onAlertTapped(navigate), [navigate]);
 
   return (
     <div className="flex h-[100dvh] overflow-x-hidden bg-slate-50 dark:bg-slate-950">
