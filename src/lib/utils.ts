@@ -82,6 +82,11 @@ export function nightsBetween(checkIn: string, checkOut: string) {
   return Math.max(daysBetweenISO(checkIn, checkOut), 0) || 0;
 }
 
+/** "1 night" or "3 nights". The two words never split over two lines. */
+export function nightsText(nights: number) {
+  return `${nights}\u00a0${nights === 1 ? "night" : "nights"}`;
+}
+
 export function relativeTime(date: string | Date) {
   const d = typeof date === "string" ? new Date(date) : date;
   const seconds = Math.floor((Date.now() - d.getTime()) / 1000);

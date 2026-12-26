@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
-import { formatCurrency, formatDate, formatDateTime, formatExact, todayISO, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, nightsBetween, nightsText, todayISO, cn } from "@/lib/utils";
 import { canCheckIn } from "@/lib/stays";
 import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { LIVE_STATUSES, amountToCollect, bookingBalance, isCalledOff, isLive, paymentBadge, readAmount, toPaisa } from "@/lib/money";
@@ -532,6 +532,7 @@ export function EditBookingDialog({
             <Label>Check-out</Label>
             <Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
           </div>
+          {nightsBetween(checkIn, checkOut) > 0 && <p className="col-span-2 -mt-1.5 text-xs text-slate-500 dark:text-slate-400">{nightsText(nightsBetween(checkIn, checkOut))}</p>}
         </div>
         {(checkIn !== booking.check_in || checkOut !== booking.check_out) && (
           <StayPriceChange
@@ -936,7 +937,7 @@ export function CancelBookingDialog({
     <Dialog open={!!booking} onClose={close} title={`Cancel ${booking.booking_number}?`} className="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {room} · {formatDate(booking.check_in)} – {formatDate(booking.check_out)}
+          {booking.guest?.full_name} · Room {room} · {formatDate(booking.check_in)} – {formatDate(booking.check_out)} · {nightsText(booking.nights)}
         </p>
 
         <div>
