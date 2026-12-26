@@ -1,22 +1,20 @@
 import * as React from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Search, PlusCircle, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, Share2, Globe, SlidersHorizontal, ListChecks } from "lucide-react";
+import { PlusCircle, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, Share2, Globe, ListFilter, ListChecks, Moon, Sun } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
+import { SearchField, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { FilterChips } from "@/components/ui/choice";
 import { RowMenu, type MenuItem } from "@/components/ui/row-menu";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
-import { formatDate, formatExact, todayISO, cn } from "@/lib/utils";
-import { amountToCollect, bookingBalance, isCalledOff, isLive, isRequest } from "@/lib/money";
+import { todayISO, cn } from "@/lib/utils";
+import { amountToCollect, bookingBalance, isLive, isRequest } from "@/lib/money";
 import { canCheckIn } from "@/lib/stays";
 import { fetchAll } from "@/lib/fetch-all";
+import { useTheme } from "@/hooks/useTheme";
 import { useLinkedBooking } from "@/hooks/useLinkedBooking";
-import { bookingStatusTone } from "@/lib/badge-tones";
 import { BOOKING_STATUS_LABELS } from "@/lib/constants";
 import type { BookingWithRelations } from "@/lib/database.types";
 import {
@@ -29,6 +27,7 @@ import {
   RecordPaymentDialog,
   RefundDialog,
 } from "@/components/bookings/BookingDialogs";
+import { BookingCard, BookingCardGrid } from "@/components/bookings/BookingCard";
 import { CheckInDialog } from "@/components/bookings/CheckInDialog";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 
@@ -40,6 +39,7 @@ type SortKey = "created_at" | "check_in" | "check_out" | "total_amount";
 
 export default function Bookings() {
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
   const [bookings, setBookings] = React.useState<BookingWithRelations[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState(false);
@@ -227,34 +227,34 @@ export default function Bookings() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Bookings</h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Bookings</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} booking{filtered.length === 1 ? "" : "s"}</p>
         </div>
-        <Link to="/bookings/new" className="hidden md:block">
-          <Button size="sm">
-            <PlusCircle className="h-4 w-4" /> New Booking
-          </Button>
-        </Link>
+        <div className="flex shrink-0 gap-2">
+          <RoundButton
+            className="md:hidden"
+            label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            icon={theme === "dark" ? Sun : Moon}
+            onClick={toggleTheme}
+          />
+          <RoundButton label="Sort and download" icon={ListFilter} aria-expanded={toolsOpen} active={toolsOpen} onClick={() => setToolsOpen((v) => !v)} />
+          <RoundButton
+            label={selecting ? "Stop choosing" : "Choose bookings"}
+            icon={ListChecks}
+            aria-pressed={selecting}
+            active={selecting}
+            onClick={() => {
+              if (selecting) clearSelection();
+              setSelecting((v) => !v);
+            }}
+          />
+        </div>
       </div>
 
       <div className="space-y-3">
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, phone, booking or room"
-              aria-label="Search bookings"
-              className="pl-10"
-            />
-          </div>
-          <Button variant="outline" size="sm" className="h-14 shrink-0 md:h-12" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
-            <SlidersHorizontal className="h-4 w-4" /> Sort
-          </Button>
-        </div>
+        <SearchField value={query} onChange={setQuery} placeholder="Booking, guest, phone or room" label="Search bookings" />
         <FilterChips label="Show bookings" options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
         {toolsOpen && (
           <Card className="flex flex-wrap gap-2 p-4">
@@ -271,42 +271,37 @@ export default function Bookings() {
             <Button variant="outline" size="sm" className="md:h-12" onClick={exportCsv}>
               <Download className="h-4 w-4" /> Download list
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="md:h-12"
-              aria-pressed={selecting}
-              onClick={() => {
-                if (selecting) clearSelection();
-                setSelecting((v) => !v);
-              }}
-            >
-              <ListChecks className="h-4 w-4" /> {selecting ? "Stop choosing" : "Choose bookings"}
-            </Button>
           </Card>
         )}
       </div>
 
-      {selectedIds.size > 0 && (
+      {selecting && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-transparent bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
           <span className="font-semibold text-slate-900 dark:text-slate-100">{selectedIds.size} chosen</span>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={exportSelectedCsv}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={paginated.length === 0} onClick={toggleSelectPage}>
+              <ListChecks className="h-3.5 w-3.5" /> {allOnPageSelected ? "Unselect this page" : "Choose this page"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={selectedIds.size === 0} onClick={exportSelectedCsv}>
               <Download className="h-3.5 w-3.5" /> Download chosen
             </Button>
-            <Button size="sm" variant="ghost" onClick={clearSelection}>
+            <Button size="sm" variant="ghost" disabled={selectedIds.size === 0} onClick={clearSelection}>
               <X className="h-3.5 w-3.5" /> Clear
             </Button>
           </div>
         </div>
       )}
 
-      <Card className="overflow-hidden">
-        {loading ? (
+      {loading ? (
+        <Card>
           <PageLoader />
-        ) : loadError ? (
+        </Card>
+      ) : loadError ? (
+        <Card>
           <LoadError message="Couldn't load the bookings." onRetry={load} />
-        ) : filtered.length === 0 ? (
+        </Card>
+      ) : filtered.length === 0 ? (
+        <Card>
           <EmptyState
             title="No bookings found"
             description="Try adjusting your search or filters, or create a new booking."
@@ -318,160 +313,60 @@ export default function Bookings() {
               </Link>
             }
           />
-        ) : (
-          <>
-            {/* Desktop / tablet: a short, easy-to-scan table. Less-used actions live in the "More" menu. */}
-            <div className="hidden xl:block">
-              <Table>
-                <THead>
-                  <TR>
-                    {selecting && (
-                      <TH className="w-10">
-                        <input
-                          type="checkbox"
-                          checked={allOnPageSelected}
-                          onChange={toggleSelectPage}
-                          aria-label="Select all bookings on this page"
-                          className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                        />
-                      </TH>
-                    )}
-                    <TH className="px-3">Guest</TH>
-                    <TH className="px-3">Room and dates</TH>
-                    <TH className="px-3">Payment</TH>
-                    <TH className="px-3 text-right">Actions</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {paginated.map((b) => (
-                    <TR key={b.id} className={selectedIds.has(b.id) ? "bg-brand-50/60" : undefined}>
-                      {selecting && (
-                        <TD className="px-3">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(b.id)}
-                            onChange={() => toggleSelectOne(b.id)}
-                            aria-label={`Select booking ${b.booking_number}`}
-                            className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                          />
-                        </TD>
-                      )}
-                      <TD className="px-3">
-                        <div className="mb-0.5 flex items-center gap-2">
-                          <p className="font-medium text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
-                          <Badge tone={bookingStatusTone(b.booking_status)} className="capitalize">
-                            {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">
-                          {b.booking_number}
-                          {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
-                        </p>
-                      </TD>
-                      <TD className="px-3">
-                        <p className="font-medium text-slate-800 dark:text-slate-200">Room {b.room?.room_number ?? "—"}</p>
-                        <p className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-                          {formatDate(b.check_in)} to {formatDate(b.check_out)} · {b.nights} {b.nights === 1 ? "night" : "nights"}
-                        </p>
-                      </TD>
-                      <TD className="px-3">
-                        <PaymentSummary b={b} />
-                      </TD>
-                      <TD className="px-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <NextStepButton step={nextStep(b)} />
-                          <Button size="sm" variant="outline" onClick={() => setViewing(b)}>
-                            View
-                          </Button>
-                          <RowMenu items={menuItems(b)} />
-                        </div>
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-
-            {/* Mobile: one simple card per booking */}
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
-              {paginated.map((b) => (
-                <div key={b.id} className={cn("space-y-3 p-4", selectedIds.has(b.id) && "bg-brand-50/60")}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      {selecting && (
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(b.id)}
-                          onChange={() => toggleSelectOne(b.id)}
-                          aria-label={`Select booking ${b.booking_number}`}
-                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 dark:text-brand-400 focus:ring-brand-400 dark:border-slate-600 dark:bg-slate-800"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{b.guest?.full_name}</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500">
-                          {b.booking_number}
-                          {b.guest?.phone ? ` · ${b.guest.phone}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <Badge tone={bookingStatusTone(b.booking_status)} className="w-fit shrink-0 capitalize">
-                      {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
-                    </Badge>
-                  </div>
-
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
-                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} to {formatDate(b.check_out)} · {b.nights} {b.nights === 1 ? "night" : "nights"}
-                  </p>
-
-                  <PaymentSummary b={b} />
-
-                  <div className="flex items-center gap-2">
-                    <NextStepButton step={nextStep(b)} className="min-w-0 flex-1" />
-                    <Button size="sm" variant="outline" className={nextStep(b) ? undefined : "flex-1"} onClick={() => setViewing(b)}>
-                      View
-                    </Button>
-                    <RowMenu items={menuItems(b)} />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {bookings.length >= fetchLimit && (
-              <div className="flex flex-col items-center gap-1 border-t border-slate-100 px-4 py-3 text-center dark:border-slate-800">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Showing the latest {bookings.length} bookings. Older bookings (including in search) appear after loading more.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={loadingMore}
-                  onClick={() => {
-                    setLoadingMore(true);
-                    setFetchLimit((n) => n + PAGE_FETCH);
-                  }}
-                >
-                  Load more bookings
+        </Card>
+      ) : (
+        <>
+          <BookingCardGrid>
+            {paginated.map((b) => (
+              <BookingCard
+                key={b.id}
+                booking={b}
+                onOpen={() => setViewing(b)}
+                select={selecting ? { checked: selectedIds.has(b.id), onChange: () => toggleSelectOne(b.id) } : undefined}
+              >
+                <NextStepButton step={nextStep(b)} className="min-w-0 flex-1" />
+                <Button size="sm" variant="outline" className={nextStep(b) ? "max-[359px]:hidden" : "flex-1"} onClick={() => setViewing(b)}>
+                  View
                 </Button>
-              </div>
-            )}
+                <RowMenu items={menuItems(b)} />
+              </BookingCard>
+            ))}
+          </BookingCardGrid>
 
-            <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  Previous
-                </Button>
-                <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Next
-                </Button>
-              </div>
+          {bookings.length >= fetchLimit && (
+            <div className="flex flex-col items-center gap-1 px-4 py-3 text-center">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Showing the latest {bookings.length} bookings. Older bookings (including in search) appear after loading more.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={loadingMore}
+                onClick={() => {
+                  setLoadingMore(true);
+                  setFetchLimit((n) => n + PAGE_FETCH);
+                }}
+              >
+                Load more bookings
+              </Button>
             </div>
-          </>
-        )}
-      </Card>
+          )}
+
+          <div className="flex items-center justify-between px-1 text-sm text-slate-500 dark:text-slate-400">
+            <span>
+              Page {page} of {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                Previous
+              </Button>
+              <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                Next
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
 
       <BookingDetailDialog
         booking={viewing}
@@ -514,32 +409,32 @@ function NextStepButton({ step, className }: { step: MenuItem | null; className?
   if (!step) return null;
   const Icon = step.icon;
   return (
-    <Button size="sm" className={className} onClick={step.onClick}>
+    <Button size="sm" variant="soft" className={className} onClick={step.onClick}>
       <Icon className="h-4 w-4" /> {step.label}
     </Button>
   );
 }
 
-function PaymentSummary({ b }: { b: BookingWithRelations }) {
-  const due = bookingBalance(b);
-  const kept = Number(b.advance_paid);
-  if (isCalledOff(b))
-    return (
-      <div>
-        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">{kept > 0 ? `Kept ${formatExact(kept)}` : "Nothing owed"}</p>
-        <p className="text-xs text-slate-400 dark:text-slate-500">No balance due</p>
-      </div>
-    );
+function RoundButton({
+  label,
+  icon: Icon,
+  active,
+  className,
+  ...props
+}: { label: string; icon: React.ComponentType<{ className?: string }>; active?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <div>
-      {due > 0 ? (
-        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">Due {formatExact(due)}</p>
-      ) : (
-        <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Paid in full</p>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "flex h-12 w-12 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 dark:focus-visible:ring-brand-400",
+        active ? "bg-brand-500 text-white" : "bg-white text-slate-900 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
+        className
       )}
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        Total {formatExact(b.total_amount)} · Paid {formatExact(b.advance_paid)}
-      </p>
-    </div>
+      {...props}
+    >
+      <Icon className="h-5 w-5" />
+    </button>
   );
 }

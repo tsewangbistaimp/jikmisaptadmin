@@ -29,6 +29,7 @@ const ServiceRequests = lazyWithRetry(() => import("@/pages/ServiceRequests"));
 const AiChats = lazyWithRetry(() => import("@/pages/AiChats"));
 const AiSettings = lazyWithRetry(() => import("@/pages/AiSettings"));
 const UsersSettings = lazyWithRetry(() => import("@/pages/settings/Users"));
+const More = lazyWithRetry(() => import("@/pages/More"));
 const NotFound = lazyWithRetry(() => import("@/pages/NotFound"));
 
 function App() {
@@ -56,6 +57,7 @@ function App() {
             <Route path="/documents" element={<Documents />} />
             <Route path="/service-requests" element={<ServiceRequests />} />
             <Route path="/ai-chats" element={<AiChats />} />
+            <Route path="/more" element={<More />} />
 
             <Route element={<AdminRoute />}>
               <Route path="/settings/users" element={<UsersSettings />} />

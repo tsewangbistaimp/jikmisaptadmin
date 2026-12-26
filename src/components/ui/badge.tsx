@@ -5,11 +5,11 @@ type BadgeTone = "slate" | "green" | "amber" | "red" | "blue" | "violet" | "gold
 
 const toneClasses: Record<BadgeTone, string> = {
   slate: "bg-slate-100 text-slate-600 before:bg-slate-400 dark:bg-slate-800 dark:text-slate-300",
-  green: "bg-green-50 text-green-700 before:bg-green-500",
+  green: "bg-green-50 text-green-700 before:bg-green-500 dark:before:bg-green-400",
   amber: "bg-amber-50 text-amber-700 before:bg-amber-500 dark:before:bg-amber-400",
   red: "bg-red-50 text-red-700 before:bg-red-500 dark:before:bg-red-400",
-  blue: "bg-blue-50 text-blue-700 before:bg-blue-500",
-  violet: "bg-violet-50 text-violet-700 before:bg-violet-500",
+  blue: "bg-blue-50 text-blue-700 before:bg-blue-500 dark:before:bg-blue-400",
+  violet: "bg-violet-50 text-violet-700 before:bg-violet-500 dark:before:bg-violet-400",
   // Premium-tier accents (VIP guests, featured rooms, etc.) — distinct from
   // the semantic tones above, which stay tied to status meaning.
   gold: "bg-brand-50 text-brand-700 before:bg-brand-500",

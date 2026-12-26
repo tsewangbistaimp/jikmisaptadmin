@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Plus, BookOpen } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { Card, RowIcon } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons } from "@/components/ui/choice";
@@ -105,7 +105,7 @@ export default function AiKnowledge() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Knowledge</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">AI Knowledge</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Facts the AI may tell guests, like check-in time and Wi-Fi
           </p>
@@ -154,11 +154,12 @@ export default function AiKnowledge() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 px-4 xl:hidden">
               {items.map((item) => (
-                <div key={item.id} className="flex items-start justify-between gap-3 p-4">
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{item.title}</p>
+                <div key={item.id} className="flex items-start gap-3 py-4">
+                  <RowIcon icon={BookOpen} />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-bold text-slate-900 dark:text-slate-100">{item.title}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{categoryLabel(item.category)}</p>
                     <div className="flex flex-wrap gap-1">{badges(item)}</div>
                   </div>
