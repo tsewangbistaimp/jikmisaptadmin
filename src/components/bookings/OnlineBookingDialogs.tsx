@@ -21,13 +21,15 @@ import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/inpu
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
+import { DetailCard, DetailColumns, DetailLine, DetailScreen } from "@/components/ui/detail";
+import { BookingGuestCard, MoneyCard, StayCard, ThemeButton } from "@/components/bookings/BookingDetailCards";
 import { supabase } from "@/lib/supabase";
 import { StayPriceChange } from "@/components/bookings/StayPriceChange";
 import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
-import { advanceAmount, bookingBalance, paymentBadge, readAmount } from "@/lib/money";
+import { advanceAmount, bookingBalance, readAmount } from "@/lib/money";
 import { formatCurrency, formatExact, formatDate, formatDateTime, nightsBetween, nightsText, todayISO, addDaysISO } from "@/lib/utils";
-import { BOOKING_SOURCE_LABELS, PRICING_METHOD_LABELS, REJECTION_REASON_PRESETS, PAYMENT_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
-import { bookingStatusTone, notificationStatusTone } from "@/lib/badge-tones";
+import { PRICING_METHOD_LABELS, REJECTION_REASON_PRESETS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { notificationStatusTone } from "@/lib/badge-tones";
 import { sendNotification, retryNotification, getPendingNotificationsForBooking } from "@/lib/notifications/NotificationService";
 import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
 import type { BookingWithRelations, Room, NotificationLog, PaymentMethod } from "@/lib/database.types";
@@ -98,15 +100,6 @@ export function NotificationStatusBadge({ status }: { status: NotificationLog["s
     <Badge tone={notificationStatusTone(status)} className="w-fit">
       {label}
     </Badge>
-  );
-}
-
-function Info({ label, value }: { label: string; value?: React.ReactNode }) {
-  return (
-    <div>
-      <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
-      <p className="font-medium text-slate-800 dark:text-slate-200">{value ?? "—"}</p>
-    </div>
   );
 }
 
@@ -227,110 +220,95 @@ export function OnlineBookingDetailDialog({
   const isPaymentReview = booking.booking_status === "payment_under_review";
 
   return (
-    <Dialog open={!!booking} onClose={onClose} title={booking.booking_number} description="Online booking request" className="max-w-lg">
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={bookingStatusTone(booking.booking_status)}>
-            {BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status}
-          </Badge>
-          <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
-        </div>
+    <DetailScreen open={!!booking} onClose={onClose} eyebrow="Online booking request" title={booking.booking_number} wide actions={<ThemeButton />}>
+      <DetailColumns
+        left={
+          <>
+            <StayCard booking={booking}>
+              {booking.booking_status === "rejected" && booking.rejection_reason && (
+                <div className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:bg-red-500/10">
+                  <p className="text-[13px] font-semibold">Why it was rejected</p>
+                  <p className="mt-0.5">{booking.rejection_reason}</p>
+                  {booking.rejected_by_name && <p className="mt-1 text-xs text-red-500 dark:text-red-400">Rejected by {booking.rejected_by_name}</p>}
+                </div>
+              )}
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <Info label="Guest" value={booking.guest?.full_name} />
-          <Info label="Phone" value={booking.guest?.phone ?? "—"} />
-          <Info label="Room" value={`${booking.room?.room_number} · ${booking.room?.room_type}`} />
-          <Info label="Total" value={formatExact(booking.total_amount)} />
-          <Info label="Check-in" value={formatDate(booking.check_in)} />
-          <Info label="Check-out" value={formatDate(booking.check_out)} />
-        </div>
+              {booking.booking_status === "confirmed" && booking.approved_at && (
+                <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Approved {formatDate(booking.approved_at)}
+                  {booking.approved_by_name && ` by ${booking.approved_by_name}`}
+                </p>
+              )}
 
-        {(booking.payment_verified_at || booking.payment_screenshot_path) && (
-          <div className="space-y-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-500/10">
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700">
-              <Wallet className="h-3.5 w-3.5" /> Payment check
-            </p>
-            {booking.payment_verified_at && (
-              <p className="text-xs text-emerald-700">
-                Payment checked {formatDateTime(booking.payment_verified_at)}
-                {booking.payment_verified_by_name && ` by ${booking.payment_verified_by_name}`}
-              </p>
+              {isPending && (
+                <div className="space-y-2">
+                  <Button className="w-full" onClick={() => onApprove(booking)}>
+                    <CheckCircle2 className="h-5 w-5" /> Approve
+                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => onModify(booking)}>
+                      <Pencil className="h-4 w-4" /> Change room or dates
+                    </Button>
+                    <Button variant="destructive" size="sm" className="max-[359px]:flex-1" onClick={() => onReject(booking)}>
+                      <XCircle className="h-4 w-4" /> Reject
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {isPaymentReview && (
+                <Button className="w-full" onClick={() => onReviewPayment(booking)}>
+                  <Wallet className="h-4 w-4" /> Check payment
+                </Button>
+              )}
+            </StayCard>
+
+            <BookingGuestCard booking={booking}>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Website requests come without an ID photo.</p>
+            </BookingGuestCard>
+          </>
+        }
+        right={
+          <>
+            <MoneyCard booking={booking}>
+              <DetailLine label="Price type" value={booking.pricing_method ? PRICING_METHOD_LABELS[booking.pricing_method] : "—"} />
+              {(booking.payment_verified_at || booking.payment_screenshot_path) && (
+                <div className="space-y-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-500/10">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700">
+                    <Wallet className="h-3.5 w-3.5" /> Payment check
+                  </p>
+                  {booking.payment_verified_at && (
+                    <p className="text-xs text-emerald-700">
+                      Payment checked {formatDateTime(booking.payment_verified_at)}
+                      {booking.payment_verified_by_name && ` by ${booking.payment_verified_by_name}`}
+                    </p>
+                  )}
+                </div>
+              )}
+            </MoneyCard>
+
+            {booking.notes && (
+              <DetailCard title="Notes from the guest">
+                <p className="whitespace-pre-line break-words text-[15px] text-slate-700 dark:text-slate-300">{booking.notes}</p>
+              </DetailCard>
             )}
-          </div>
-        )}
 
-        {booking.admin_notes && (
-          <div>
-            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-              <StickyNote className="h-3 w-3" /> Staff notes
-            </p>
-            <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.admin_notes}</p>
-          </div>
-        )}
+            {booking.admin_notes && (
+              <DetailCard title="Staff notes">
+                <p className="whitespace-pre-line break-words text-[15px] text-slate-700 dark:text-slate-300">{booking.admin_notes}</p>
+              </DetailCard>
+            )}
 
-        {booking.notes && (
-          <div>
-            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes from the guest</p>
-            <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.notes}</p>
-          </div>
-        )}
-
-        {booking.booking_status === "rejected" && booking.rejection_reason && (
-          <div className="rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:bg-red-500/10">
-            <p className="text-[13px] font-semibold">Why it was rejected</p>
-            <p className="mt-0.5">{booking.rejection_reason}</p>
-            {booking.rejected_by_name && <p className="mt-1 text-xs text-red-500 dark:text-red-400">Rejected by {booking.rejected_by_name}</p>}
-          </div>
-        )}
-
-        {booking.booking_status === "confirmed" && booking.approved_at && (
-          <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Approved {formatDate(booking.approved_at)}
-            {booking.approved_by_name && ` by ${booking.approved_by_name}`}
-          </p>
-        )}
-
-        <MoreSection title="More details" hint="Guests, price type, email check, messages" icon={IdCard}>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <Info label="Guests" value={String(booking.guest_count)} />
-              <Info label="Nights" value={String(booking.nights)} />
-              <Info label="Price type" value={booking.pricing_method ? PRICING_METHOD_LABELS[booking.pricing_method] : "—"} />
-              <Info label="Booked through" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
-              {booking.guest?.nationality && <Info label="Nationality" value={booking.guest.nationality} />}
-              {booking.guest?.passport_number && <Info label="Passport / ID" value={booking.guest.passport_number} />}
-            </div>
-            <VerificationStatus booking={booking} />
-            <p className="text-xs text-slate-500 dark:text-slate-400">Website requests come without an ID photo.</p>
-            {booking.booking_status !== "pending_approval" && <NotificationHistorySection bookingId={booking.id} />}
-          </div>
-        </MoreSection>
-
-        {isPending && (
-          <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <Button className="w-full" onClick={() => onApprove(booking)}>
-              <CheckCircle2 className="h-5 w-5" /> Approve
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1" onClick={() => onModify(booking)}>
-                <Pencil className="h-4 w-4" /> Change room or dates
-              </Button>
-              <Button variant="destructive" size="sm" onClick={() => onReject(booking)}>
-                <XCircle className="h-4 w-4" /> Reject
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {isPaymentReview && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <Button size="sm" onClick={() => onReviewPayment(booking)}>
-              <Wallet className="h-3.5 w-3.5" /> Check payment
-            </Button>
-          </div>
-        )}
-      </div>
-    </Dialog>
+            <MoreSection className="bg-white dark:bg-slate-900" title="More details" hint="Email check, messages sent" icon={IdCard}>
+              <div className="space-y-4">
+                <VerificationStatus booking={booking} />
+                {booking.booking_status !== "pending_approval" && <NotificationHistorySection bookingId={booking.id} />}
+              </div>
+            </MoreSection>
+          </>
+        }
+      />
+    </DetailScreen>
   );
 }
 

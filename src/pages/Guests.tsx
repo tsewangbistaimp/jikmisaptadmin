@@ -1,21 +1,22 @@
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Phone, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy, ClipboardList, CreditCard, FileText } from "lucide-react";
+import { Phone, Pencil, Plus, Globe, IdCard, Image as ImageIcon, ImagePlus, Loader2, Receipt, KeyRound, Eye, EyeOff, Copy, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Label, SearchField, Textarea, FieldError } from "@/components/ui/input";
-import { EmptyState, PageLoader } from "@/components/ui/misc";
+import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
+import { DetailCard, DetailColumns, DetailScreen, RoundButton } from "@/components/ui/detail";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { MoreSection, SectionTiles } from "@/components/ui/choice";
+import { MoreSection } from "@/components/ui/choice";
 import { usePageSearch } from "@/components/layout/page-search";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { InvoiceDialog } from "@/components/bookings/BookingDialogs";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDate, formatDateTime, formatExact, nightsText } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, nightsText, cn } from "@/lib/utils";
 import { amountToCollect, bookingBalance, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
 import { fetchAll } from "@/lib/fetch-all";
 import { bookingStatusTone } from "@/lib/badge-tones";
@@ -189,35 +190,29 @@ function GuestProfileDialog({
 }) {
   const [bookings, setBookings] = React.useState<(Booking & { room: Room })[]>([]);
   const [transactions, setTransactions] = React.useState<Transaction[]>([]);
-  const [loading, setLoading] = React.useState(false);
+  // "ready" only when both lists are here: never show a wrong balance.
+  const [status, setStatus] = React.useState<"loading" | "failed" | "ready">("loading");
+  const [attempt, setAttempt] = React.useState(0);
   const [idPhotoUrl, setIdPhotoUrl] = React.useState<string | null>(null);
-  const [part, setPart] = React.useState<"details" | "bookings" | "payments">("details");
-
-  React.useEffect(() => setPart("details"), [guest?.id]);
+  const guestId = guest?.id;
 
   React.useEffect(() => {
-    if (!guest) return;
-    setLoading(true);
-    supabase
-      .from("bookings")
-      .select("*, room:rooms(*)")
-      .eq("guest_id", guest.id)
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load this guest's bookings: " + error.message);
-        setBookings((data as (Booking & { room: Room })[]) ?? []);
-        setLoading(false);
-      });
-    supabase
-      .from("transactions")
-      .select("*")
-      .eq("guest_id", guest.id)
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (error) toast.error("Couldn't load this guest's transactions: " + error.message);
-        setTransactions((data as Transaction[]) ?? []);
-      });
-  }, [guest]);
+    setStatus("loading");
+    if (!guestId) return;
+    let stale = false;
+    Promise.all([
+      supabase.from("bookings").select("*, room:rooms(*)").eq("guest_id", guestId).order("created_at", { ascending: false }),
+      supabase.from("transactions").select("*").eq("guest_id", guestId).order("created_at", { ascending: false }),
+    ]).then(([b, t]) => {
+      if (stale) return;
+      setBookings((b.data as (Booking & { room: Room })[]) ?? []);
+      setTransactions((t.data as Transaction[]) ?? []);
+      setStatus(b.error || t.error ? "failed" : "ready");
+    });
+    return () => {
+      stale = true;
+    };
+  }, [guestId, attempt]);
 
   // Show the guest ID photo the receptionist captured during booking, the
   // same way it's shown on the booking detail view — signed URL, since the
@@ -331,139 +326,200 @@ function GuestProfileDialog({
     });
   };
 
+  const ready = status === "ready";
+  const phone = guest.phone?.trim();
+  const edit = () => onEdit(guest);
+
   return (
-    <Dialog open={!!guest} onClose={onClose} title={guest.full_name} description={guest.phone ?? undefined} className="max-w-lg">
-      <div className="space-y-5">
-        <SectionTiles
-          inset
-          label="Guest parts"
-          tiles={[
-            { value: "details", label: "Details", icon: User },
-            { value: "bookings", label: "Bookings", icon: ClipboardList },
-            { value: "payments", label: "Payments", icon: CreditCard },
-          ]}
-          value={part}
-          onChange={setPart}
-        />
-
-        {part === "details" && (
+    <DetailScreen open={!!guest} onClose={onClose} title="Guest" wide actions={<RoundButton label="Edit guest" icon={Pencil} onClick={edit} />}>
+      <DetailColumns
+        left={
           <>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <Info label="Phone" value={guest.phone ?? "—"} />
-            <Info label="Guests" value={String(guest.guest_count)} />
-            <Info label="Nationality" value={guest.nationality ?? "—"} />
-            <Info label="Passport / ID" value={guest.passport_number ?? "—"} />
-          </div>
-            <div>
-              <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                <IdCard className="h-3.5 w-3.5" /> Guest ID Photo
-              </p>
-              {idPhotoUrl ? (
-                <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-                  <img src={idPhotoUrl} alt="Guest ID" className="h-24 w-24 rounded-lg object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
-                </a>
-              ) : (
-                <p className="text-sm text-slate-400 dark:text-slate-500">No ID photo on file</p>
-              )}
-            </div>
-            <DoorPassword value={guest.door_password} />
-            {guest.notes && (
+            <DetailCard className="text-center">
+              <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-brand-500 text-4xl font-bold text-white dark:bg-brand-400 dark:text-navy-900">
+                {Array.from(guest.full_name.trim() || "Guest")[0].toUpperCase()}
+              </span>
               <div>
-                <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
-                <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{guest.notes}</p>
-              </div>
-            )}
-            <Button size="sm" variant="outline" className="w-full" onClick={() => onEdit(guest)}>
-              <Pencil className="h-4 w-4" /> Edit guest
-            </Button>
-          </>
-        )}
-
-        {part === "bookings" && (
-          <>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <StatBox label="Visits" value={String(totalVisits)} />
-              <StatBox label="Staying now" value={current ? current.booking_number : "No"} />
-            </div>
-            {loading ? (
-              <PageLoader />
-            ) : bookings.length === 0 ? (
-              <EmptyState title="No bookings yet" icon={<User className="h-5 w-5" />} />
-            ) : (
-              <ul className="space-y-2">
-                {bookings.map((b) => (
-                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-800 dark:text-slate-200">
-                        {b.booking_number} · Room {b.room?.room_number}
-                      </p>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">
-                        {formatDate(b.check_in)} to {formatDate(b.check_out)} · {nightsText(b.nights)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge tone={bookingStatusTone(b.booking_status)} >
-                        {BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}
-                      </Badge>
-                      <Button size="sm" variant="outline" onClick={() => onInvoice({ ...b, guest } as BookingWithRelations)}>
-                        <Receipt className="h-4 w-4" /> Invoice
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-
-        {part === "payments" && (
-          <>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <StatBox label="Paid in total" value={formatCurrency(totalSpending)} />
-              <StatBox label="Still to pay" value={formatExact(outstanding)} />
-              {unpaidLeft > 0 && <StatBox label="Unpaid after check-out" value={formatExact(unpaidLeft)} />}
-              {totalRefunded > 0 && <StatBox label="Given back" value={formatCurrency(totalRefunded)} />}
-            </div>
-            <ExportMenu label="Download statement" onCsv={exportStatementCsv} onExcel={exportStatementExcel} onPdf={exportStatementPdf} />
-            {payments.length === 0 ? (
-              <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {payments.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                    <div>
-                      <p className="font-medium capitalize text-slate-800 dark:text-slate-200">
-                        {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
-                      </p>
-                      <p className="text-xs text-slate-400 dark:text-slate-500">{formatDateTime(t.created_at)}</p>
-                    </div>
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(t.amount)}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {refunds.length > 0 && (
-              <div>
-                <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                  <Undo2 className="h-3.5 w-3.5" /> Refunds
+                <p className="break-words text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{guest.full_name}</p>
+                <p className="text-[15px] text-slate-500 dark:text-slate-400">
+                  {[guest.nationality, `${guest.guest_count} ${guest.guest_count === 1 ? "guest" : "guests"}`].filter(Boolean).join(" · ")}
                 </p>
-                <ul className="space-y-1.5">
-                  {refunds.map((t) => (
-                    <li key={t.id} className="flex items-center justify-between rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-sm">
-                      <div>
-                        <p className="font-medium text-rose-700 dark:text-rose-400">{PAYMENT_METHOD_LABELS[t.payment_method]}</p>
-                        <p className="text-xs text-rose-600 dark:text-rose-400">{formatDateTime(t.created_at)}</p>
-                      </div>
-                      <p className="font-semibold text-rose-600 dark:text-rose-400">−{formatCurrency(t.amount)}</p>
-                    </li>
-                  ))}
-                </ul>
+              </div>
+              <div className={cn("grid gap-2.5 text-left", phone && "grid-cols-2")}>
+                {phone && (
+                  <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className={buttonVariants()}>
+                    <Phone className="h-5 w-5" /> Call
+                  </a>
+                )}
+                <ExportMenu label="Statement" block disabled={!ready} onCsv={exportStatementCsv} onExcel={exportStatementExcel} onPdf={exportStatementPdf} />
+              </div>
+            </DetailCard>
+
+            {status === "failed" ? (
+              <DetailCard>
+                <LoadError message="Couldn't load this guest's bookings and payments." onRetry={() => setAttempt((n) => n + 1)} />
+              </DetailCard>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <StatBox label="Total spent" value={ready ? formatCurrency(totalSpending) : "…"} />
+                <StatBox
+                  label="Balance due"
+                  value={ready ? formatExact(outstanding) : "…"}
+                  tone={!ready ? undefined : outstanding > 0 ? "due" : "paid"}
+                  hint={ready && outstanding === 0 && unpaidLeft === 0 && totalVisits > 0 ? "Fully paid" : undefined}
+                />
+                <StatBox label="Visits" value={ready ? String(totalVisits) : "…"} />
+                <StatBox label="Staying now" value={ready ? (current ? "Yes" : "No") : "…"} hint={ready ? current?.booking_number : undefined} />
+                {ready && unpaidLeft > 0 && <StatBox label="Unpaid after check-out" value={formatExact(unpaidLeft)} tone="due" />}
+                {ready && totalRefunded > 0 && <StatBox label="Given back" value={formatCurrency(totalRefunded)} />}
               </div>
             )}
           </>
-        )}
+        }
+        right={
+          <>
+            <DetailCard title="Contact">
+              <div className="space-y-4">
+                <ContactRow icon={Phone} label="Phone" value={phone} onAdd={edit} />
+                <ContactRow icon={Globe} label="Nationality" value={guest.nationality} onAdd={edit} />
+                <ContactRow icon={IdCard} label="Passport or ID" value={guest.passport_number} onAdd={edit} />
+                <DoorPassword value={guest.door_password} onAdd={edit} />
+                <ContactRow
+                  icon={ImageIcon}
+                  label="ID photo"
+                  value={guest.id_document_path && "Photo saved"}
+                  onAdd={edit}
+                  trailing={
+                    idPhotoUrl && (
+                      <a href={idPhotoUrl} target="_blank" rel="noreferrer" aria-label="Open ID photo" className="shrink-0">
+                        <img src={idPhotoUrl} alt="Guest ID" className="h-14 w-14 rounded-xl object-cover ring-1 ring-slate-200 hover:opacity-90 dark:ring-slate-700" />
+                      </a>
+                    )
+                  }
+                />
+              </div>
+            </DetailCard>
+
+            {guest.notes && (
+              <DetailCard title="Notes">
+                <p className="whitespace-pre-line break-words text-[15px] text-slate-700 dark:text-slate-300">{guest.notes}</p>
+              </DetailCard>
+            )}
+
+            {status === "loading" ? (
+              <DetailCard title="Bookings">
+                <PageLoader rows={3} />
+              </DetailCard>
+            ) : ready ? (
+              <>
+                <DetailCard title="Bookings">
+                  {bookings.length === 0 ? (
+                    <p className="text-[15px] text-slate-500 dark:text-slate-400">No bookings yet.</p>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {bookings.map((b) => (
+                        <li key={b.id} className="space-y-2.5 py-3.5 first:pt-0 last:pb-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="break-words text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                                {b.booking_number} · Room {b.room?.room_number}
+                              </p>
+                              <p className="text-sm text-slate-500 dark:text-slate-400">
+                                {formatDate(b.check_in)} to {formatDate(b.check_out)} · {nightsText(b.nights)}
+                              </p>
+                            </div>
+                            <Badge tone={bookingStatusTone(b.booking_status)}>{BOOKING_STATUS_LABELS[b.booking_status] ?? b.booking_status}</Badge>
+                          </div>
+                          <div className="flex gap-2">
+                            <Link to={`/bookings?highlight=${b.id}`} className={buttonVariants({ size: "sm", variant: "soft" })}>
+                              Open booking
+                            </Link>
+                            <Button size="sm" variant="outline" onClick={() => onInvoice({ ...b, guest } as BookingWithRelations)}>
+                              <Receipt className="h-4 w-4" /> Invoice
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </DetailCard>
+
+                <DetailCard title="Payments">
+                  {payments.length === 0 ? (
+                    <p className="text-[15px] text-slate-500 dark:text-slate-400">No payments recorded yet.</p>
+                  ) : (
+                    <ul className="space-y-3">
+                      {payments.map((t) => (
+                        <PaymentRow key={t.id} transaction={t} title={`${t.transaction_type} · ${PAYMENT_METHOD_LABELS[t.payment_method]}`} />
+                      ))}
+                    </ul>
+                  )}
+                </DetailCard>
+
+                {refunds.length > 0 && (
+                  <DetailCard title="Refunds">
+                    <ul className="space-y-3">
+                      {refunds.map((t) => (
+                        <PaymentRow key={t.id} transaction={t} title={PAYMENT_METHOD_LABELS[t.payment_method]} refund />
+                      ))}
+                    </ul>
+                  </DetailCard>
+                )}
+              </>
+            ) : null}
+          </>
+        }
+      />
+    </DetailScreen>
+  );
+}
+
+function PaymentRow({ transaction: t, title, refund }: { transaction: Transaction; title: string; refund?: boolean }) {
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[15px] font-bold capitalize text-slate-900 dark:text-slate-100">{title}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{formatDateTime(t.created_at)}</p>
       </div>
-    </Dialog>
+      <p className={cn("shrink-0 text-[15px] font-bold", refund ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100")}>
+        {refund && "−"}
+        {formatCurrency(t.amount)}
+      </p>
+    </li>
+  );
+}
+
+/** One line of the Contact card. Without a value it offers to add one. */
+function ContactRow({
+  icon: Icon,
+  label,
+  value,
+  trailing,
+  onAdd,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value?: string | null;
+  trailing?: React.ReactNode;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-3.5">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 dark:text-brand-400">
+        <Icon className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-slate-500 dark:text-slate-400">{label}</p>
+        <p className={cn("break-words text-[15px]", value ? "font-bold text-slate-900 dark:text-slate-100" : "text-slate-500 dark:text-slate-400")}>{value || "Not given"}</p>
+      </div>
+      {value ? (
+        trailing
+      ) : (
+        <Button size="sm" variant="soft" className="shrink-0" aria-label={`Add ${label}`} onClick={onAdd}>
+          <Plus className="h-4 w-4" /> Add
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -681,7 +737,7 @@ function GuestEditDialog({
 
 // Door password on the guest profile: hidden as dots until staff press the
 // eye button, so it isn't readable by anyone glancing at the screen.
-function DoorPassword({ value }: { value: string | null }) {
+function DoorPassword({ value, onAdd }: { value: string | null; onAdd: () => void }) {
   const [shown, setShown] = React.useState(false);
 
   React.useEffect(() => setShown(false), [value]);
@@ -697,53 +753,47 @@ function DoorPassword({ value }: { value: string | null }) {
   };
 
   return (
-    <div>
-      <p className="mb-2 flex items-center gap-1 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-        <KeyRound className="h-3.5 w-3.5" /> Door Password
-      </p>
-      {value ? (
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-slate-50 px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-slate-900 dark:bg-slate-800 dark:text-slate-100">
-            {shown ? value : "•".repeat(Math.min(value.length, 8))}
-          </span>
-          <button
-            type="button"
-            title={shown ? "Hide password" : "Show password"}
-            onClick={() => setShown((s) => !s)}
-            className="text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
-          >
-            {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            title="Copy password"
-            onClick={copy}
-            className="text-slate-400 hover:text-brand-600 dark:text-slate-500 dark:hover:text-brand-400"
-          >
-            <Copy className="h-4 w-4" />
-          </button>
+    <ContactRow
+      icon={KeyRound}
+      label="Door password"
+      value={value && (shown ? value : "•".repeat(Math.min(value.length, 8)))}
+      onAdd={onAdd}
+      trailing={
+        <div className="flex shrink-0 gap-1">
+          {[
+            { label: shown ? "Hide password" : "Show password", icon: shown ? EyeOff : Eye, onClick: () => setShown((s) => !s) },
+            { label: "Copy password", icon: Copy, onClick: copy },
+          ].map(({ label, icon: Icon, onClick }) => (
+            <button
+              key={label}
+              type="button"
+              title={label}
+              aria-label={label}
+              onClick={onClick}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              <Icon className="h-5 w-5" />
+            </button>
+          ))}
         </div>
-      ) : (
-        <p className="text-sm text-slate-400 dark:text-slate-500">No door password saved. Use Edit Guest to add one.</p>
-      )}
-    </div>
+      }
+    />
   );
 }
 
-function StatBox({ label, value }: { label: string; value: string }) {
+function StatBox({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "due" | "paid" }) {
   return (
-    <div className="rounded-xl bg-slate-50 dark:bg-slate-800 px-3 py-2.5">
-      <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
-      <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
-      <p className="font-medium text-slate-800 dark:text-slate-200">{value}</p>
+    <div className="min-w-0 rounded-3xl border border-transparent bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-sm text-slate-500 dark:text-slate-400">{label}</p>
+      <p
+        className={cn(
+          "break-words text-xl font-extrabold tracking-[-0.03em]",
+          tone === "due" ? "text-red-600 dark:text-red-400" : tone === "paid" ? "text-green-700 dark:text-green-400" : "text-slate-900 dark:text-slate-100"
+        )}
+      >
+        {value}
+      </p>
+      {hint && <p className="text-[13px] text-slate-500 dark:text-slate-400">{hint}</p>}
     </div>
   );
 }

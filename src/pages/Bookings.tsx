@@ -4,12 +4,13 @@ import { toast } from "sonner";
 import { PlusCircle, Pencil, LogIn, LogOut, Trash2, Receipt, Download, ArrowUpDown, Wallet, Undo2, X, Ban, Share2, Globe, ListFilter, ListChecks, Moon, Sun } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { SearchField, Select } from "@/components/ui/input";
+import { RoundButton } from "@/components/ui/detail";
 import { Button } from "@/components/ui/button";
 import { FilterChips } from "@/components/ui/choice";
 import { RowMenu, type MenuItem } from "@/components/ui/row-menu";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { supabase } from "@/lib/supabase";
-import { todayISO, cn } from "@/lib/utils";
+import { todayISO } from "@/lib/utils";
 import { amountToCollect, bookingBalance, isLive, isRequest } from "@/lib/money";
 import { canCheckIn } from "@/lib/stays";
 import { fetchAll } from "@/lib/fetch-all";
@@ -383,6 +384,10 @@ export default function Bookings() {
           setViewing(null);
           setCheckingIn(b);
         }}
+        onEdit={(b) => {
+          setViewing(null);
+          setEditing(b);
+        }}
       />
       <EditBookingDialog booking={editing} onClose={() => setEditing(null)} onSaved={load} />
       <CheckInDialog booking={checkingIn} onClose={() => setCheckingIn(null)} onDone={load} />
@@ -412,29 +417,5 @@ function NextStepButton({ step, className }: { step: MenuItem | null; className?
     <Button size="sm" variant="soft" className={className} onClick={step.onClick}>
       <Icon className="h-4 w-4" /> {step.label}
     </Button>
-  );
-}
-
-function RoundButton({
-  label,
-  icon: Icon,
-  active,
-  className,
-  ...props
-}: { label: string; icon: React.ComponentType<{ className?: string }>; active?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cn(
-        "flex h-12 w-12 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 dark:focus-visible:ring-brand-400",
-        active ? "bg-brand-500 text-white" : "bg-white text-slate-900 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700",
-        className
-      )}
-      {...props}
-    >
-      <Icon className="h-5 w-5" />
-    </button>
   );
 }

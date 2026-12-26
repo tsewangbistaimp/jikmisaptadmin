@@ -15,19 +15,24 @@ export function ExportMenu({
   onExcel,
   onPdf,
   label = "Download",
+  block,
+  disabled,
 }: {
   onCsv?: () => void;
   onExcel?: () => void;
   onPdf?: () => void;
   label?: string;
+  /** A soft button as wide as the space around it. */
+  block?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
 
   return (
     <div className="relative">
-      <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>
-        <Download className="h-4 w-4" /> {label}
-        <ChevronDown className="h-3.5 w-3.5" />
+      <Button variant={block ? "soft" : "outline"} size={block ? "default" : "sm"} className={block ? "w-full px-3" : undefined} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+        <Download className="h-4 w-4 shrink-0" /> {label}
+        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
       </Button>
       <AnimatePresence>
         {open && (

@@ -1,14 +1,15 @@
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, DoorClosed, ImagePlus, Loader2, X } from "lucide-react";
+import { ChevronRight, DoorClosed, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons } from "@/components/ui/choice";
 import { RowActions } from "@/components/ui/row-menu";
+import { DetailCard, DetailColumns, DetailScreen, RoundButton } from "@/components/ui/detail";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
@@ -16,7 +17,7 @@ import { FreeDates } from "@/components/rooms/FreeDates";
 import { RoomCalendar } from "@/components/rooms/RoomCalendar";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
-import { formatCurrency, todayISO, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, todayISO, cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/fetch-all";
 import { LIVE_STATUSES } from "@/lib/money";
 import { freePeriods, occupiedRoomIds, roomStatusToday } from "@/lib/stays";
@@ -26,6 +27,7 @@ import { roomFormSchema, type RoomFormValues } from "@/lib/schemas";
 import type { Booking, Room } from "@/lib/database.types";
 
 type RoomStay = Pick<Booking, "id" | "room_id" | "check_in" | "check_out" | "booking_status">;
+type RoomBooking = Pick<Booking, "id" | "check_in" | "check_out"> & { guest: { full_name: string } | null };
 
 export default function Rooms() {
   const { isAdmin } = useAuth();
@@ -80,6 +82,13 @@ export default function Rooms() {
       return () => clearTimeout(t);
     }
   }, [searchParams]);
+
+  // Show the new details in the open room after it is edited.
+  React.useEffect(() => {
+    if (!viewing) return;
+    const fresh = rooms.find((x) => x.id === viewing.id);
+    if (fresh && fresh !== viewing) setViewing(fresh);
+  }, [rooms, viewing]);
 
   const occupied = React.useMemo(() => occupiedRoomIds(stays, today), [stays, today]);
 
@@ -164,7 +173,12 @@ export default function Rooms() {
         </div>
       )}
 
-      <RoomDetailDialog room={viewing} onClose={() => setViewing(null)} />
+      <RoomDetailDialog
+        room={viewing}
+        onClose={() => setViewing(null)}
+        onEdit={isAdmin ? setEditing : undefined}
+        onDelete={isAdmin ? setDeleting : undefined}
+      />
 
       <RoomFormDialog
         room={editing === "new" ? null : editing}
@@ -186,6 +200,7 @@ export default function Rooms() {
           if (error) toast.error(error.message);
           else {
             toast.success("Room deleted");
+            setViewing(null);
             load();
           }
           setDeleting(null);
@@ -207,67 +222,118 @@ function RoomStatusBadges({ saved, occupied }: { saved: Room["status"]; occupied
   );
 }
 
-function RoomDetailDialog({ room, onClose }: { room: Room | null; onClose: () => void }) {
-  const [bookings, setBookings] = React.useState<{ check_in: string; check_out: string }[]>([]);
+function RoomDetailDialog({
+  room,
+  onClose,
+  onEdit,
+  onDelete,
+}: {
+  room: Room | null;
+  onClose: () => void;
+  onEdit?: (room: Room) => void;
+  onDelete?: (room: Room) => void;
+}) {
+  const [bookings, setBookings] = React.useState<RoomBooking[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  const roomId = room?.id;
 
   React.useEffect(() => {
-    if (!room) return;
-    let stale = false;
     setLoading(true);
+    if (!roomId) return;
+    let stale = false;
     supabase
       .from("bookings")
-      .select("check_in, check_out")
-      .eq("room_id", room.id)
+      .select("id, check_in, check_out, guest:guests(full_name)")
+      .eq("room_id", roomId)
       .in("booking_status", [...LIVE_STATUSES])
       .order("check_in")
       .then(({ data, error }) => {
         if (stale) return;
-        if (error) toast.error("Couldn't load this room's booking calendar: " + error.message);
         setFailed(!!error);
-        setBookings((data as { check_in: string; check_out: string }[]) ?? []);
+        setBookings((data as unknown as RoomBooking[]) ?? []);
         setLoading(false);
       });
     return () => {
       stale = true;
     };
-  }, [room]);
+  }, [roomId, attempt]);
 
   if (!room) return null;
 
   const today = todayISO();
-
   const periods = freePeriods(bookings, today);
   const occupied = periods[0].from > today;
+  const upcoming = bookings.filter((b) => b.check_out > today);
 
   return (
-    <Dialog open={!!room} onClose={onClose} title={`Room ${room.room_number}`} description={room.room_type} className="max-w-md">
-      <div className="space-y-5">
-        {room.image_url && (
-          <img src={room.image_url} alt={`Room ${room.room_number}`} className="h-40 w-full rounded-xl object-cover" />
-        )}
-
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 dark:text-slate-500">Price a night</p>
-            <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(room.price)}</p>
-          </div>
-          {!loading && !failed && (
-            <div className="flex flex-wrap justify-end gap-1.5">
-              <RoomStatusBadges saved={room.status} occupied={occupied} />
-            </div>
-          )}
-        </div>
-
-        {!loading && !failed && <FreeDates periods={periods} today={today} savedStatus={room.status} />}
-
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Booked days</p>
-          {loading ? <PageLoader rows={3} /> : failed ? <EmptyState title="Couldn't load the bookings of this room" description="Close this and try again." /> : <RoomCalendar bookedRanges={bookings} />}
-        </div>
-      </div>
-    </Dialog>
+    <DetailScreen
+      open={!!room}
+      onClose={onClose}
+      title={`Room ${room.room_number}`}
+      wide
+      actions={
+        <>
+          {onEdit && <RoundButton label="Edit room" icon={Pencil} onClick={() => onEdit(room)} />}
+          {onDelete && <RoundButton label="Delete room" icon={Trash2} danger onClick={() => onDelete(room)} />}
+        </>
+      }
+    >
+      <DetailColumns
+        left={
+          <>
+            {room.image_url && <img src={room.image_url} alt={`Room ${room.room_number}`} className="aspect-[4/3] w-full rounded-3xl object-cover" />}
+            <DetailCard title={room.room_type} trailing={!loading && !failed && <RoomStatusBadges saved={room.status} occupied={occupied} />}>
+              <div>
+                <p className="text-sm text-slate-500 dark:text-slate-400">Price for one night</p>
+                <p className="text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-slate-900 dark:text-slate-100">{formatCurrency(room.price)}</p>
+              </div>
+            </DetailCard>
+          </>
+        }
+        right={
+          <DetailCard title="Booked days">
+            {loading ? (
+              <PageLoader rows={3} />
+            ) : failed ? (
+              <LoadError message="Couldn't load the bookings of this room." onRetry={() => setAttempt((n) => n + 1)} />
+            ) : (
+              <>
+                <FreeDates periods={periods} today={today} savedStatus={room.status} />
+                <RoomCalendar bookedRanges={bookings} />
+                {upcoming.length > 0 && (
+                  <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+                    {upcoming.map((b) => {
+                      const name = b.guest?.full_name?.trim() || "Guest";
+                      return (
+                        <li key={b.id}>
+                          <Link
+                            to={`/bookings?highlight=${b.id}`}
+                            className="flex items-center gap-3 rounded-2xl py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 dark:focus-visible:ring-brand-400"
+                          >
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-500 font-bold text-white dark:bg-brand-400 dark:text-navy-900">
+                              {Array.from(name)[0].toUpperCase()}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[15px] font-bold text-slate-900 dark:text-slate-100">{name}</span>
+                              <span className="block text-sm text-slate-500 dark:text-slate-400">
+                                {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                              </span>
+                            </span>
+                            <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 dark:text-slate-500" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            )}
+          </DetailCard>
+        }
+      />
+    </DetailScreen>
   );
 }
 

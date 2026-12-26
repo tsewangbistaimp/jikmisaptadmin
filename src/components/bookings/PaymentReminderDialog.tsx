@@ -64,7 +64,7 @@ export function buildReminderMessage(b: BookingWithRelations) {
 
 /** Turns a guest phone number into the digits-only international form that
  *  wa.me links need. Assumes Nepal (+977) when no country code is present. */
-function whatsappNumber(raw: string | null | undefined) {
+export function toWhatsAppNumber(raw: string | null | undefined) {
   if (!raw) return null;
   let d = raw.replace(/[^\d]/g, "");
   if (d.startsWith("00")) d = d.slice(2);
@@ -98,7 +98,7 @@ export function PaymentReminderDialog({ booking, onClose }: { booking: BookingWi
 
   if (!booking) return null;
 
-  const wa = whatsappNumber(booking.guest?.phone);
+  const wa = toWhatsAppNumber(booking.guest?.phone);
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const sendWhatsApp = () => {

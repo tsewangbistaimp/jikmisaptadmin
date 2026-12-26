@@ -1,21 +1,22 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban, LogIn, Info as InfoIcon, MessageCircle, Percent, StickyNote, ShoppingBag } from "lucide-react";
+import { Share2, Printer, Building2, Wallet, ShieldCheck, IdCard, ImagePlus, Loader2, Plus, Trash2, Undo2, CheckCircle2, User, DoorClosed, Download, Ban, LogIn, Pencil, MessageCircle, Percent, StickyNote, ShoppingBag } from "lucide-react";
 import { Dialog, ConfirmDialog } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea, FieldError } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons, MoreSection } from "@/components/ui/choice";
+import { DetailCard, DetailColumns, DetailLine, DetailScreen, RoundButton } from "@/components/ui/detail";
+import { BookingGuestCard, MoneyCard, StayCard, ThemeButton } from "@/components/bookings/BookingDetailCards";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { formatCurrency, formatDate, formatDateTime, formatExact, nightsBetween, nightsText, todayISO, cn } from "@/lib/utils";
 import { canCheckIn } from "@/lib/stays";
 import { BOOKING_SOURCE_LABELS, BOOKING_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
-import { LIVE_STATUSES, amountToCollect, bookingBalance, isCalledOff, isLive, paymentBadge, readAmount, toPaisa } from "@/lib/money";
+import { LIVE_STATUSES, amountToCollect, bookingBalance, isLive, readAmount, toPaisa } from "@/lib/money";
 import { invoiceContent } from "@/lib/invoice";
 import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
 import { StayPriceChange } from "@/components/bookings/StayPriceChange";
-import { bookingStatusTone } from "@/lib/badge-tones";
 import { PaymentReminderDialog, canShareMessage } from "@/components/bookings/PaymentReminderDialog";
 import { WhatsAppInvoiceStatus } from "@/components/bookings/WhatsAppInvoiceStatus";
 import { notifyPaymentOnWhatsApp } from "@/lib/notifications/whatsappInvoice";
@@ -32,12 +33,14 @@ export function BookingDetailDialog({
   onRecordPayment,
   onRecordRefund,
   onCheckIn,
+  onEdit,
 }: {
   booking: BookingWithRelations | null;
   onClose: () => void;
   onRecordPayment?: (booking: BookingWithRelations) => void;
   onRecordRefund?: (booking: BookingWithRelations) => void;
   onCheckIn?: (booking: BookingWithRelations) => void;
+  onEdit?: (booking: BookingWithRelations) => void;
 }) {
   const [transactions, setTransactions] = React.useState<TransactionWithStaff[]>([]);
   const [historyFailed, setHistoryFailed] = React.useState(false);
@@ -79,10 +82,7 @@ export function BookingDetailDialog({
       toast.error(uploadError.message);
       return;
     }
-    const { error: updateError } = await supabase
-      .from("guests")
-      .update({ id_document_path: path })
-      .eq("id", booking.guest.id);
+    const { error: updateError } = await supabase.from("guests").update({ id_document_path: path }).eq("id", booking.guest.id);
     setIdPhotoUploading(false);
     if (updateError) {
       toast.error(updateError.message);
@@ -126,161 +126,156 @@ export function BookingDetailDialog({
 
   return (
     <>
-    <Dialog open={!!booking} onClose={onClose} title={booking.booking_number} description="Booking details" className="max-w-lg">
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={bookingStatusTone(booking.booking_status)} >
-            {BOOKING_STATUS_LABELS[booking.booking_status] ?? booking.booking_status}
-          </Badge>
-          <Badge tone={paymentBadge(booking).tone}>{paymentBadge(booking).label}</Badge>
-        </div>
+      <DetailScreen
+        open={!!booking}
+        onClose={onClose}
+        eyebrow="Booking"
+        title={booking.booking_number}
+        wide
+        actions={
+          <>
+            <ThemeButton />
+            {onEdit && <RoundButton label="Edit booking" icon={Pencil} onClick={() => onEdit(booking)} />}
+          </>
+        }
+      >
+        <DetailColumns
+          left={
+            <>
+              <StayCard booking={booking}>
+                {onCheckIn && canCheckIn(booking, todayISO()) && (
+                  <Button className="w-full" onClick={() => onCheckIn(booking)}>
+                    <LogIn className="h-4 w-4" /> Check in
+                  </Button>
+                )}
+              </StayCard>
 
-        {onCheckIn && canCheckIn(booking, todayISO()) && (
-          <Button className="w-full" onClick={() => onCheckIn(booking)}>
-            <LogIn className="h-4 w-4" /> Check in
-          </Button>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <Info label="Guest" value={booking.guest?.full_name} />
-          <Info label="Phone" value={booking.guest?.phone ?? "—"} />
-          <Info label="Room" value={`${booking.room?.room_number} · ${booking.room?.room_type}`} />
-          <Info label="Stay" value={`${booking.nights} ${booking.nights === 1 ? "night" : "nights"}`} />
-          <Info label="Check-in" value={formatDate(booking.check_in)} />
-          <Info label="Check-out" value={formatDate(booking.check_out)} />
-        </div>
-
-        <div className="grid grid-cols-3 gap-3 rounded-2xl bg-slate-50 p-4 text-sm dark:bg-slate-800">
-          <Info label="Total" value={formatExact(booking.total_amount)} />
-          <Info label={isCalledOff(booking) ? "Amount kept" : "Paid"} value={formatExact(booking.advance_paid)} />
-          <Info label="Still to pay" value={formatExact(bookingBalance(booking))} />
-        </div>
-
-        <div className="flex flex-wrap gap-2 [&>button]:flex-1">
-          {onRecordPayment && amountToCollect(booking) > 0 && (
-            <Button size="sm" variant="secondary" onClick={() => onRecordPayment(booking)}>
-              <Wallet className="h-4 w-4" /> Record payment
-            </Button>
-          )}
-          {canShareMessage(booking) && (
-            <Button size="sm" variant="outline" onClick={() => setReminding(true)}>
-              <Share2 className="h-4 w-4" /> Message guest
-            </Button>
-          )}
-          {onRecordRefund && booking.advance_paid > 0 && (
-            <Button size="sm" variant="outline" onClick={() => onRecordRefund(booking)}>
-              <Undo2 className="h-4 w-4" /> Refund
-            </Button>
-          )}
-        </div>
-
-        {booking.notes && (
-          <div>
-            <p className="text-[13px] font-semibold text-slate-400 dark:text-slate-500">Notes</p>
-            <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{booking.notes}</p>
-          </div>
-        )}
-
-        {addOns.length > 0 && (
-          <div>
-            <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Services & Add-ons</p>
-            <ul className="space-y-1.5">
-              {addOns.map((a) => (
-                <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                  <span className="text-slate-700 dark:text-slate-300">
-                    {a.name} {a.quantity > 1 ? `× ${a.quantity}` : ""}
-                  </span>
-                  <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(a.unit_price * a.quantity)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div>
-          <p className="mb-2 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Payments</p>
-          {historyFailed ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-              <span>Couldn't load the payment history.</span>
-              <Button size="sm" variant="outline" onClick={reloadTransactions}>
-                Try again
-              </Button>
-            </div>
-          ) : transactions.length === 0 ? (
-            <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {transactions.map((t) => {
-                const isRefund = t.transaction_type === "refund";
-                return (
-                  <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-800 dark:text-slate-200 capitalize">
-                        {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
-                      </p>
-                      <p className="truncate text-xs text-slate-400 dark:text-slate-500">
-                        {formatDateTime(t.created_at)}
-                        {t.staff?.full_name ? ` · recorded by ${t.staff.full_name}` : ""}
-                      </p>
+              <BookingGuestCard booking={booking}>
+                <MoreSection title="Guest ID photo" hint={idPhotoUrl ? "Photo saved" : "No photo yet"} icon={IdCard}>
+                  <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
+                  {idPhotoUrl ? (
+                    <div className="flex items-center gap-3">
+                      <a href={idPhotoUrl} target="_blank" rel="noreferrer">
+                        <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 hover:opacity-90" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => idFileInputRef.current?.click()}
+                        disabled={idPhotoUploading}
+                        className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 disabled:opacity-50"
+                      >
+                        {idPhotoUploading ? "Uploading…" : "Replace photo"}
+                      </button>
                     </div>
-                    <p className={`shrink-0 font-semibold ${isRefund ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100"}`}>
-                      {isRefund ? "−" : ""}
-                      {formatExact(t.amount)}
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => idFileInputRef.current?.click()}
+                      disabled={idPhotoUploading}
+                      className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 hover:border-brand-300 hover:bg-brand-50"
+                    >
+                      {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                      <span className="text-sm font-medium">{idPhotoUploading ? "Uploading…" : "Add guest ID photo"}</span>
+                    </button>
+                  )}
+                </MoreSection>
+              </BookingGuestCard>
 
-        <div className="space-y-2">
-          <MoreSection title="Guest ID photo" hint={idPhotoUrl ? "Photo saved" : "No photo yet"} icon={IdCard}>
-            <input ref={idFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleIdPhotoChange} />
-            {idPhotoUrl ? (
-              <div className="flex items-center gap-3">
-                <a href={idPhotoUrl} target="_blank" rel="noreferrer">
-                  <img src={idPhotoUrl} alt="Guest ID" className="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 hover:opacity-90" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => idFileInputRef.current?.click()}
-                  disabled={idPhotoUploading}
-                  className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 disabled:opacity-50"
-                >
-                  {idPhotoUploading ? "Uploading…" : "Replace photo"}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => idFileInputRef.current?.click()}
-                disabled={idPhotoUploading}
-                className="flex h-20 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-200 bg-brand-50/40 text-brand-600 dark:text-brand-400 hover:border-brand-300 hover:bg-brand-50"
-              >
-                {idPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
-                <span className="text-sm font-medium">
-                  {idPhotoUploading ? "Uploading…" : "Add guest ID photo"}
-                </span>
-              </button>
-            )}
-          </MoreSection>
-          <MoreSection title="WhatsApp invoice" hint="See if it was sent, or send it again" icon={MessageCircle}>
-            <WhatsAppInvoiceStatus booking={booking} />
-          </MoreSection>
-          <MoreSection title="More details" hint="Guests, source, payment method" icon={InfoIcon}>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <Info label="Guests" value={String(booking.guest_count)} />
-              <Info label="Booked through" value={BOOKING_SOURCE_LABELS[booking.booking_source]} />
-              <Info label="Payment method" value={booking.payment_method ? PAYMENT_METHOD_LABELS[booking.payment_method] : "—"} />
-              {booking.discount > 0 && <Info label="Discount" value={formatCurrency(booking.discount)} />}
-              {booking.tax > 0 && <Info label="Tax" value={formatCurrency(booking.tax)} />}
-            </div>
-          </MoreSection>
-        </div>
-      </div>
-    </Dialog>
-    {reminding && <PaymentReminderDialog booking={booking} onClose={() => setReminding(false)} />}
+              {booking.notes && (
+                <DetailCard title="Notes">
+                  <p className="whitespace-pre-line break-words text-[15px] text-slate-700 dark:text-slate-300">{booking.notes}</p>
+                </DetailCard>
+              )}
+            </>
+          }
+          right={
+            <>
+              <MoneyCard booking={booking}>
+                {(booking.payment_method || booking.discount > 0 || booking.tax > 0) && (
+                  <div className="space-y-3">
+                    {booking.payment_method && <DetailLine label="Payment method" value={PAYMENT_METHOD_LABELS[booking.payment_method]} />}
+                    {booking.discount > 0 && <DetailLine label="Discount" value={formatCurrency(booking.discount)} />}
+                    {booking.tax > 0 && <DetailLine label="Tax" value={formatCurrency(booking.tax)} />}
+                  </div>
+                )}
+                {onRecordPayment && amountToCollect(booking) > 0 && (
+                  <Button className="w-full" onClick={() => onRecordPayment(booking)}>
+                    <Wallet className="h-4 w-4" /> Record payment
+                  </Button>
+                )}
+                <div className="flex flex-wrap gap-2 empty:hidden [&>button]:flex-1">
+                  {canShareMessage(booking) && (
+                    <Button variant="outline" onClick={() => setReminding(true)}>
+                      <Share2 className="h-4 w-4" /> Message guest
+                    </Button>
+                  )}
+                  {onRecordRefund && booking.advance_paid > 0 && (
+                    <Button variant="outline" onClick={() => onRecordRefund(booking)}>
+                      <Undo2 className="h-4 w-4" /> Refund
+                    </Button>
+                  )}
+                </div>
+              </MoneyCard>
+
+              <DetailCard title="Payments">
+                {historyFailed ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                    <span>Couldn't load the payment history.</span>
+                    <Button size="sm" variant="outline" onClick={reloadTransactions}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : transactions.length === 0 ? (
+                  <p className="text-sm text-slate-400 dark:text-slate-500">No payments recorded yet.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {transactions.map((t) => {
+                      const isRefund = t.transaction_type === "refund";
+                      return (
+                        <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-800 dark:text-slate-200 capitalize">
+                              {t.transaction_type} · {PAYMENT_METHOD_LABELS[t.payment_method]}
+                            </p>
+                            <p className="truncate text-xs text-slate-400 dark:text-slate-500">
+                              {formatDateTime(t.created_at)}
+                              {t.staff?.full_name ? ` · recorded by ${t.staff.full_name}` : ""}
+                            </p>
+                          </div>
+                          <p className={`shrink-0 font-semibold ${isRefund ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100"}`}>
+                            {isRefund ? "−" : ""}
+                            {formatExact(t.amount)}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </DetailCard>
+
+              {addOns.length > 0 && (
+                <DetailCard title="Services & Add-ons">
+                  <ul className="space-y-1.5">
+                    {addOns.map((a) => (
+                      <li key={a.id} className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm">
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {a.name} {a.quantity > 1 ? `× ${a.quantity}` : ""}
+                        </span>
+                        <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(a.unit_price * a.quantity)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </DetailCard>
+              )}
+
+              <MoreSection className="bg-white dark:bg-slate-900" title="WhatsApp invoice" hint="See if it was sent, or send it again" icon={MessageCircle}>
+                <WhatsAppInvoiceStatus booking={booking} />
+              </MoreSection>
+            </>
+          }
+        />
+      </DetailScreen>
+      {reminding && <PaymentReminderDialog booking={booking} onClose={() => setReminding(false)} />}
     </>
   );
 }
