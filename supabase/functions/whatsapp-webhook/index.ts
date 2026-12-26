@@ -26,6 +26,8 @@
 // Secrets: META_APP_SECRET, WHATSAPP_WEBHOOK_VERIFY_TOKEN (added in Stage 3)
 //          Step 16 also uses the existing WHATSAPP_ACCESS_TOKEN,
 //          WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_API_VERSION and ANTHROPIC_API_KEY.
+//          VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY: alerts on staff phones
+//          (../_shared/guest_alerts.ts).
 // Meta setup: App dashboard -> WhatsApp -> Configuration -> Webhook
 //   Callback URL: https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook
 //   Verify token: the same value as WHATSAPP_WEBHOOK_VERIFY_TOKEN
@@ -45,6 +47,7 @@ import {
   type WhatsAppChatRepo,
   type WhatsAppSender,
 } from "../_shared/assistant/whatsapp_chat.ts";
+import { alertDeps, alertStaff } from "../_shared/guest_alerts.ts";
 import { createWhatsAppClient, readWhatsAppConfig, type SendResult } from "../_shared/whatsapp.ts";
 import { keepGuestAudio } from "../_shared/whatsapp_audio.ts";
 import { applyChatStatus, saveSendOutcome, type SendOutcome } from "../_shared/whatsapp_delivery.ts";
@@ -111,6 +114,7 @@ Deno.serve(async (req: Request) => {
       if (received.length > 0) {
         await inBackground(Promise.all([
           answerGuests(received, repo, db, startedMs),
+          ...received.map((m) => alertStaff(m.conversation.id, m.text, alertDeps(db))),
           ...received.filter((m) => isAudio(m.input)).map((m) => keepAudio(m, db)),
         ]));
       }

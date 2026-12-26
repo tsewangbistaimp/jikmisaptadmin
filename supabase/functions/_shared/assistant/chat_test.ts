@@ -605,3 +605,20 @@ Deno.test("withNightNote leaves errors and daytime results alone", () => {
   assertEquals(withNightNote(err, "closed"), err);
   assertEquals(JSON.parse(withNightNote(ok, "closed").content).night_mode, "closed");
 });
+
+Deno.test("staff phones hear about every saved message, and only those", async () => {
+  const alerts: string[] = [];
+  const send = (opts: Parameters<typeof fakeRepo>[0], message = "Hi") =>
+    handleWebsiteMessage({ message, token: opts?.existingHash ? TOKEN : undefined }, {
+      ...deps(fakeRepo(opts).repo, fakeAi().ai),
+      onGuestMessage: (chat, text) => void alerts.push(`${chat}: ${text}`),
+    });
+  const existingHash = await hashToken(TOKEN);
+  await send({}, " Hello ");
+  await send({ existingHash, mode: "human" }, "Anyone?");
+  await send({ spent: 10 }, "Paused");
+  assertEquals(alerts.map((a) => a.split(": ")[1]), ["Hello", "Anyone?", "Paused"]);
+  await send({ existingHash, guestMessages: MAX_GUEST_MESSAGES_PER_HOUR });
+  await send({ settings: null });
+  assertEquals(alerts.length, 3);
+});
