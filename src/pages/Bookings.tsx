@@ -371,7 +371,7 @@ export default function Bookings() {
                       <TD className="px-3">
                         <p className="font-medium text-slate-800 dark:text-slate-200">Room {b.room?.room_number ?? "—"}</p>
                         <p className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-                          {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                          {formatDate(b.check_in)} to {formatDate(b.check_out)} · {b.nights} {b.nights === 1 ? "night" : "nights"}
                         </p>
                       </TD>
                       <TD className="px-3">
@@ -421,7 +421,7 @@ export default function Bookings() {
                   </div>
 
                   <p className="text-sm text-slate-600 dark:text-slate-400">
-                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                    Room {b.room?.room_number ?? "—"} · {formatDate(b.check_in)} to {formatDate(b.check_out)} · {b.nights} {b.nights === 1 ? "night" : "nights"}
                   </p>
 
                   <PaymentSummary b={b} />
