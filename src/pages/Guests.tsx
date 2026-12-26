@@ -15,7 +15,7 @@ import { usePageSearch } from "@/components/layout/page-search";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { InvoiceDialog } from "@/components/bookings/BookingDialogs";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDate, formatDateTime, formatExact } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, nightsText } from "@/lib/utils";
 import { amountToCollect, bookingBalance, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
 import { fetchAll } from "@/lib/fetch-all";
 import { bookingStatusTone } from "@/lib/badge-tones";
@@ -398,7 +398,7 @@ function GuestProfileDialog({
                         {b.booking_number} · Room {b.room?.room_number}
                       </p>
                       <p className="text-xs text-slate-400 dark:text-slate-500">
-                        {formatDate(b.check_in)} to {formatDate(b.check_out)}
+                        {formatDate(b.check_in)} to {formatDate(b.check_out)} · {nightsText(b.nights)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">

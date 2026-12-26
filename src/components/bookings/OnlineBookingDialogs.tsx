@@ -25,7 +25,7 @@ import { supabase } from "@/lib/supabase";
 import { StayPriceChange } from "@/components/bookings/StayPriceChange";
 import { MAYBE_SAVED_MESSAGE, SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
 import { advanceAmount, bookingBalance, paymentBadge, readAmount } from "@/lib/money";
-import { formatCurrency, formatExact, formatDate, formatDateTime, nightsBetween, todayISO, addDaysISO } from "@/lib/utils";
+import { formatCurrency, formatExact, formatDate, formatDateTime, nightsBetween, nightsText, todayISO, addDaysISO } from "@/lib/utils";
 import { BOOKING_SOURCE_LABELS, PRICING_METHOD_LABELS, REJECTION_REASON_PRESETS, PAYMENT_METHOD_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
 import { bookingStatusTone, notificationStatusTone } from "@/lib/badge-tones";
 import { sendNotification, retryNotification, getPendingNotificationsForBooking } from "@/lib/notifications/NotificationService";
@@ -375,7 +375,7 @@ export function ApproveBookingDialog({
     <Dialog open={!!booking} onClose={onClose} title="Approve this request?" description={booking.booking_number} className="max-w-sm">
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {booking.guest?.full_name} · Room {booking.room?.room_number} · {formatDate(booking.check_in)} → {formatDate(booking.check_out)}
+          {booking.guest?.full_name} · Room {booking.room?.room_number} · {formatDate(booking.check_in)} → {formatDate(booking.check_out)} · {nightsText(booking.nights)}
         </p>
         <div className="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700 dark:bg-emerald-500/10">
           Next, the guest pays the advance. The room is kept for them only after you check that payment.
@@ -576,6 +576,7 @@ export function ModifyBookingStayDialog({
             <Label>Check-out</Label>
             <Input type="date" min={addDaysISO(checkIn || todayISO(), 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
           </div>
+          {nights > 0 && <p className="col-span-2 -mt-1.5 text-xs text-slate-500 dark:text-slate-400">{nightsText(nights)}</p>}
         </div>
 
         {(roomId !== booking.room_id || checkIn !== booking.check_in || checkOut !== booking.check_out) && (

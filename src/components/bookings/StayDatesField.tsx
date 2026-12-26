@@ -4,11 +4,9 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/input";
 import { addDaysISO, addMonthsISO, daysBetweenISO, formatCalendarDay, monthStartISO, todayISO, weekStartISO } from "@/lib/nepal-time";
-import { cn, nightsBetween } from "@/lib/utils";
+import { cn, nightsBetween, nightsText } from "@/lib/utils";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-const nightsText = (nights: number) => `${nights} night${nights === 1 ? "" : "s"}`;
 
 /** "15 Jan – 22 Jan 2027". The first year is only shown when it is a different one. */
 function formatStay(checkIn: string, checkOut: string) {
@@ -156,7 +154,7 @@ function StayCalendar({ checkIn, checkOut, onChoose }: { checkIn: string; checkO
           {newCheckIn
             ? `Check-in: ${formatCalendarDay(newCheckIn, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}`
             : from && to
-              ? `Now: ${formatStay(from, to)}`
+              ? `Now: ${formatStay(from, to)} · ${nightsText(nightsBetween(from, to))}`
               : "Then tap the check-out day."}
         </p>
       </div>

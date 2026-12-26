@@ -8,7 +8,7 @@ import { BOOKING_STATUS_LABELS } from "@/lib/constants";
 import { bookingBalance } from "@/lib/money";
 import { SAVE_TIMEOUT_MS, isUnconfirmed } from "@/lib/saving";
 import { canCheckIn } from "@/lib/stays";
-import { formatDate, formatExact, todayISO } from "@/lib/utils";
+import { formatDate, formatExact, nightsText, todayISO } from "@/lib/utils";
 import type { BookingWithRelations } from "@/lib/database.types";
 
 /** Marks a confirmed guest as arrived. Only the status changes: no money, dates or room. */
@@ -88,7 +88,7 @@ export function CheckInDialog({
             {booking.guest?.full_name} · Room {booking.room?.room_number}
           </p>
           <p>
-            {formatDate(booking.check_in)} → {formatDate(booking.check_out)}
+            {formatDate(booking.check_in)} → {formatDate(booking.check_out)} · {nightsText(booking.nights)}
           </p>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-400">Has the guest arrived? You can't undo a check-in here.</p>

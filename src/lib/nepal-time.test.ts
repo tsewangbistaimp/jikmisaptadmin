@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDaysISO, addMonthsISO, calendarDate, calendarDateISO, daysBetweenISO, nepalDay, nepalDayStart, nepalMonth, todayISO, weekStartISO } from "@/lib/nepal-time";
 import { sumByDay, sumByMonth } from "@/lib/dashboard-helpers";
 import { netTransactionAmount } from "@/lib/money";
-import { formatDate, formatDateTime, nightsBetween } from "@/lib/utils";
+import { formatDate, formatDateTime, nightsBetween, nightsText } from "@/lib/utils";
 
 // 2:00 AM on 1 January 2027 in Nepal is still 31 December in UTC.
 const TWO_AM_1_JAN = "2026-12-31T20:15:00Z";
@@ -62,6 +62,8 @@ describe.each([
     expect(weekStartISO("2027-01-01")).toBe("2026-12-27");
     // Across the spring clock change in New York and the autumn one in Sydney.
     expect(nightsBetween("2027-03-10", "2027-04-10")).toBe(31);
+    expect(nightsText(1)).toBe("1\u00a0night");
+    expect(nightsText(31)).toBe("31\u00a0nights");
     expect(daysBetweenISO("2027-01-10", "2027-01-09")).toBe(-1);
   });
 });
