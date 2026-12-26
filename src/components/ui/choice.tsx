@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 // Small building blocks that keep a page short and easy to read, in the same
 // look as the New Booking steps.
 
-const SELECTED = "bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900";
+const SELECTED = "bg-brand-500 text-white";
 
 const TILE_COLUMNS: Record<number, string> = {
   2: "grid-cols-2",
@@ -59,7 +59,12 @@ export function SectionTiles<T extends string>({
           <Icon className="h-6 w-6 shrink-0" aria-hidden />
           <span className="max-w-full truncate text-[13px] font-semibold">{text}</span>
           {!!badge && (
-            <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-bold text-white md:static">
+            <span
+              className={cn(
+                "absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold md:static",
+                tile === value ? "bg-white text-[#ae3a33]" : "bg-brand-500 text-white",
+              )}
+            >
               {badge > 9 ? "9+" : badge}
             </span>
           )}
@@ -146,8 +151,8 @@ export function FilterChips<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors",
-            o.value === value ? SELECTED : "text-slate-700 dark:text-slate-300",
+            "h-11 shrink-0 whitespace-nowrap rounded-full border border-transparent px-4 text-sm font-semibold transition-colors",
+            o.value === value ? SELECTED : "dark:border-slate-800 text-slate-700 dark:text-slate-300",
             o.value !== value &&
               (inset
                 ? "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700"

@@ -48,3 +48,12 @@ export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDi
 export function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("flex items-center gap-2 p-5 pt-0", className)} {...props} />;
 }
+
+/** The round tinted icon at the start of a row, like in the mobile app. */
+export function RowIcon({ icon: Icon, className }: { icon: React.ComponentType<{ className?: string }>; className?: string }) {
+  return (
+    <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 dark:text-brand-400", className)}>
+      <Icon className="h-[22px] w-[22px]" />
+    </span>
+  );
+}

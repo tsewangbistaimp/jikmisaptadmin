@@ -1,13 +1,13 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
-import { Search, Bell, PlusCircle, LogIn, LogOut, Wallet, Inbox, Moon, Sun, Globe } from "lucide-react";
+import { Search, Bell, Plus, LogIn, LogOut, Wallet, Inbox, Moon, Sun, Globe } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { supabase } from "@/lib/supabase";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
-import { Button } from "@/components/ui/button";
+import { PAGE_SEARCH, usePageSearch } from "@/components/layout/page-search";
 import { initials, formatDate, todayISO, cn } from "@/lib/utils";
 import { addDaysISO, nepalHour } from "@/lib/nepal-time";
 import { LIVE_STATUSES, REQUEST_STATUSES } from "@/lib/money";
@@ -51,12 +51,17 @@ export function Topbar() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const greeting = useGreeting();
+  const { pathname } = useLocation();
+  const pageSearch = usePageSearch();
+  const pageSearchLabel = PAGE_SEARCH[pathname];
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [notifications, setNotifications] = React.useState<StaffNotification[]>([]);
   const [notificationsFailed, setNotificationsFailed] = React.useState(false);
   const [readIds, setReadIds] = React.useState<Set<string>>(new Set());
   const firstName = profile?.full_name?.split(" ")[0] ?? "there";
+  // On a phone, Bookings has its own title and round buttons instead of the red bar, like the mobile app.
+  const ownHeader = pathname === "/bookings";
   const seenPendingRef = React.useRef<Set<string> | null>(null);
 
   const loadNotifications = React.useCallback(async () => {
@@ -156,35 +161,50 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex flex-col gap-3 rounded-b-4xl bg-brand-500 px-4 pb-5 pt-4 text-white md:px-6 xl:min-h-[84px] xl:flex-row xl:items-center xl:gap-4 xl:py-4">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold tracking-[-0.02em] text-white sm:text-xl">
-              {greeting}, {firstName} <span className="align-middle">👋</span>
-            </p>
-            <p className="hidden text-[13px] text-white sm:block">
-              Here's what's happening at Jikmis Apartment today.
-            </p>
+      <header
+        className={cn(
+          "sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-4 rounded-b-4xl bg-brand-500 px-4 pb-5 pt-4 text-white md:px-6 xl:flex-nowrap xl:py-4",
+          ownHeader && "max-md:hidden"
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white text-lg font-bold">
+            {initials(profile?.full_name ?? "?").slice(0, 1)}
+          </div>
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-[13px] text-white">{greeting}</p>
+            <p className="truncate text-lg font-extrabold tracking-[-0.02em] text-white">{firstName}</p>
           </div>
         </div>
 
-        <div className="flex flex-1 items-center gap-2 md:max-lg:flex-wrap xl:justify-end">
-          <motion.button
-            onClick={() => setSearchOpen(true)}
-            aria-label="Search"
-            whileFocus={{ boxShadow: "0 0 0 3px rgba(255,255,255,0.4)" }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-full bg-white md:max-lg:basis-full px-5 text-[15px] text-slate-500 transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 xl:max-w-xs"
-          >
+        {pageSearchLabel && (
+          <label className="order-last flex h-14 basis-full items-center gap-3 rounded-full border border-white/60 bg-white/12 px-5 text-white focus-within:border-white focus-within:ring-2 focus-within:ring-white/50 md:hidden">
             <Search className="h-5 w-5 shrink-0" />
-            <span className="hidden truncate sm:inline">Search anything…</span>
-            <span className="truncate sm:hidden">Search…</span>
-            <kbd className="ml-auto hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-400 md:inline">
-              ⌘K
-            </kbd>
-          </motion.button>
+            <input
+              value={pageSearch.query}
+              onChange={(e) => pageSearch.setQuery(e.target.value)}
+              placeholder={pageSearchLabel}
+              aria-label={pageSearchLabel}
+              className="min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-white focus:outline-none"
+            />
+          </label>
+        )}
+        <motion.button
+          onClick={() => setSearchOpen(true)}
+          aria-label="Search"
+          whileTap={{ scale: 0.98 }}
+          transition={{ duration: 0.12 }}
+          className={cn(
+            "order-last flex h-14 min-w-0 basis-full items-center gap-3 rounded-full border border-white/60 bg-white/12 px-5 text-base text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white xl:order-none xl:h-12 xl:basis-96",
+            pageSearchLabel && "max-md:hidden"
+          )}
+        >
+          <Search className="h-5 w-5 shrink-0" />
+          <span className="truncate">Search…</span>
+          <kbd className="ml-auto hidden rounded-md border border-white/50 px-1.5 py-0.5 text-[10px] font-medium text-white md:inline">⌘K</kbd>
+        </motion.button>
 
+        <div className="flex shrink-0 items-center gap-2">
           <motion.button
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
@@ -207,6 +227,16 @@ export function Topbar() {
               </motion.span>
             </AnimatePresence>
           </motion.button>
+
+          <Link
+            to="/bookings/new"
+            aria-label="New Booking"
+            title="New Booking"
+            className="flex h-12 w-12 shrink-0 items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold text-[#161618] transition-[scale,background-color] hover:bg-brand-50 active:scale-[0.94] sm:w-auto sm:px-5 dark:hover:bg-slate-200"
+          >
+            <Plus className="h-5 w-5" />
+            <span className="hidden sm:inline">New Booking</span>
+          </Link>
 
           <div className="relative">
             <motion.button
@@ -328,22 +358,6 @@ export function Topbar() {
               )}
             </AnimatePresence>
           </div>
-
-          <div className="hidden shrink-0 items-center gap-2.5 rounded-full bg-black/18 py-1 pl-1 pr-4 sm:flex">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xs font-bold text-[#ae3a33]">
-              {initials(profile?.full_name ?? "?")}
-            </div>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold text-white">{profile?.full_name}</p>
-              <p className="text-xs capitalize text-white">{profile?.role === "admin" ? "Superadmin" : profile?.role}</p>
-            </div>
-          </div>
-
-          <Link to="/bookings/new" className="hidden shrink-0 sm:block">
-            <Button size="sm" className="h-12 bg-white px-5 text-[#ae3a33] hover:bg-brand-100 dark:hover:bg-slate-200">
-              <PlusCircle className="h-4 w-4" /> New Booking
-            </Button>
-          </Link>
         </div>
       </header>
 

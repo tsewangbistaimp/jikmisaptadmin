@@ -129,7 +129,7 @@ export default function MediaManagement() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Photos and Videos</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Photos and Videos</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             What guests see on the website
           </p>
