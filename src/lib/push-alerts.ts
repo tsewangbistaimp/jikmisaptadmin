@@ -13,7 +13,8 @@ import { supabase } from "@/lib/supabase";
  * the private half is a Supabase secret and must never be in this code.
  * While it is empty, the alerts button is hidden.
  */
-export const VAPID_PUBLIC_KEY = "";
+export const VAPID_PUBLIC_KEY =
+  "BDEN-HewWY5pC2QRXrUDZFmd1DVsATWLHSHql1RWmOm7KNhxGZwIMfl0Em9ioFG9Q7Lrd4yuGa8hdkxLpllHDNU";
 
 export type AlertsState = "on" | "off" | "blocked" | "needs-home-screen" | "unsupported";
 
