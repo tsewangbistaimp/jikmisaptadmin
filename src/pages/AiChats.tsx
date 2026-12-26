@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Bot, Hand, MessagesSquare, Search, Send } from "lucide-react";
+import { AlertsButton } from "@/components/chats/AlertsButton";
 import { CallButton } from "@/components/chats/CallButton";
 import { ChatAvatar, ChatList } from "@/components/chats/ChatList";
 import { MessageList } from "@/components/chats/MessageList";
@@ -159,6 +160,7 @@ export default function AiChats() {
           value={filter}
           onChange={setFilter}
         />
+        <AlertsButton />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading ? (
