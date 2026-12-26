@@ -114,7 +114,7 @@ export default function Login() {
 
           <div className="hidden text-left lg:block">
             <p className="text-[13px] font-semibold text-brand-600 dark:text-brand-400">Welcome back</p>
-            <h2 className="mt-1 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Sign in to your account</h2>
+            <h2 className="mt-1 text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Sign in to your account</h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Enter your credentials to access the dashboard.</p>
           </div>
 

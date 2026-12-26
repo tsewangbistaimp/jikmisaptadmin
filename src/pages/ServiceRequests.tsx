@@ -168,7 +168,7 @@ export default function ServiceRequests() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Service Requests</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Service Requests</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             What guests asked for, like cleaning, towels or a taxi
           </p>
@@ -186,9 +186,9 @@ export default function ServiceRequests() {
         ) : rows.length === 0 ? (
           <EmptyState title="No requests here" description="Add a request when a guest asks for something." />
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-100 px-4 dark:divide-slate-800">
             {rows.map((r) => (
-              <li key={r.id} className="space-y-3 p-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
+              <li key={r.id} className="space-y-3 py-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
                 <div className="min-w-0 md:flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
                     {r.source === "ai" && <Bot className="h-4 w-4 text-violet-500 dark:text-violet-400" aria-label="Added by the AI" />}

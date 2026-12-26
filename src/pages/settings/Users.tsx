@@ -43,7 +43,7 @@ export default function UsersSettings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Settings & Staff</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Settings & Staff</h1>
       </div>
 
       <SectionTiles
@@ -117,11 +117,11 @@ export default function UsersSettings() {
                   </Table>
                 </div>
 
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 px-4 xl:hidden">
                   {staff.map((s) => (
-                    <div key={s.id} className="p-4">
+                    <div key={s.id} className="py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-base font-bold text-brand-600 dark:text-brand-400">
                           {initials(s.full_name)}
                         </div>
                         <div className="min-w-0 flex-1">

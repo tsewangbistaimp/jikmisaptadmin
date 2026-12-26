@@ -1,8 +1,8 @@
 import * as React from "react";
-import { Search } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ReceiptText, Undo2 } from "lucide-react";
+import { Card, RowIcon } from "@/components/ui/card";
 import { FilterChips } from "@/components/ui/choice";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/input";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { EmptyState, LoadError, PageLoader } from "@/components/ui/misc";
 import { ExportMenu } from "@/components/ui/export-menu";
@@ -162,7 +162,7 @@ export default function Transactions() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Transactions</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Transactions</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {loadError ? "Not loaded" : "Every payment and refund"}
           </p>
@@ -173,10 +173,7 @@ export default function Transactions() {
       <div className="space-y-3">
         <FilterChips label="When" options={RANGES} value={range} onChange={setRange} />
         <FilterChips label="How it was paid" options={METHODS} value={method} onChange={setMethod} />
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Guest, booking or note" aria-label="Search payments" className="pl-10" />
-        </div>
+        <SearchField value={query} onChange={setQuery} placeholder="Guest, booking or note" label="Search payments" />
       </div>
 
       {!loading && !loadError && (
@@ -235,24 +232,27 @@ export default function Transactions() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 px-4 xl:hidden">
               {filtered.map((t) => (
-                <div key={t.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</p>
-                      <p className="truncate text-sm text-slate-600 dark:text-slate-400">{t.guest?.full_name ?? "—"}</p>
+                <div key={t.id} className="flex items-start gap-3 py-4">
+                  <RowIcon icon={t.transaction_type === "refund" ? Undo2 : ReceiptText} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-slate-100">{t.booking?.booking_number ?? t.booking_number ?? "—"}</p>
+                        <p className="truncate text-sm text-slate-600 dark:text-slate-400">{t.guest?.full_name ?? "—"}</p>
+                      </div>
+                      <p className={cn("shrink-0 font-semibold", t.transaction_type === "refund" ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100")}>
+                        {formatCurrency(netTransactionAmount(t))}
+                      </p>
                     </div>
-                    <p className={cn("shrink-0 font-semibold", t.transaction_type === "refund" ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-slate-100")}>
-                      {formatCurrency(netTransactionAmount(t))}
-                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span>{PAYMENT_METHOD_LABELS[t.payment_method]}</span>
+                      <span className="capitalize">{t.transaction_type}</span>
+                      <span>{formatDateTime(t.created_at)}</span>
+                    </div>
+                    {t.notes && <p className="mt-1 truncate text-xs text-slate-400 dark:text-slate-500">{t.notes}</p>}
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                    <span>{PAYMENT_METHOD_LABELS[t.payment_method]}</span>
-                    <span className="capitalize">{t.transaction_type}</span>
-                    <span>{formatDateTime(t.created_at)}</span>
-                  </div>
-                  {t.notes && <p className="mt-1 truncate text-xs text-slate-400 dark:text-slate-500">{t.notes}</p>}
                 </div>
               ))}
             </div>

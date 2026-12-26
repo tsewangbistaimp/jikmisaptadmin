@@ -3,19 +3,19 @@ import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Search, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy, ClipboardList, CreditCard, FileText } from "lucide-react";
+import { Phone, User, Pencil, IdCard, ImagePlus, Loader2, Receipt, Undo2, KeyRound, Eye, EyeOff, Copy, ClipboardList, CreditCard, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Input, Label, SearchField, Textarea, FieldError } from "@/components/ui/input";
 import { EmptyState, PageLoader } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { MoreSection, SectionTiles } from "@/components/ui/choice";
+import { usePageSearch } from "@/components/layout/page-search";
 import { ExportMenu } from "@/components/ui/export-menu";
 import { InvoiceDialog } from "@/components/bookings/BookingDialogs";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatDate, formatDateTime, formatExact, initials, nightsText } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime, formatExact, nightsText } from "@/lib/utils";
 import { amountToCollect, bookingBalance, netTransactionAmount, unpaidAfterCheckout } from "@/lib/money";
 import { fetchAll } from "@/lib/fetch-all";
 import { bookingStatusTone } from "@/lib/badge-tones";
@@ -27,7 +27,8 @@ export default function Guests() {
   const [searchParams] = useSearchParams();
   const [guests, setGuests] = React.useState<Guest[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [query, setQuery] = React.useState("");
+  // The search field is in the red bar on a phone, and on this page on a computer.
+  const { query, setQuery } = usePageSearch();
   const [selected, setSelected] = React.useState<Guest | null>(null);
   const [editing, setEditing] = React.useState<Guest | null>(null);
   const [invoicing, setInvoicing] = React.useState<BookingWithRelations | null>(null);
@@ -44,6 +45,8 @@ export default function Guests() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  React.useEffect(() => () => setQuery(""), [setQuery]);
 
   React.useEffect(() => {
     const highlight = searchParams.get("highlight");
@@ -72,83 +75,39 @@ export default function Guests() {
     );
   }, [guests, query]);
 
+  const groups = React.useMemo(() => groupByFirstLetter(filtered), [filtered]);
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Guests</h1>
+      <div className="max-md:sr-only">
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Guests</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">{guests.length} guests. Tap a guest to see everything.</p>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, phone or ID number" aria-label="Search guests" className="pl-10" />
-      </div>
+      <SearchField value={query} onChange={setQuery} placeholder="Name, phone or ID number" label="Search guests" className="max-md:hidden" />
 
-      <Card className="overflow-hidden">
-        {loading ? (
+      {loading ? (
+        <Card>
           <PageLoader />
-        ) : filtered.length === 0 ? (
+        </Card>
+      ) : filtered.length === 0 ? (
+        <Card>
           <EmptyState title="No guests found" description="Guests are created automatically from new bookings." />
-        ) : (
-          <>
-            <div className="hidden xl:block">
-              <Table>
-                <THead>
-                  <TR>
-                    <TH>Guest</TH>
-                    <TH>Phone</TH>
-                    <TH>Nationality</TH>
-                    <TH>Passport / ID</TH>
-                    <TH>People</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {filtered.map((g) => (
-                    <TR key={g.id} className="cursor-pointer" onClick={() => setSelected(g)}>
-                      <TD className="font-medium text-slate-900 dark:text-slate-100">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-xs font-semibold text-white">
-                            {initials(g.full_name)}
-                          </div>
-                          {g.full_name}
-                        </div>
-                      </TD>
-                      <TD>{g.phone ?? "—"}</TD>
-                      <TD>{g.nationality ?? "—"}</TD>
-                      <TD>{g.passport_number ?? "—"}</TD>
-                      <TD>{g.guest_count}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
-              {filtered.map((g) => (
-                <button
-                  key={g.id}
-                  onClick={() => setSelected(g)}
-                  className="flex w-full items-center gap-3 p-4 text-left active:bg-slate-50 dark:active:bg-slate-800/60"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-600 text-sm font-semibold text-white">
-                    {initials(g.full_name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-slate-900 dark:text-slate-100">{g.full_name}</p>
-                    <p className="truncate text-sm text-slate-500 dark:text-slate-400">{g.phone ?? "—"}</p>
-                    <p className="truncate text-xs text-slate-400 dark:text-slate-500">
-                      {[g.nationality, g.passport_number].filter(Boolean).join(" · ") || "No ID saved"}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right text-sm text-slate-500 dark:text-slate-400">
-                    {g.guest_count} <span className="text-xs">guest{g.guest_count === 1 ? "" : "s"}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <div className="space-y-5">
+          {groups.map(([letter, rows]) => (
+            <section key={letter} aria-label={letter}>
+              <h2 className="px-2 pb-2 text-[13px] font-bold text-slate-500 dark:text-slate-400">{letter}</h2>
+              <div className="app-card divide-y divide-slate-100 rounded-3xl border border-transparent bg-white px-4 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+                {rows.map((g) => (
+                  <GuestRow key={g.id} guest={g} onOpen={() => setSelected(g)} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
 
       <GuestProfileDialog
         guest={selected}
@@ -165,6 +124,54 @@ export default function Guests() {
       />
 
       <InvoiceDialog booking={invoicing} onClose={() => setInvoicing(null)} />
+    </div>
+  );
+}
+
+/** Guests under the first letter of their name, like a phone's contact list. */
+function groupByFirstLetter(guests: Guest[]): [string, Guest[]][] {
+  const groups = new Map<string, Guest[]>();
+  for (const g of guests) {
+    const letter = (Array.from(g.full_name.trim())[0] ?? "#").toUpperCase();
+    groups.set(letter, [...(groups.get(letter) ?? []), g]);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function GuestRow({ guest: g, onOpen }: { guest: Guest; onOpen: () => void }) {
+  return (
+    <div className="flex items-center gap-3 py-4">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-4 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 dark:focus-visible:ring-brand-400"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-lg font-bold text-brand-600 dark:text-brand-400">
+          {(Array.from(g.full_name.trim())[0] ?? "#").toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-base font-bold tracking-[-0.01em] text-slate-900 dark:text-slate-100">{g.full_name}</span>
+          <span className="block truncate text-[13px] text-slate-500 dark:text-slate-400">
+            {[g.phone, g.nationality].filter(Boolean).join(" · ") || "No phone saved"}
+          </span>
+        </span>
+        <span className="hidden shrink-0 text-right text-[13px] text-slate-500 sm:block dark:text-slate-400">
+          <span className="block">
+            {g.guest_count} {g.guest_count === 1 ? "person" : "people"}
+          </span>
+          <span className="block">{g.passport_number ? `ID ${g.passport_number}` : "No ID saved"}</span>
+        </span>
+      </button>
+      {g.phone && (
+        <a
+          href={`tel:${g.phone.replace(/[^\d+]/g, "")}`}
+          aria-label={`Call ${g.full_name}`}
+          title={`Call ${g.full_name}`}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-900 transition-colors hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+        >
+          <Phone className="h-5 w-5" />
+        </a>
+      )}
     </div>
   );
 }

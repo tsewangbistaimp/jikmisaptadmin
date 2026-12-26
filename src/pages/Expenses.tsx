@@ -1,8 +1,8 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Search, Plus, Paperclip, PiggyBank, PieChart, Receipt, ListTodo, CheckCircle2, Circle, AlertTriangle, SlidersHorizontal } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Plus, Paperclip, PiggyBank, PieChart, Receipt, ListTodo, CheckCircle2, Circle, AlertTriangle, SlidersHorizontal } from "lucide-react";
+import { Card, RowIcon } from "@/components/ui/card";
+import { Label, SearchField, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ChoiceButtons, FilterChips, SectionTiles } from "@/components/ui/choice";
 import { FactRow } from "@/components/ui/fact-row";
@@ -365,7 +365,7 @@ export default function Expenses() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Expenses</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Expenses</h1>
         {isAdmin && (
           <Button onClick={() => setEditingExpense("new")}>
             <Plus className="h-5 w-5" /> Add Expense
@@ -387,10 +387,7 @@ export default function Expenses() {
       {section === "list" && (
         <>
           <div className="flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search expenses" aria-label="Search expenses" className="pl-12" />
-            </div>
+            <SearchField value={query} onChange={setQuery} placeholder="Search expenses" label="Search expenses" className="flex-1" />
             <Button variant="outline" className="shrink-0" aria-expanded={toolsOpen} onClick={() => setToolsOpen((v) => !v)}>
               <SlidersHorizontal className="h-5 w-5" /> Filter{activeFilters > 0 && ` (${activeFilters})`}
             </Button>
@@ -483,12 +480,13 @@ export default function Expenses() {
                   </Table>
                 </div>
 
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 xl:hidden">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 px-4 xl:hidden">
                   {filtered.map((e) => (
-                    <div key={e.id} className="p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">{e.title}</p>
+                    <div key={e.id} className="py-4">
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <RowIcon icon={Receipt} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-bold text-slate-900 dark:text-slate-100">{e.title}</p>
                           <p className="truncate text-sm text-slate-600 dark:text-slate-400">{e.category?.name ?? "—"}</p>
                         </div>
                         <p className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{formatCurrency(e.amount)}</p>

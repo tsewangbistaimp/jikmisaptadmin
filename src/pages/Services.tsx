@@ -3,8 +3,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Plus, Sparkles } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ConciergeBell, Plus, Sparkles } from "lucide-react";
+import { Card, RowIcon } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons } from "@/components/ui/choice";
@@ -47,7 +47,7 @@ export default function Services() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Services</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Services</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Extras for guests, like laundry or breakfast</p>
         </div>
         {isAdmin && (
@@ -99,11 +99,12 @@ export default function Services() {
               </Table>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 px-4 md:hidden">
               {services.map((s) => (
-                <div key={s.id} className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900 dark:text-slate-100">{s.name}</p>
+                <div key={s.id} className="flex items-center gap-3 py-4">
+                  <RowIcon icon={ConciergeBell} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-bold leading-snug text-slate-900 dark:text-slate-100">{s.name}</p>
                     <p className="flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                       {formatCurrency(s.price)}
                       {s.status !== "active" && <Badge tone="slate">Off</Badge>}

@@ -162,7 +162,7 @@ export default function AiSettings() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">AI Settings</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">AI Settings</h1>
       </div>
 
       <SectionTiles
@@ -233,7 +233,7 @@ export default function AiSettings() {
             <p className="font-medium text-slate-800 dark:text-slate-200">Cost this month</p>
             <div>
               <div className="flex items-baseline justify-between text-sm">
-                <span className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">
                   {usd(monthCost)}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">of {usd(settings.monthly_budget_usd)} budget</span>

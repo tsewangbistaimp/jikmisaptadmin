@@ -41,7 +41,7 @@ function SidebarNavLink({
       onClick={onClick}
       title={collapsed ? (badgeCount ? `${label} (${badgeCount})` : label) : undefined}
       className={cn(
-        "group relative flex items-center gap-3 overflow-hidden rounded-full min-h-11 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800",
+        "group relative flex items-center gap-3 overflow-hidden rounded-full min-h-11 px-1 py-1 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800",
         collapsed && "justify-center px-0"
       )}
     >
@@ -50,15 +50,15 @@ function SidebarNavLink({
           {isActive && (
             <motion.span
               layoutId="sidebar-active-pill"
-              className="absolute inset-0 rounded-full bg-brand-50 dark:bg-brand-500/15"
+              className="absolute inset-0 rounded-full bg-slate-100 dark:bg-slate-800"
               transition={SPRING_SOFT}
             />
           )}
-          <span className="relative z-10 shrink-0">
+          <span className={cn("relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors", isActive && "bg-brand-500")}>
             <Icon
               className={cn(
                 "h-5 w-5 transition-colors",
-                isActive ? "text-brand-700 dark:text-brand-400" : "text-slate-500 dark:text-slate-400"
+                isActive ? "text-white" : "text-slate-500 dark:text-slate-400"
               )}
             />
             {!!badgeCount && collapsed && (
@@ -70,8 +70,8 @@ function SidebarNavLink({
           {!collapsed && (
             <span
               className={cn(
-                "relative z-10 flex flex-1 items-center justify-between truncate transition-colors",
-                isActive ? "font-semibold text-brand-700 dark:text-brand-400" : "text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100"
+                "relative z-10 flex flex-1 items-center justify-between truncate pr-3 transition-colors",
+                isActive ? "font-bold text-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100"
               )}
             >
               <span className="truncate">{label}</span>

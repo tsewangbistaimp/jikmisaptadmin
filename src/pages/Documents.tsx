@@ -1,7 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Plus, Eye, FileText, Power, ScanText } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { Card, RowIcon } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChoiceButtons } from "@/components/ui/choice";
@@ -139,7 +139,7 @@ export default function Documents() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">Documents</h1>
+          <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">Documents</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             PDFs the AI can share with guests, like house rules
           </p>
@@ -155,20 +155,23 @@ export default function Documents() {
         ) : docs.length === 0 ? (
           <EmptyState title="No PDFs yet" description="Add your first PDF, like house rules or a welcome guide." icon={<FileText className="h-6 w-6" />} />
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800 px-4">
             {docs.map((d) => (
-              <li key={d.id} className="space-y-3 p-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
-                <div className="min-w-0 md:flex-1">
-                  <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{d.title}</p>
-                  {d.description && <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{d.description}</p>}
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <Badge tone={d.is_active ? "green" : "slate"}>{d.is_active ? "On" : "Off"}</Badge>
-                    <Badge tone={d.visibility === "public" ? "blue" : "amber"}>{d.visibility === "public" ? "Everyone" : "Guests only"}</Badge>
-                    <AiReadBadge d={d} />
+              <li key={d.id} className="space-y-3 py-4 md:flex md:items-center md:justify-between md:gap-4 md:space-y-0">
+                <div className="flex min-w-0 gap-3 md:flex-1">
+                  <RowIcon icon={FileText} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{d.title}</p>
+                    {d.description && <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{d.description}</p>}
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <Badge tone={d.is_active ? "green" : "slate"}>{d.is_active ? "On" : "Off"}</Badge>
+                      <Badge tone={d.visibility === "public" ? "blue" : "amber"}>{d.visibility === "public" ? "Everyone" : "Guests only"}</Badge>
+                      <AiReadBadge d={d} />
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      {formatSize(d.file_size)} · Changed {formatDate(d.updated_at)}
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    {formatSize(d.file_size)} · Changed {formatDate(d.updated_at)}
-                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="outline" onClick={() => openDocument(d)}>

@@ -2,22 +2,22 @@ import type * as React from "react";
 import {
   LayoutDashboard,
   PlusCircle,
-  ClipboardList,
-  CreditCard,
-  DoorClosed,
+  CalendarCheck,
+  BedDouble,
   Users,
-  Sparkles,
-  Settings,
-  Receipt,
-  BarChart3,
   Globe,
-  Calculator,
-  Building2,
-  Images,
-  BookOpen,
-  FileText,
   ConciergeBell,
+  BrushCleaning,
+  ReceiptText,
+  Wallet,
+  ChartColumn,
+  Calculator,
+  TrendingUp,
   MessagesSquare,
+  BookOpen,
+  Images,
+  FileText,
+  Settings,
   Bot,
 } from "lucide-react";
 
@@ -29,48 +29,54 @@ export interface NavItem {
   badgeKey?: "online-bookings" | "service-requests" | "ai-chats";
 }
 
-/** Every page in the menu. The computer and phone menus both use this list, so no page can be missing from one of them. */
-export const navGroups: { label: string; adminOnly?: boolean; items: NavItem[] }[] = [
+export interface NavGroup {
+  label: string;
+  adminOnly?: boolean;
+  items: NavItem[];
+}
+
+/** Every page in the menu, in the same groups as the mobile app. The computer and phone menus both use this list, so no page can be missing from one of them. */
+export const navGroups: NavGroup[] = [
   {
     label: "Front desk",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
       { to: "/bookings/new", label: "New Booking", icon: PlusCircle },
-      { to: "/bookings", label: "Bookings", icon: ClipboardList, end: true },
-      { to: "/online-bookings", label: "Online Bookings", icon: Globe, badgeKey: "online-bookings" },
+      { to: "/bookings", label: "Bookings", icon: CalendarCheck, end: true },
+      { to: "/rooms", label: "Rooms", icon: BedDouble },
       { to: "/guests", label: "Guests", icon: Users },
-      { to: "/service-requests", label: "Service Requests", icon: ConciergeBell, badgeKey: "service-requests" },
     ],
   },
   {
-    label: "Rooms and services",
+    label: "Bookings and service",
     items: [
-      { to: "/rooms", label: "Rooms", icon: DoorClosed },
-      { to: "/services", label: "Services", icon: Sparkles },
+      { to: "/online-bookings", label: "Online Bookings", icon: Globe, badgeKey: "online-bookings" },
+      { to: "/services", label: "Services", icon: ConciergeBell },
+      { to: "/service-requests", label: "Service Requests", icon: BrushCleaning, badgeKey: "service-requests" },
     ],
   },
   {
     label: "Money",
     items: [
-      { to: "/transactions", label: "Transactions", icon: CreditCard },
-      { to: "/expenses", label: "Expenses", icon: Receipt },
-      { to: "/reports", label: "Reports", icon: BarChart3 },
+      { to: "/transactions", label: "Transactions", icon: ReceiptText },
+      { to: "/expenses", label: "Expenses", icon: Wallet },
+      { to: "/reports", label: "Reports", icon: ChartColumn },
+      { to: "/loan-calculator", label: "Loan Calculator", icon: Calculator },
+      { to: "/investment-tools", label: "Investment Tools", icon: TrendingUp },
     ],
   },
   {
-    label: "Website and AI",
+    label: "AI",
     items: [
       { to: "/ai-chats", label: "AI Chats", icon: MessagesSquare, badgeKey: "ai-chats" },
       { to: "/ai-knowledge", label: "AI Knowledge", icon: BookOpen },
-      { to: "/media", label: "Photos and Videos", icon: Images },
-      { to: "/documents", label: "Documents", icon: FileText },
     ],
   },
   {
-    label: "Calculators",
+    label: "Files",
     items: [
-      { to: "/loan-calculator", label: "Loan Calculator", icon: Calculator },
-      { to: "/investment-tools", label: "Investment Tools", icon: Building2 },
+      { to: "/media", label: "Photos and Videos", icon: Images },
+      { to: "/documents", label: "Documents", icon: FileText },
     ],
   },
   {
@@ -82,3 +88,7 @@ export const navGroups: { label: string; adminOnly?: boolean; items: NavItem[] }
     ],
   },
 ];
+
+/** The phone's bottom bar. New Booking is the + button, and every other page is on the More page. */
+export const bottomTabs = navGroups[0].items.filter((item) => item.to !== "/bookings/new");
+export const moreGroups = navGroups.slice(1);

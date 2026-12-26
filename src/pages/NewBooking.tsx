@@ -685,7 +685,7 @@ export default function NewBooking() {
   return (
     <div ref={pageRef} className="mx-auto max-w-6xl space-y-5 md:space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-semibold text-slate-900 dark:text-slate-100">New Booking</h1>
+        <h1 className="text-[28px] leading-tight tracking-[-0.035em] md:text-[34px] font-bold text-slate-900 dark:text-slate-100">New Booking</h1>
         <Button type="button" variant="ghost" size="sm" onClick={() => navigate("/bookings")} disabled={isSubmitting}>
           Cancel
         </Button>
@@ -705,7 +705,7 @@ export default function NewBooking() {
                 className={cn(
                   "flex h-20 w-full flex-col items-center justify-center gap-1.5 rounded-2xl transition-colors md:h-14 md:flex-row md:gap-2.5",
                   n === step
-                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-navy-900"
+                    ? "bg-brand-500 text-white"
                     : "bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100",
                   done && "hover:bg-slate-100 dark:hover:bg-slate-800"
                 )}
