@@ -26,6 +26,7 @@ const MediaManagement = lazyWithRetry(() => import("@/pages/MediaManagement"));
 const AiKnowledge = lazyWithRetry(() => import("@/pages/AiKnowledge"));
 const Documents = lazyWithRetry(() => import("@/pages/Documents"));
 const ServiceRequests = lazyWithRetry(() => import("@/pages/ServiceRequests"));
+const ServiceContacts = lazyWithRetry(() => import("@/pages/ServiceContacts"));
 const AiChats = lazyWithRetry(() => import("@/pages/AiChats"));
 const AiSettings = lazyWithRetry(() => import("@/pages/AiSettings"));
 const UsersSettings = lazyWithRetry(() => import("@/pages/settings/Users"));
@@ -56,6 +57,7 @@ function App() {
             <Route path="/media" element={<MediaManagement />} />
             <Route path="/documents" element={<Documents />} />
             <Route path="/service-requests" element={<ServiceRequests />} />
+            <Route path="/service-contacts" element={<ServiceContacts />} />
             <Route path="/ai-chats" element={<AiChats />} />
             <Route path="/more" element={<More />} />
 

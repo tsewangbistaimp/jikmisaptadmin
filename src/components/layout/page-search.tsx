@@ -18,4 +18,5 @@ export function usePageSearch() {
 /** Pages that search their own list from the red bar, and what the field says. */
 export const PAGE_SEARCH: Record<string, string> = {
   "/guests": "Guest name or phone",
+  "/service-contacts": "Name, phone or service",
 };

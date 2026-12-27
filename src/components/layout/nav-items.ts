@@ -19,6 +19,7 @@ import {
   FileText,
   Settings,
   Bot,
+  BookUser,
 } from "lucide-react";
 
 export interface NavItem {
@@ -53,6 +54,7 @@ export const navGroups: NavGroup[] = [
       { to: "/online-bookings", label: "Online Bookings", icon: Globe, badgeKey: "online-bookings" },
       { to: "/services", label: "Services", icon: ConciergeBell },
       { to: "/service-requests", label: "Service Requests", icon: BrushCleaning, badgeKey: "service-requests" },
+      { to: "/service-contacts", label: "Service Contacts", icon: BookUser },
     ],
   },
   {
