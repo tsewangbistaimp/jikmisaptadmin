@@ -333,3 +333,51 @@ export interface MediaItem {
   created_at: string;
   updated_at: string;
 }
+
+/** A kind of service contact, such as Plumber. Admins can add more. */
+export interface ContactCategory {
+  id: string;
+  name: string;
+  /** Which picture to show. See CATEGORY_ICONS. */
+  icon: string;
+  sort_order: number;
+  created_at: string;
+}
+
+/** A technician, worker or supplier from outside the hotel. */
+export interface ServiceContact {
+  id: string;
+  name: string;
+  category_id: string;
+  phone: string;
+  whatsapp: string | null;
+  alt_phone: string | null;
+  company: string | null;
+  address: string | null;
+  description: string | null;
+  availability: string | null;
+  notes: string | null;
+  /** A file in the private contact-photos bucket. */
+  photo_path: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServiceContactWithRelations extends ServiceContact {
+  category: ContactCategory | null;
+  /** The day of the newest work record. */
+  last_work_date: string | null;
+}
+
+/** One job a service contact did. The amount is only a note, not an expense. */
+export interface ServiceContactWork {
+  id: string;
+  contact_id: string;
+  work_date: string;
+  work_type: string;
+  notes: string | null;
+  amount_paid: number | null;
+  recorder: { full_name: string } | null;
+  created_at: string;
+}

@@ -110,3 +110,40 @@ export const guestFormSchema = z.object({
 });
 
 export type GuestFormValues = z.infer<typeof guestFormSchema>;
+
+const contactPhone = z
+  .string()
+  .trim()
+  .max(30, "Enter a valid phone number")
+  .regex(/^[0-9+() -]+$/, "Enter a valid phone number")
+  .refine((phone) => phone.replace(/\D/g, "").length >= 7, "Enter a valid phone number");
+
+/** The same limits as the service_contacts table. */
+export const contactFormSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(120, "Keep it under 120 characters"),
+  category_id: z.string().min(1, "Select a category"),
+  phone: contactPhone,
+  whatsapp: contactPhone.or(z.literal("")),
+  alt_phone: contactPhone.or(z.literal("")),
+  company: z.string().trim().max(120, "Keep it under 120 characters"),
+  address: z.string().trim().max(300, "Keep it under 300 characters"),
+  description: z.string().trim().max(1000, "Keep it under 1,000 characters"),
+  availability: z.string().trim().max(200, "Keep it under 200 characters"),
+  notes: z.string().trim().max(2000, "Keep it under 2,000 characters"),
+  is_active: z.boolean(),
+});
+
+export type ContactFormValues = z.infer<typeof contactFormSchema>;
+
+export const contactWorkFormSchema = z.object({
+  work_date: z.string().min(1, "Date is required"),
+  work_type: z.string().trim().min(1, "Write what work was done").max(200, "Keep it under 200 characters"),
+  // Text, so an empty field stays empty and is not saved as 0.
+  amount_paid: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,10}(\.\d{1,2})?)?$/, "Enter an amount like 1500 or 1500.50"),
+  notes: z.string().trim().max(2000, "Keep it under 2,000 characters"),
+});
+
+export type ContactWorkFormValues = z.infer<typeof contactWorkFormSchema>;
