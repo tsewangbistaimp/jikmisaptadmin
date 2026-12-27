@@ -33,6 +33,7 @@ import {
   ExpenseTrendChart,
   ExpenseCategoryDonut,
 } from "@/components/dashboard/DashboardWidgets";
+import { CustomizeButton, DashboardCards, type DashboardCardId, type DashboardSection } from "@/components/dashboard/DashboardCards";
 import { MiniCalendar, type CalendarEvent } from "@/components/dashboard/MiniCalendar";
 import { useChartExport, ChartToolbarButtons, ChartFullscreenDialog } from "@/components/ui/chart-card";
 import { countByDay, countByWeek, countByMonth, sumByDay, sumByMonth, monthOverMonthChange, daysAgoISO } from "@/lib/dashboard-helpers";
@@ -77,9 +78,7 @@ interface ExpenseRow {
   category: { name: string } | null;
 }
 
-type Section = "today" | "calendar" | "bookings" | "money";
-
-const SECTIONS: SectionTile<Section>[] = [
+const SECTIONS: SectionTile<DashboardSection>[] = [
   { value: "today", label: "Today", icon: Sun },
   { value: "calendar", label: "Calendar", icon: CalendarDays },
   { value: "bookings", label: "Bookings", icon: ClipboardList },
@@ -91,7 +90,7 @@ type Granularity = "daily" | "weekly" | "monthly";
 export default function Dashboard() {
   const { profile } = useAuth();
   const [loading, setLoading] = React.useState(true);
-  const [section, setSection] = React.useState<Section>("today");
+  const [section, setSection] = React.useState<DashboardSection>("today");
   const [rooms, setRooms] = React.useState<Room[]>([]);
   const [bookings, setBookings] = React.useState<BookingRow[]>([]);
   const [transactions, setTransactions] = React.useState<TransactionRow[]>([]);
@@ -337,254 +336,266 @@ export default function Dashboard() {
     .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime())
     .slice(0, 6);
 
-  const guestCards = [
-    { key: "arrivals", title: "Checking in today", empty: "Nobody checks in today", rows: arrivalsToday, tone: "green" as const },
-    { key: "departures", title: "Checking out today", empty: "Nobody checks out today", rows: departuresToday, tone: "amber" as const },
-  ];
+  const cards: Record<DashboardCardId, React.ReactNode> = {
+    "check-in-today": (
+      <StatCard
+        label="Check in today"
+        value={checkInsToday}
+        numeric={checkInsToday}
+        icon={<LogIn className="h-5 w-5" />}
+        tone="green"
+        trend={monthOverMonthChange(checkInsToday, checkInsYesterday)}
+        trendLabel="vs yesterday"
+      />
+    ),
+    "check-out-today": (
+      <StatCard
+        label="Check out today"
+        value={checkOutsToday}
+        numeric={checkOutsToday}
+        icon={<LogOut className="h-5 w-5" />}
+        tone="amber"
+        trend={monthOverMonthChange(checkOutsToday, checkOutsYesterday)}
+        trendLabel="vs yesterday"
+      />
+    ),
+    "free-rooms": (
+      <StatCard
+        label="Free rooms"
+        value={availableRooms}
+        numeric={availableRooms}
+        icon={<DoorOpen className="h-5 w-5" />}
+        tone="sky"
+        subtext={`${occupiedRooms} of ${rooms.length} rooms taken`}
+      />
+    ),
+    "guests-now": (
+      <StatCard
+        label="Guests staying now"
+        value={statusCounts.checked_in}
+        numeric={statusCounts.checked_in}
+        icon={<Users className="h-5 w-5" />}
+        tone="brand"
+      />
+    ),
+    arrivals: <GuestsCard title="Checking in today" empty="Nobody checks in today" rows={arrivalsToday} tone="green" />,
+    departures: <GuestsCard title="Checking out today" empty="Nobody checks out today" rows={departuresToday} tone="amber" />,
+    "to-collect": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Money to collect</p>
+        <p className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(pendingBalance)}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">From confirmed and checked-in bookings</p>
+        {unpaidAfterStay > 0 && (
+          <p className="mt-2 text-sm font-medium text-rose-600 dark:text-rose-400">
+            Unpaid after check-out: {formatCurrency(unpaidAfterStay)}
+          </p>
+        )}
+      </Card>
+    ),
+    "quick-actions": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Quick actions</p>
+        <div className="flex flex-wrap gap-2">
+          <QuickAction to="/bookings/new" label="New booking" icon={<PlusCircle className="h-4 w-4" />} />
+          <QuickAction to="/rooms" label="Rooms" icon={<DoorOpen className="h-4 w-4" />} />
+          <QuickAction to="/services" label="Services" icon={<SparklesIcon className="h-4 w-4" />} />
+          <QuickAction to="/transactions" label="Download payments" icon={<Download className="h-4 w-4" />} />
+          {profile?.role === "admin" && (
+            <QuickAction to="/settings/users" label="Add staff" icon={<UserPlus className="h-4 w-4" />} />
+          )}
+        </div>
+      </Card>
+    ),
+    activity: (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Latest activity</p>
+        {recentActivity.length === 0 ? (
+          <EmptyState title="No activity yet" />
+        ) : (
+          <ul className="max-h-60 space-y-3 overflow-y-auto scrollbar-thin">
+            {recentActivity.map((a) => (
+              <li key={a.id} className="flex items-start gap-2.5">
+                <div
+                  className={cn(
+                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+                    a.type === "booking" ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400"
+                  )}
+                >
+                  {a.type === "booking" ? <ClipboardList className="h-3.5 w-3.5" /> : <CreditCard className="h-3.5 w-3.5" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{a.title}</p>
+                  <p className="truncate text-xs text-slate-400 dark:text-slate-500">{a.subtitle}</p>
+                </div>
+                <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">{relativeTime(a.time)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    ),
+    calendar: (
+      <Card className="p-5">
+        <MiniCalendar highlightDates={checkInDates} checkOutDates={checkOutDates} events={calendarEvents} />
+      </Card>
+    ),
+    "all-bookings": (
+      <StatCard
+        label="All bookings so far"
+        value={totalBookingsAllTime}
+        numeric={totalBookingsAllTime}
+        icon={<ClipboardList className="h-5 w-5" />}
+        tone="brand"
+        trend={monthOverMonthChange(bookingsThisMonth, bookingsLastMonth)}
+        trendLabel="new bookings vs last month"
+        sparkline={bookingsSpark}
+      />
+    ),
+    "booking-status": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Bookings by status</p>
+        {donutData.length === 0 ? <EmptyState title="No bookings yet" /> : <BookingStatusDonut data={donutData} />}
+      </Card>
+    ),
+    "rooms-taken": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Rooms taken today</p>
+        <OccupancyGauge occupied={occupiedRooms} total={rooms.length} />
+      </Card>
+    ),
+    "bookings-chart": (
+      <Card className="p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="shrink-0 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">New bookings and check-ins</p>
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
+              {(["daily", "weekly", "monthly"] as Granularity[]).map((g) => (
+                <button
+                  key={g}
+                  onClick={() => setGranularity(g)}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                    granularity === g ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                  )}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+            <ChartToolbarButtons
+              onDownload={reservationsChart.download}
+              onFullscreen={() => reservationsChart.setFullscreen(true)}
+              downloading={reservationsChart.downloading}
+            />
+          </div>
+        </div>
+        <div ref={reservationsChart.ref}>
+          <ReservationsChart data={reservationsSeries} />
+        </div>
+      </Card>
+    ),
+    "this-month": (
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">This month</p>
+          <Link to="/expenses" className="flex min-h-11 items-center text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">
+            Open expenses
+          </Link>
+        </div>
+        <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+          <MoneyRow
+            label="Money in"
+            hint={`After refunds · ${revenueChange >= 0 ? "up" : "down"} ${Math.abs(revenueChange)}% vs last month`}
+            value={formatCurrency(revenueThisMonth)}
+          />
+          <MoneyRow label="Expenses" value={`− ${formatCurrency(expensesThisMonth)}`} />
+          <MoneyRow label="Profit" value={formatCurrency(netProfitThisMonth)} strong negative={netProfitThisMonth < 0} />
+        </dl>
+      </Card>
+    ),
+    "money-chart": (
+      <Card className="p-5 sm:p-6">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Money in and money out</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">Last 6 months</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Income
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Expenses
+              </span>
+            </div>
+            <ChartToolbarButtons
+              onDownload={incomeVsExpenseChart.download}
+              onFullscreen={() => incomeVsExpenseChart.setFullscreen(true)}
+              downloading={incomeVsExpenseChart.downloading}
+            />
+          </div>
+        </div>
+        <div ref={incomeVsExpenseChart.ref}>
+          <IncomeVsExpenseChart data={incomeVsExpenseSeries} height="h-72 sm:h-80" showLegend={false} />
+        </div>
+      </Card>
+    ),
+    "money-by-day": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Money in, day by day</p>
+        <RevenueBarChart data={revenueDaily.map((d) => ({ label: d.label, total: d.total }))} />
+      </Card>
+    ),
+    "expense-categories": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Where money goes</p>
+        {categoryBreakdown.length === 0 ? <EmptyState title="No expenses yet" /> : <ExpenseCategoryDonut data={categoryBreakdown} />}
+      </Card>
+    ),
+    "expenses-by-month": (
+      <Card className="p-5">
+        <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Expenses, month by month</p>
+        <ExpenseTrendChart data={expenseTrendSeries} />
+      </Card>
+    ),
+  };
 
   return (
     <div className="space-y-5">
-      <SectionTiles label="Dashboard parts" tiles={SECTIONS} value={section} onChange={setSection} />
+      <div className="flex gap-2.5">
+        <div className="min-w-0 flex-1">
+          <SectionTiles label="Dashboard parts" tiles={SECTIONS} value={section} onChange={setSection} />
+        </div>
+        <CustomizeButton />
+      </div>
 
-      {section === "today" && (
-        <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard
-              label="Check in today"
-              value={checkInsToday}
-              numeric={checkInsToday}
-              icon={<LogIn className="h-5 w-5" />}
-              tone="green"
-              trend={monthOverMonthChange(checkInsToday, checkInsYesterday)}
-              trendLabel="vs yesterday"
-            />
-            <StatCard
-              label="Check out today"
-              value={checkOutsToday}
-              numeric={checkOutsToday}
-              icon={<LogOut className="h-5 w-5" />}
-              tone="amber"
-              trend={monthOverMonthChange(checkOutsToday, checkOutsYesterday)}
-              trendLabel="vs yesterday"
-            />
-            <StatCard
-              label="Free rooms"
-              value={availableRooms}
-              numeric={availableRooms}
-              icon={<DoorOpen className="h-5 w-5" />}
-              tone="sky"
-              subtext={`${occupiedRooms} of ${rooms.length} rooms taken`}
-            />
-            <StatCard
-              label="Guests staying now"
-              value={statusCounts.checked_in}
-              numeric={statusCounts.checked_in}
-              icon={<Users className="h-5 w-5" />}
-              tone="brand"
-            />
-          </div>
+      <DashboardCards section={section} cards={cards} />
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {guestCards.map((c) => (
-              <Card key={c.key} className="p-5">
-                <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">{c.title}</p>
-                {c.rows.length === 0 ? (
-                  <p className="text-sm text-slate-500 dark:text-slate-400">{c.empty}</p>
-                ) : (
-                  <ul className="max-h-72 space-y-3 overflow-y-auto scrollbar-thin">
-                    {c.rows.map((b) => (
-                      <ScheduleRow key={b.id} name={b.guest?.full_name ?? "Guest"} room={b.room?.room_number} tone={c.tone} />
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Money to collect</p>
-              <p className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">{formatCurrency(pendingBalance)}</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">From confirmed and checked-in bookings</p>
-              {unpaidAfterStay > 0 && (
-                <p className="mt-2 text-sm font-medium text-rose-600 dark:text-rose-400">
-                  Unpaid after check-out: {formatCurrency(unpaidAfterStay)}
-                </p>
-              )}
-            </Card>
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Quick actions</p>
-              <div className="flex flex-wrap gap-2">
-                <QuickAction to="/bookings/new" label="New booking" icon={<PlusCircle className="h-4 w-4" />} />
-                <QuickAction to="/rooms" label="Rooms" icon={<DoorOpen className="h-4 w-4" />} />
-                <QuickAction to="/services" label="Services" icon={<SparklesIcon className="h-4 w-4" />} />
-                <QuickAction to="/transactions" label="Download payments" icon={<Download className="h-4 w-4" />} />
-                {profile?.role === "admin" && (
-                  <QuickAction to="/settings/users" label="Add staff" icon={<UserPlus className="h-4 w-4" />} />
-                )}
-              </div>
-            </Card>
-          </div>
-
-          <Card className="p-5">
-            <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Latest activity</p>
-            {recentActivity.length === 0 ? (
-              <EmptyState title="No activity yet" />
-            ) : (
-              <ul className="max-h-60 space-y-3 overflow-y-auto scrollbar-thin">
-                {recentActivity.map((a) => (
-                  <li key={a.id} className="flex items-start gap-2.5">
-                    <div
-                      className={cn(
-                        "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
-                        a.type === "booking" ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400"
-                      )}
-                    >
-                      {a.type === "booking" ? <ClipboardList className="h-3.5 w-3.5" /> : <CreditCard className="h-3.5 w-3.5" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{a.title}</p>
-                      <p className="truncate text-xs text-slate-400 dark:text-slate-500">{a.subtitle}</p>
-                    </div>
-                    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">{relativeTime(a.time)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </>
-      )}
-
-      {section === "calendar" && (
-        <Card className="p-5">
-          <MiniCalendar highlightDates={checkInDates} checkOutDates={checkOutDates} events={calendarEvents} />
-        </Card>
-      )}
-
-      {section === "bookings" && (
-        <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <StatCard
-              label="All bookings so far"
-              value={totalBookingsAllTime}
-              numeric={totalBookingsAllTime}
-              icon={<ClipboardList className="h-5 w-5" />}
-              tone="brand"
-              trend={monthOverMonthChange(bookingsThisMonth, bookingsLastMonth)}
-              trendLabel="new bookings vs last month"
-              sparkline={bookingsSpark}
-            />
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Bookings by status</p>
-              {donutData.length === 0 ? <EmptyState title="No bookings yet" /> : <BookingStatusDonut data={donutData} />}
-            </Card>
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Rooms taken today</p>
-              <OccupancyGauge occupied={occupiedRooms} total={rooms.length} />
-            </Card>
-          </div>
-          <Card className="p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="shrink-0 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">New bookings and check-ins</p>
-              <div className="flex items-center gap-2">
-                <div className="flex gap-1 rounded-full bg-slate-100 dark:bg-slate-800 p-1">
-                  {(["daily", "weekly", "monthly"] as Granularity[]).map((g) => (
-                    <button
-                      key={g}
-                      onClick={() => setGranularity(g)}
-                      className={cn(
-                        "rounded-full px-3 py-1.5 text-xs font-medium capitalize transition-colors",
-                        granularity === g ? "bg-brand-500 text-white" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-                      )}
-                    >
-                      {g}
-                    </button>
-                  ))}
-                </div>
-                <ChartToolbarButtons
-                  onDownload={reservationsChart.download}
-                  onFullscreen={() => reservationsChart.setFullscreen(true)}
-                  downloading={reservationsChart.downloading}
-                />
-              </div>
-            </div>
-            <div ref={reservationsChart.ref}>
-              <ReservationsChart data={reservationsSeries} />
-            </div>
-          </Card>
-          <ChartFullscreenDialog open={reservationsChart.fullscreen} onClose={() => reservationsChart.setFullscreen(false)} title="New bookings and check-ins">
-            <ReservationsChart data={reservationsSeries} />
-          </ChartFullscreenDialog>
-        </>
-      )}
-
-      {section === "money" && (
-        <>
-          <Card className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">This month</p>
-              <Link to="/expenses" className="flex min-h-11 items-center text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">
-                Open expenses
-              </Link>
-            </div>
-            <dl className="divide-y divide-slate-100 dark:divide-slate-800">
-              <MoneyRow
-                label="Money in"
-                hint={`After refunds · ${revenueChange >= 0 ? "up" : "down"} ${Math.abs(revenueChange)}% vs last month`}
-                value={formatCurrency(revenueThisMonth)}
-              />
-              <MoneyRow label="Expenses" value={`− ${formatCurrency(expensesThisMonth)}`} />
-              <MoneyRow label="Profit" value={formatCurrency(netProfitThisMonth)} strong negative={netProfitThisMonth < 0} />
-            </dl>
-          </Card>
-
-        <Card className="p-5 sm:p-6">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-lg tracking-[-0.02em] font-bold text-slate-900 dark:text-slate-100">Money in and money out</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500">Last 6 months</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Income
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Expenses
-                </span>
-              </div>
-              <ChartToolbarButtons
-                onDownload={incomeVsExpenseChart.download}
-                onFullscreen={() => incomeVsExpenseChart.setFullscreen(true)}
-                downloading={incomeVsExpenseChart.downloading}
-              />
-            </div>
-          </div>
-          <div ref={incomeVsExpenseChart.ref}>
-            <IncomeVsExpenseChart data={incomeVsExpenseSeries} height="h-72 sm:h-80" showLegend={false} />
-          </div>
-        </Card>
-        <ChartFullscreenDialog open={incomeVsExpenseChart.fullscreen} onClose={() => incomeVsExpenseChart.setFullscreen(false)} title="Money in and money out">
-          <IncomeVsExpenseChart data={incomeVsExpenseSeries} height="h-full" showLegend={false} />
-        </ChartFullscreenDialog>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Money in, day by day</p>
-              <RevenueBarChart data={revenueDaily.map((d) => ({ label: d.label, total: d.total }))} />
-            </Card>
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Where money goes</p>
-              {categoryBreakdown.length === 0 ? <EmptyState title="No expenses yet" /> : <ExpenseCategoryDonut data={categoryBreakdown} />}
-            </Card>
-            <Card className="p-5">
-              <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">Expenses, month by month</p>
-              <ExpenseTrendChart data={expenseTrendSeries} />
-            </Card>
-          </div>
-        </>
-      )}
+      <ChartFullscreenDialog open={reservationsChart.fullscreen} onClose={() => reservationsChart.setFullscreen(false)} title="New bookings and check-ins">
+        <ReservationsChart data={reservationsSeries} />
+      </ChartFullscreenDialog>
+      <ChartFullscreenDialog open={incomeVsExpenseChart.fullscreen} onClose={() => incomeVsExpenseChart.setFullscreen(false)} title="Money in and money out">
+        <IncomeVsExpenseChart data={incomeVsExpenseSeries} height="h-full" showLegend={false} />
+      </ChartFullscreenDialog>
     </div>
+  );
+}
+
+function GuestsCard({ title, empty, rows, tone }: { title: string; empty: string; rows: BookingRow[]; tone: "green" | "amber" }) {
+  return (
+    <Card className="p-5">
+      <p className="mb-3 text-[17px] tracking-[-0.01em] font-bold text-slate-800 dark:text-slate-200">{title}</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{empty}</p>
+      ) : (
+        <ul className="max-h-72 space-y-3 overflow-y-auto scrollbar-thin">
+          {rows.map((b) => (
+            <ScheduleRow key={b.id} name={b.guest?.full_name ?? "Guest"} room={b.room?.room_number} tone={tone} />
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

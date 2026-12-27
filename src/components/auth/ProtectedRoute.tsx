@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { CustomLayoutProvider } from "@/hooks/useCustomLayout";
 import { AppLayout } from "@/components/layout/AppLayout";
 
 export function ProtectedRoute() {
@@ -18,9 +19,11 @@ export function ProtectedRoute() {
   }
 
   return (
-    <AppLayout>
-      <Outlet />
-    </AppLayout>
+    <CustomLayoutProvider>
+      <AppLayout>
+        <Outlet />
+      </AppLayout>
+    </CustomLayoutProvider>
   );
 }
 
