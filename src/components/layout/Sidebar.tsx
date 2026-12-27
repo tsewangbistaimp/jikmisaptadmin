@@ -1,16 +1,22 @@
 import * as React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, ChevronUp, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { LogOut, ChevronUp, ChevronsLeft, ChevronsRight, Plus } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { usePendingOnlineBookingsCount } from "@/hooks/useOnlineBookings";
 import { useNewServiceRequestsCount } from "@/hooks/useServiceRequests";
 import { useChatsNeedingReceptionCount } from "@/hooks/useAiChats";
+import { SortableItem, stepItem, useDragSort } from "@/components/layout/drag-sort";
 import { navGroups } from "@/components/layout/nav-items";
+import { useZones } from "@/hooks/useCustomLayout";
+import { addItem, removeItem, type Zones } from "@/lib/custom-layout";
 import { dropdownVariants, SPRING_SOFT } from "@/lib/motion";
 
 const COLLAPSE_KEY = "jikmis-sidebar-collapsed";
+
+const STANDARD_MENU: Zones = Object.fromEntries(navGroups.map((g) => [g.label, g.items.map((item) => item.to)]));
+const PAGES = new Map(navGroups.flatMap((g) => g.items.map((item) => [item.to, { ...item, adminOnly: g.adminOnly, group: g.label }] as const)));
 
 // Shared nav row: renders a Framer Motion pill (shared layoutId) behind
 // whichever item is currently active, so switching pages slides the
@@ -95,10 +101,19 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const chatsNeedingReception = useChatsNeedingReceptionCount();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = React.useState(false);
-  const [collapsed, setCollapsed] = React.useState(() => {
+  const { zones, setZones, editing } = useZones("menu", STANDARD_MENU);
+  const sort = useDragSort(zones, setZones);
+  const [savedCollapsed, setCollapsed] = React.useState(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem(COLLAPSE_KEY) === "1";
   });
+
+  // The menu is always wide while it is being changed, so there is room for the buttons.
+  const collapsed = savedCollapsed && !editing;
+
+  const isAllowed = (to: string) => isAdmin || !PAGES.get(to)?.adminOnly;
+  const inMenu = new Set(Object.values(zones).flat());
+  const removedPages = [...PAGES.values()].filter((page) => !inMenu.has(page.to) && isAllowed(page.to));
 
   const toggleCollapsed = () => {
     setCollapsed((c) => {
@@ -148,38 +163,92 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
 
-      <nav className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden scrollbar-thin px-3 py-2">
-        {navGroups.filter((g) => !g.adminOnly || isAdmin).map((group) => (
-          <div key={group.label}>
-            {!collapsed && (
-              <p className="px-4 pb-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
-                {group.label}
-              </p>
-            )}
+      <nav className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden scrollbar-thin px-3 py-2" {...(editing && sort.areaProps)}>
+        {navGroups.filter((g) => !g.adminOnly || isAdmin).map((group) => {
+          const shown = zones[group.label].filter(isAllowed);
+          if (shown.length === 0 && !editing) return null;
+          return (
+            <div key={group.label} data-sort-zone={group.label}>
+              {!collapsed && (
+                <p className="px-4 pb-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {shown.map((to) => {
+                  const item = PAGES.get(to)!;
+                  const link = (
+                    <SidebarNavLink
+                      key={to}
+                      to={to}
+                      end={item.end}
+                      onClick={onNavigate}
+                      icon={item.icon}
+                      label={item.label}
+                      collapsed={collapsed}
+                      badgeCount={
+                        item.badgeKey === "online-bookings"
+                          ? pendingOnlineBookings
+                          : item.badgeKey === "service-requests"
+                          ? newServiceRequests
+                          : item.badgeKey === "ai-chats"
+                          ? chatsNeedingReception
+                          : undefined
+                      }
+                    />
+                  );
+                  if (!editing) return link;
+                  return (
+                    <SortableItem
+                      key={to}
+                      sort={sort}
+                      zone={group.label}
+                      id={to}
+                      label={item.label}
+                      compact
+                      onMove={(step) => setZones(stepItem(zones, group.label, shown, to, step))}
+                      // The Dashboard stays: it is where the menu is changed.
+                      onRemove={to === "/" ? undefined : () => setZones(removeItem(zones, group.label, to))}
+                    >
+                      {link}
+                    </SortableItem>
+                  );
+                })}
+                {shown.length === 0 && (
+                  <p
+                    className={cn(
+                      "rounded-2xl border-2 border-dashed px-4 py-2.5 text-xs text-slate-500 dark:text-slate-400",
+                      sort.spot?.zone === group.label ? "border-brand-500" : "border-slate-200 dark:border-slate-700"
+                    )}
+                  >
+                    Drag a page here
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {editing && removedPages.length > 0 && (
+          <div>
+            <p className="px-4 pb-1.5 text-[13px] font-semibold text-slate-400 dark:text-slate-500">Add to menu</p>
             <div className="space-y-0.5">
-              {group.items.map((item) => (
-                <SidebarNavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={onNavigate}
-                  icon={item.icon}
-                  label={item.label}
-                  collapsed={collapsed}
-                  badgeCount={
-                    item.badgeKey === "online-bookings"
-                      ? pendingOnlineBookings
-                      : item.badgeKey === "service-requests"
-                      ? newServiceRequests
-                      : item.badgeKey === "ai-chats"
-                      ? chatsNeedingReception
-                      : undefined
-                  }
-                />
+              {removedPages.map((page) => (
+                <button
+                  key={page.to}
+                  type="button"
+                  aria-label={`Add ${page.label}`}
+                  onClick={() => setZones(addItem(zones, page.group, page.to))}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-full px-1 py-1 text-left text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center">
+                    <Plus className="h-5 w-5 text-brand-600 dark:text-brand-400" />
+                  </span>
+                  <span className="truncate">{page.label}</span>
+                </button>
               ))}
             </div>
           </div>
-        ))}
+        )}
       </nav>
 
       <div className="relative border-t border-slate-100 p-3 dark:border-slate-800">
